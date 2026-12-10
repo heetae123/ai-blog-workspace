@@ -1,3 +1,6 @@
+> [!WARNING]
+> **보관본 (v1.0)** — 현재 기준 문서는 [`PROJECT_OVERVIEW.md` v1.1](../../../PROJECT_OVERVIEW.md)입니다. 이 문서는 히스토리 확인용이며 개발 지침으로 쓰지 않습니다. 변경 내용은 [CHANGELOG](../../../CHANGELOG.md)를 참고하세요.
+
 # AI Blog Workspace (가칭) | 상위 기획서
 
 버전 1.0 · 2026-12-11 (KST) · P01~P15 방향 합의 완료
