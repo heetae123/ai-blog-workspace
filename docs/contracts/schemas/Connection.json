@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Connection.json",
+  "title": "Connection",
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": "string",
+      "enum": [
+        "GOOGLE_LOGIN",
+        "GOOGLE_DRIVE",
+        "GITHUB"
+      ]
+    },
+    "connected": {
+      "type": "boolean"
+    },
+    "last_checked_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "provider",
+    "connected",
+    "last_checked_at"
+  ],
+  "additionalProperties": false
+}

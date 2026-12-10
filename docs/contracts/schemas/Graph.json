@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Graph.json",
+  "title": "Graph",
+  "type": "object",
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "Post.json"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "Relation.json"
+      }
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "nodes",
+    "edges",
+    "truncated"
+  ],
+  "additionalProperties": false
+}

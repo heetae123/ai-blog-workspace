@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishSettings.json",
+  "title": "PublishSettings",
+  "type": "object",
+  "properties": {
+    "owner": {
+      "type": "string"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "branch": {
+      "type": "string"
+    },
+    "posts_dir": {
+      "type": "string"
+    },
+    "assets_dir": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "DIRECT",
+        "PR"
+      ]
+    },
+    "profile": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "owner",
+    "repo",
+    "branch",
+    "posts_dir",
+    "assets_dir",
+    "mode",
+    "profile"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/DriveStatus.json",
+  "title": "DriveStatus",
+  "type": "object",
+  "properties": {
+    "connected": {
+      "type": "boolean"
+    },
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "synced_revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "NOT_SYNCED",
+        "SYNCING",
+        "SYNCED",
+        "FAILED",
+        "REVIEW_REQUIRED"
+      ]
+    },
+    "last_checked_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "connected",
+    "state",
+    "last_checked_at"
+  ],
+  "additionalProperties": false
+}

@@ -8,9 +8,49 @@
 ## [Unreleased]
 
 ### 예정
-- A02 문서 편집기 상세 기획 (A01 §14 기준 다음 순서)
-- A03~A12 모듈 상세 기획, 모듈별 선행 계약
+- 기획서·선행 계약 검토와 승인: 작성자 제안 수치·필드 확정, 기술 검증, 누락 보강
+- A00 공통 기반 구축과 §15 검증, 사용자 승인·기준 커밋
 - 하위 기획서 B: RAG 개발 및 연구 (별도 저장소)
+
+## [v1.4.0] - 2026-12-11
+
+A02~A12 상세 기획과 선행 계약, 아키텍처, 테스트 계획을 묶은 **MVP-A 통합 기획 패키지**를 반영했습니다. 이로써 A00~A12 13개 모듈의 상세 기획을 모두 작성했습니다.
+
+### 추가
+- **모듈 상세 기획 A02~A12** (`docs/planning/`, 각 v1.0): 핵심 사용자 결정 확정, 세부 기술 설계는 제안이며 구현 전 계약 검토 필요
+  - A02 편집기: Tiptap, 블록 + Markdown + 미리보기, DB 자동 임시 저장 + Drive 원본 동기화 + 수동 GitHub 발행
+  - A03 게시글: 2단 카테고리 + 태그, 본문 검색, 휴지통·즐겨찾기·보관·복제
+  - A04 변환: JSON 단일 원본, 손실 경고와 원본 보호
+  - A05 Drive: ID 중심 + 제목 분류, 중요·발행 버전 보존 + 자동 버전 제한
+  - A06 자료: 파일 + URL + Drive 선택, 공용 자료 보관함과 연결
+  - A07 GitHub: 직접 commit과 PR 모두, 단일 활성 대상(변경 가능)
+  - A08 그래프: 수동 관계 종류, 전체/분류/중심 그래프, 관계 CRUD
+  - A09 작업: 일시적 오류 자동 재시도, 개별 + 통합 상태
+  - A10 인증: 개인 우선 확장, 이메일 + Google, 관리자/일반
+  - A11 관리: 확장형 읽기 중심 관리, 웹 로그 조회
+  - A12 통합·배포: 개인 PC 로컬 전용, 자동 테스트 → STAGING → 사용자 승인 → 로컬 PROD
+- **최종 결정 등록부** (`docs/decisions/DECISION_REGISTER.md`): 사용자 확정, 작성자 구체화(검토 필요), 다음 승인 게이트
+- **선행 계약 초안** (`docs/contracts/`): OpenAPI 3.1(경로 46개, operation 62개), JSON Schema 50개, 모듈 간 계약 규칙, Module Registry 타입 제안
+- **아키텍처** (`docs/architecture/`): 로컬 전용 시스템 아키텍처, 저장 경계, 저장 시퀀스, 모듈 의존성·구현 순서
+- **테스트** (`docs/testing/`): 통합 테스트 계획, 문서 정적 확인 결과
+- **상위 기획서 v1.1 (검토용 개정안)** (`docs/PRODUCT.md`): 상위 기획서 v1.0과 하위 기획 R01~R10 합의를 반영한 개정안
+
+### 변경
+- **운영 범위 (사용자 확정)**: 상시 별도 서버 전제 → **개인 PC 로컬 전용** (127.0.0.1/localhost). Tailscale·LAN·공개 도메인 제외. Drive·GitHub·OIDC로의 외부 HTTPS 연결은 유지
+- **A00 v1.0**: 최신 적용 기준 안내 추가, PROD 실행을 "상시"에서 "개인 PC 사용 시"로, 운영 환경을 PC 종료 시 안전하게 중지할 수 있도록 변경
+- **A01 v1.0**: 최신 적용 기준 안내 추가 (본문 변경 없음)
+- **프로젝트 개요 v1.1**: 최신 적용 기준 안내 추가. Blogger는 MVP-A 제외, AI 기반 학습 지원도 MVP-A 제외, Worktree는 A00 위험도 정책에 따라 선택, 개발 순서에 "A00 기반 구축·검증·기준 커밋" 단계 추가 (7단계 → 8단계)
+- **문서 위치**: `PROJECT_OVERVIEW.md`를 루트에서 `docs/PROJECT_OVERVIEW.md`로 이동 (패키지 구조에 맞춤)
+- **README**: 패키지 기준으로 다시 작성. 먼저 읽을 문서, 로컬 전용 운영, 모듈별 핵심 결정, 선행 계약, 검토 필요 항목, 로드맵 반영
+
+### 검증
+- 저장소 반영 전 다시 확인: OpenAPI 파싱, operationId 62개 중복 없음, `$ref` 93개 모두 연결, JSON Schema 50개 Draft 2020-12 메타 스키마 통과, 비밀값·개인정보 패턴 없음
+- OpenAPI 전체 규격 validator, 실제 API 검증, 구현·실행 테스트, 외부 연동은 하지 않았습니다.
+
+### 영향
+- 문서끼리 충돌하면 **최종 결정 등록부와 A00~A12 최신 문서**를 우선합니다.
+- 등록부의 "작성자 구체화" 항목(API 경로, 스키마 필드, 저장 주기·재시도·보관 기간 수치, 포트, 패키지 후보 등)은 **승인 전까지 확정값이 아닙니다.**
+- 다음 단계는 코드 개발이 아니라 **기획서·선행 계약 검토**입니다.
 
 ## [v1.3.0] - 2026-12-11
 
@@ -68,7 +108,7 @@ MVP-A 개발 기준이 되는 **A00 공통 기반 기획서 v1.0 (확정본)**�
 
 ## [v1.1.0] - 2026-12-11
 
-현재 기준 문서를 **상위 기획서 v1.0**([`PRODUCT.md`](https://github.com/heetae123/ai-blog-workspace/blob/v1.0.0/PRODUCT.md))에서 **프로젝트 개요 v1.1**([`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md))로 바꿨습니다.
+현재 기준 문서를 **상위 기획서 v1.0**([`PRODUCT.md`](https://github.com/heetae123/ai-blog-workspace/blob/v1.0.0/PRODUCT.md))에서 **프로젝트 개요 v1.1**([`PROJECT_OVERVIEW.md`](https://github.com/heetae123/ai-blog-workspace/blob/v1.1.0/PROJECT_OVERVIEW.md))로 바꿨습니다.
 
 ### 변경 이유
 - AI가 문서 구조를 분석해 주고 템플릿을 만들어 주는 기능보다, **AI 기술 자체를 직접 공부하고 구현하는 것**에 프로젝트의 중심을 두기로 했습니다. ("직접 처리 → 원리 이해 → 코드 구현 → 실험·검증 → 자동화")
@@ -108,7 +148,8 @@ MVP-A 개발 기준이 되는 **A00 공통 기반 기획서 v1.0 (확정본)**�
 - 저장소 README: 프로젝트 소개, 기획 과정, 로드맵, 에이전트 개발 방식
 - 문서 체계와 버전 규칙 ([`docs/README.md`](./docs/README.md)), 변경 이력 (이 문서)
 
-[Unreleased]: https://github.com/heetae123/ai-blog-workspace/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/heetae123/ai-blog-workspace/compare/v1.4.0...HEAD
+[v1.4.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.3.0...v1.4.0
 [v1.3.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.2.0...v1.3.0
 [v1.2.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.1.0...v1.2.0
 [v1.1.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.0.0...v1.1.0

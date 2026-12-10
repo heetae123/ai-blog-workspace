@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Job.json",
+  "title": "Job",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "DRIVE_SYNC",
+        "ASSET_UPLOAD",
+        "GITHUB_PUBLISH",
+        "VERSION_RESTORE",
+        "POST_DELETE"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "RUNNING",
+        "SUCCESS",
+        "FAILED",
+        "RETRYING",
+        "CANCELLED",
+        "REVIEW_REQUIRED"
+      ]
+    },
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "step": {
+      "type": "string"
+    },
+    "error": {
+      "$ref": "Error.json"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "retryable": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "state",
+    "attempt",
+    "updated_at",
+    "retryable"
+  ],
+  "additionalProperties": false
+}

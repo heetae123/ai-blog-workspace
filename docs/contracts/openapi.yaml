@@ -1,0 +1,1721 @@
+openapi: 3.1.0
+info:
+  title: AI Blog Workspace MVP-A — proposed contract
+  version: 0.1.0
+  description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
+    session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
+    verification.
+servers:
+- url: /api/v1
+security:
+- sessionCookie: []
+paths:
+  /posts:
+    get:
+      operationId: A03_get_posts
+      tags:
+      - A03
+      summary: GET /posts
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: &id001
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema: &id004
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: q
+        in: query
+        required: false
+        schema: *id001
+      - name: category_id
+        in: query
+        required: false
+        schema: &id002
+          type: string
+          format: uuid
+      - name: tag_id
+        in: query
+        required: false
+        schema: *id002
+      - name: favorite
+        in: query
+        required: false
+        schema: &id003
+          type: boolean
+      - name: archived
+        in: query
+        required: false
+        schema: *id003
+      - name: trashed
+        in: query
+        required: false
+        schema: *id003
+    post:
+      operationId: A03_post_posts
+      tags:
+      - A03
+      summary: POST /posts
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostCreate'
+  /posts/{id}:
+    get:
+      operationId: A03_get_posts_id
+      tags:
+      - A03
+      summary: GET /posts/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+    patch:
+      operationId: A03_patch_posts_id
+      tags:
+      - A03
+      summary: PATCH /posts/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostPatch'
+    delete:
+      operationId: A03_delete_posts_id
+      tags:
+      - A03
+      summary: DELETE /posts/{id}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /posts/{id}/restore:
+    post:
+      operationId: A03_post_posts_id_restore
+      tags:
+      - A03
+      summary: POST /posts/{id}/restore
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /posts/{id}/duplicate:
+    post:
+      operationId: A03_post_posts_id_duplicate
+      tags:
+      - A03
+      summary: POST /posts/{id}/duplicate
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /posts/{id}/draft:
+    put:
+      operationId: A03_put_posts_id_draft
+      tags:
+      - A03
+      summary: PUT /posts/{id}/draft
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSnapshot'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftWrite'
+  /posts/{id}/document:
+    get:
+      operationId: A03_get_posts_id_document
+      tags:
+      - A03
+      summary: GET /posts/{id}/document
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSnapshot'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /dashboard:
+    get:
+      operationId: A03_get_dashboard
+      tags:
+      - A03
+      summary: GET /dashboard
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /categories:
+    get:
+      operationId: A03_get_categories
+      tags:
+      - A03
+      summary: GET /categories
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+    post:
+      operationId: A03_post_categories
+      tags:
+      - A03
+      summary: POST /categories
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryWrite'
+  /categories/{id}:
+    patch:
+      operationId: A03_patch_categories_id
+      tags:
+      - A03
+      summary: PATCH /categories/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryWrite'
+    delete:
+      operationId: A03_delete_categories_id
+      tags:
+      - A03
+      summary: DELETE /categories/{id}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /tags:
+    get:
+      operationId: A03_get_tags
+      tags:
+      - A03
+      summary: GET /tags
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+    post:
+      operationId: A03_post_tags
+      tags:
+      - A03
+      summary: POST /tags
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagWrite'
+  /tags/{id}:
+    patch:
+      operationId: A03_patch_tags_id
+      tags:
+      - A03
+      summary: PATCH /tags/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagWrite'
+    delete:
+      operationId: A03_delete_tags_id
+      tags:
+      - A03
+      summary: DELETE /tags/{id}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /convert:
+    post:
+      operationId: A04_post_convert
+      tags:
+      - A04
+      summary: POST /convert
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversionResult'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversionRequest'
+  /storage/drive/status:
+    get:
+      operationId: A05_get_storage_drive_status
+      tags:
+      - A05
+      summary: GET /storage/drive/status
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriveStatus'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: post_id
+        in: query
+        required: false
+        schema: *id002
+  /posts/{id}/versions:
+    get:
+      operationId: A05_get_posts_id_versions
+      tags:
+      - A05
+      summary: GET /posts/{id}/versions
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+  /posts/{id}/versions/{revision}/restore:
+    post:
+      operationId: A05_post_posts_id_versions_revision_restore
+      tags:
+      - A05
+      summary: POST /posts/{id}/versions/{revision}/restore
+      responses:
+        '202':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      - name: revision
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+  /assets:
+    get:
+      operationId: A06_get_assets
+      tags:
+      - A06
+      summary: GET /assets
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+    post:
+      operationId: A06_post_assets
+      tags:
+      - A06
+      summary: POST /assets
+      responses:
+        '202':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title: *id001
+              required:
+              - file
+              additionalProperties: false
+  /assets/{id}:
+    get:
+      operationId: A06_get_assets_id
+      tags:
+      - A06
+      summary: GET /assets/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+    delete:
+      operationId: A06_delete_assets_id
+      tags:
+      - A06
+      summary: DELETE /assets/{id}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /assets/{id}/download:
+    get:
+      operationId: A06_get_assets_id_download
+      tags:
+      - A06
+      summary: GET /assets/{id}/download
+      responses:
+        '200':
+          description: Authorized file stream
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /references:
+    get:
+      operationId: A06_get_references
+      tags:
+      - A06
+      summary: GET /references
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferencePage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+    post:
+      operationId: A06_post_references
+      tags:
+      - A06
+      summary: POST /references
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reference'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceWrite'
+  /references/{id}:
+    patch:
+      operationId: A06_patch_references_id
+      tags:
+      - A06
+      summary: PATCH /references/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reference'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceWrite'
+    delete:
+      operationId: A06_delete_references_id
+      tags:
+      - A06
+      summary: DELETE /references/{id}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /posts/{id}/references:
+    get:
+      operationId: A06_get_posts_id_references
+      tags:
+      - A06
+      summary: GET /posts/{id}/references
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferencePage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+    post:
+      operationId: A06_post_posts_id_references
+      tags:
+      - A06
+      summary: POST /posts/{id}/references
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceLink'
+  /posts/{id}/references/{reference_id}:
+    delete:
+      operationId: A06_delete_posts_id_references_reference_id
+      tags:
+      - A06
+      summary: DELETE /posts/{id}/references/{reference_id}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      - name: reference_id
+        in: path
+        required: true
+        schema: *id002
+  /publish/settings:
+    get:
+      operationId: A07_get_publish_settings
+      tags:
+      - A07
+      summary: GET /publish/settings
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishSettings'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: A07_put_publish_settings
+      tags:
+      - A07
+      summary: PUT /publish/settings
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishSettings'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishSettings'
+  /publish/status:
+    get:
+      operationId: A07_get_publish_status
+      tags:
+      - A07
+      summary: GET /publish/status
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishStatus'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: post_id
+        in: query
+        required: false
+        schema: *id002
+  /graph:
+    get:
+      operationId: A08_get_graph
+      tags:
+      - A08
+      summary: GET /graph
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Graph'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: category_id
+        in: query
+        required: false
+        schema: *id002
+      - name: post_id
+        in: query
+        required: false
+        schema: *id002
+      - name: depth
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 3
+  /graph/relations:
+    post:
+      operationId: A08_post_graph_relations
+      tags:
+      - A08
+      summary: POST /graph/relations
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Relation'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RelationWrite'
+  /graph/relations/{id}:
+    patch:
+      operationId: A08_patch_graph_relations_id
+      tags:
+      - A08
+      summary: PATCH /graph/relations/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Relation'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RelationWrite'
+    delete:
+      operationId: A08_delete_graph_relations_id
+      tags:
+      - A08
+      summary: DELETE /graph/relations/{id}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /jobs:
+    get:
+      operationId: A09_get_jobs
+      tags:
+      - A09
+      summary: GET /jobs
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - SUCCESS
+          - FAILED
+          - RETRYING
+          - CANCELLED
+          - REVIEW_REQUIRED
+    post:
+      operationId: A09_post_jobs
+      tags:
+      - A09
+      summary: POST /jobs
+      responses:
+        '202':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobRequest'
+  /jobs/{id}:
+    get:
+      operationId: A09_get_jobs_id
+      tags:
+      - A09
+      summary: GET /jobs/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /jobs/{id}/retry:
+    post:
+      operationId: A09_post_jobs_id_retry
+      tags:
+      - A09
+      summary: POST /jobs/{id}/retry
+      responses:
+        '202':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /jobs/{id}/cancel:
+    post:
+      operationId: A09_post_jobs_id_cancel
+      tags:
+      - A09
+      summary: POST /jobs/{id}/cancel
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /auth/login:
+    post:
+      operationId: A10_post_auth_login
+      tags:
+      - A10
+      summary: POST /auth/login
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+      security: []
+  /auth/logout:
+    post:
+      operationId: A10_post_auth_logout
+      tags:
+      - A10
+      summary: POST /auth/logout
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/me:
+    get:
+      operationId: A10_get_auth_me
+      tags:
+      - A10
+      summary: GET /auth/me
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/preferences:
+    get:
+      operationId: A10_get_auth_preferences
+      tags:
+      - A10
+      summary: GET /auth/preferences
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: A10_patch_auth_preferences
+      tags:
+      - A10
+      summary: PATCH /auth/preferences
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesPatch'
+  /auth/connections:
+    get:
+      operationId: A10_get_auth_connections
+      tags:
+      - A10
+      summary: GET /auth/connections
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/oauth/{provider}/start:
+    get:
+      operationId: A10_get_auth_oauth_provider_start
+      tags:
+      - A10
+      summary: GET /auth/oauth/{provider}/start
+      responses:
+        '302':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema: *id001
+      security: []
+  /auth/oauth/{provider}/callback:
+    get:
+      operationId: A10_get_auth_oauth_provider_callback
+      tags:
+      - A10
+      summary: GET /auth/oauth/{provider}/callback
+      responses:
+        '302':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema: *id001
+      - name: code
+        in: query
+        required: false
+        schema: *id001
+      - name: state
+        in: query
+        required: false
+        schema: *id001
+      - name: error
+        in: query
+        required: false
+        schema: *id001
+      security: []
+  /auth/connections/{provider}:
+    delete:
+      operationId: A10_delete_auth_connections_provider
+      tags:
+      - A10
+      summary: DELETE /auth/connections/{provider}
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema: *id001
+  /admin/health:
+    get:
+      operationId: A11_get_admin_health
+      tags:
+      - A11
+      summary: GET /admin/health
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/logs:
+    get:
+      operationId: A11_get_admin_logs
+      tags:
+      - A11
+      summary: GET /admin/logs
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+      - name: module
+        in: query
+        required: false
+        schema: *id001
+      - name: level
+        in: query
+        required: false
+        schema: *id001
+      - name: trace_id
+        in: query
+        required: false
+        schema: *id001
+      - name: from
+        in: query
+        required: false
+        schema: &id005
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema: *id005
+  /admin/backups:
+    get:
+      operationId: A11_get_admin_backups
+      tags:
+      - A11
+      summary: GET /admin/backups
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Backup'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/users:
+    get:
+      operationId: A11_get_admin_users
+      tags:
+      - A11
+      summary: GET /admin/users
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+  /admin/users/{id}:
+    patch:
+      operationId: A11_patch_admin_users_id
+      tags:
+      - A11
+      summary: PATCH /admin/users/{id}
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPatch'
+  /notifications:
+    get:
+      operationId: A11_get_notifications
+      tags:
+      - A11
+      summary: GET /notifications
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
+  /notifications/{id}/read:
+    post:
+      operationId: A11_post_notifications_id_read
+      tags:
+      - A11
+      summary: POST /notifications/{id}/read
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sessionid
+  schemas:
+    Error:
+      $ref: ./schemas/Error.json
+    Node:
+      $ref: ./schemas/Node.json
+    Document:
+      $ref: ./schemas/Document.json
+    DraftWrite:
+      $ref: ./schemas/DraftWrite.json
+    DocumentSnapshot:
+      $ref: ./schemas/DocumentSnapshot.json
+    Post:
+      $ref: ./schemas/Post.json
+    PostCreate:
+      $ref: ./schemas/PostCreate.json
+    PostPatch:
+      $ref: ./schemas/PostPatch.json
+    Category:
+      $ref: ./schemas/Category.json
+    CategoryWrite:
+      $ref: ./schemas/CategoryWrite.json
+    Tag:
+      $ref: ./schemas/Tag.json
+    TagWrite:
+      $ref: ./schemas/TagWrite.json
+    ConversionRequest:
+      $ref: ./schemas/ConversionRequest.json
+    Warning:
+      $ref: ./schemas/Warning.json
+    ConversionResult:
+      $ref: ./schemas/ConversionResult.json
+    DriveStatus:
+      $ref: ./schemas/DriveStatus.json
+    Version:
+      $ref: ./schemas/Version.json
+    Asset:
+      $ref: ./schemas/Asset.json
+    Reference:
+      $ref: ./schemas/Reference.json
+    ReferenceWrite:
+      $ref: ./schemas/ReferenceWrite.json
+    ReferenceLink:
+      $ref: ./schemas/ReferenceLink.json
+    PublishSettings:
+      $ref: ./schemas/PublishSettings.json
+    PublishStatus:
+      $ref: ./schemas/PublishStatus.json
+    RelationWrite:
+      $ref: ./schemas/RelationWrite.json
+    Relation:
+      $ref: ./schemas/Relation.json
+    Graph:
+      $ref: ./schemas/Graph.json
+    JobRequest:
+      $ref: ./schemas/JobRequest.json
+    Job:
+      $ref: ./schemas/Job.json
+    Account:
+      $ref: ./schemas/Account.json
+    Login:
+      $ref: ./schemas/Login.json
+    Preferences:
+      $ref: ./schemas/Preferences.json
+    PreferencesPatch:
+      $ref: ./schemas/PreferencesPatch.json
+    Connection:
+      $ref: ./schemas/Connection.json
+    Dashboard:
+      $ref: ./schemas/Dashboard.json
+    Health:
+      $ref: ./schemas/Health.json
+    Log:
+      $ref: ./schemas/Log.json
+    Backup:
+      $ref: ./schemas/Backup.json
+    Notification:
+      $ref: ./schemas/Notification.json
+    UserPatch:
+      $ref: ./schemas/UserPatch.json
+    PostPage:
+      $ref: ./schemas/PostPage.json
+    CategoryPage:
+      $ref: ./schemas/CategoryPage.json
+    TagPage:
+      $ref: ./schemas/TagPage.json
+    AssetPage:
+      $ref: ./schemas/AssetPage.json
+    ReferencePage:
+      $ref: ./schemas/ReferencePage.json
+    VersionPage:
+      $ref: ./schemas/VersionPage.json
+    JobPage:
+      $ref: ./schemas/JobPage.json
+    ConnectionPage:
+      $ref: ./schemas/ConnectionPage.json
+    LogPage:
+      $ref: ./schemas/LogPage.json
+    NotificationPage:
+      $ref: ./schemas/NotificationPage.json
+    AccountPage:
+      $ref: ./schemas/AccountPage.json

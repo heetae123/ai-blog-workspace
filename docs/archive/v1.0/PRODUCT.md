@@ -1,5 +1,5 @@
 > [!WARNING]
-> **보관본 (v1.0)** — 현재 기준 문서는 [`PROJECT_OVERVIEW.md` v1.1](../../../PROJECT_OVERVIEW.md)입니다. 이 문서는 히스토리 확인용이며 개발 지침으로 쓰지 않습니다. 변경 내용은 [CHANGELOG](../../../CHANGELOG.md)를 참고하세요.
+> **보관본 (v1.0)** — 현재 기준 문서는 [`docs/PROJECT_OVERVIEW.md`](../../PROJECT_OVERVIEW.md), [`docs/PRODUCT.md` v1.1](../../PRODUCT.md), [최종 결정 등록부](../../decisions/DECISION_REGISTER.md) 및 [`docs/planning/`](../../planning/)의 A00~A12입니다. 이 문서는 히스토리 확인용이며 개발 지침으로 쓰지 않습니다. 변경 내용은 [CHANGELOG](../../../CHANGELOG.md)를 참고하세요.
 
 # AI Blog Workspace (가칭) | 상위 기획서
 

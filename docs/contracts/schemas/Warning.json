@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Warning.json",
+  "title": "Warning",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "INFO",
+        "WARNING",
+        "BLOCKING"
+      ]
+    }
+  },
+  "required": [
+    "code",
+    "path",
+    "message",
+    "severity"
+  ],
+  "additionalProperties": false
+}

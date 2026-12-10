@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/UserPatch.json",
+  "title": "UserPatch",
+  "type": "object",
+  "properties": {
+    "active": {
+      "type": "boolean"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "ADMIN",
+        "USER"
+      ]
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

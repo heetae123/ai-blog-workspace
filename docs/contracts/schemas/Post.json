@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Post.json",
+  "title": "Post",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string"
+    },
+    "category_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tag_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "editing_state": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "ACTIVE"
+      ]
+    },
+    "favorite": {
+      "type": "boolean"
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "trashed": {
+      "type": "boolean"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "category_id",
+    "tag_ids",
+    "revision",
+    "editing_state",
+    "favorite",
+    "archived",
+    "trashed",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

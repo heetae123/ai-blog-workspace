@@ -1,5 +1,7 @@
 # AI Blog Workspace — A01 작업 공간 및 레이아웃 상세 기획서
 
+> **2026-12-11 최신 적용 기준:** MVP-A는 개인 PC에서만 실행하며 외부 접속/Tailscale/공개 도메인을 사용하지 않는다. Google Drive/GitHub 외부 API 연결은 유지한다. A11은 시스템 관리·모니터링이며 Blogger·AI·템플릿·RAG는 MVP-A 제외. 상세 계약과 개발 순서는 `docs/contracts/MODULE_CONTRACTS.md`, `docs/planning/A12_INTEGRATION_DEPLOY.md`를 따른다. 기존 문서와 충돌하는 경우 이 최신 결정 및 A00 이후 상세 기획을 우선한다.
+
 - 문서 ID: A01
 - 버전: 1.0 (기획 확정본)
 - 확정일: 2026-12-11 (KST)

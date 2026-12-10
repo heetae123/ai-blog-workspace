@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/DocumentSnapshot.json",
+  "title": "DocumentSnapshot",
+  "type": "object",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "document": {
+      "$ref": "Document.json"
+    },
+    "saved_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "DB",
+        "DRIVE"
+      ]
+    }
+  },
+  "required": [
+    "post_id",
+    "revision",
+    "hash",
+    "document",
+    "saved_at",
+    "source"
+  ],
+  "additionalProperties": false
+}

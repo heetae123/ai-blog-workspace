@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Health.json",
+  "title": "Health",
+  "type": "object",
+  "properties": {
+    "db": {
+      "type": "string",
+      "enum": [
+        "OK",
+        "FAILED",
+        "UNKNOWN"
+      ]
+    },
+    "worker": {
+      "type": "string",
+      "enum": [
+        "OK",
+        "FAILED",
+        "UNKNOWN"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "APP",
+        "CONTAINER",
+        "HOST"
+      ]
+    },
+    "cpu_pct": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "memory_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "disk_free_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "db",
+    "worker",
+    "scope",
+    "cpu_pct",
+    "memory_bytes",
+    "disk_free_bytes",
+    "checked_at"
+  ],
+  "additionalProperties": false
+}

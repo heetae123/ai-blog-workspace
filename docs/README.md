@@ -1,29 +1,47 @@
 # 📚 문서 체계와 버전 관리
 
-이 저장소는 기획 문서를 버전 단위로 쌓아 갑니다. 상위 문서(현재 [`PROJECT_OVERVIEW.md`](../PROJECT_OVERVIEW.md))가 모든 하위 문서의 기준입니다.
+이 저장소는 기획 문서를 버전 단위로 쌓아 갑니다. 문서는 A00-06에서 설계한 `docs/` 구조를 따릅니다.
 
-> **우선순위:** 상위 개요의 표현과 [A00 공통 기반 기획서](./planning/A00_FOUNDATION.md)의 후속 결정이 다르면, **MVP-A 개발 정책은 A00의 최신 결정을 따릅니다.** (A00 §0)
+> **우선순위:** 문서가 서로 다르면 [최종 결정 등록부](./decisions/DECISION_REGISTER.md)와 A00~A12 최신 문서 → 상위 문서([`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md), [`PRODUCT.md`](./PRODUCT.md)) → [`archive/`](./archive/) 보관본 순서로 따릅니다. 보관본은 히스토리 확인용입니다.
 >
-> 하위 기획 문서는 `docs/planning/`에 `<문서 ID>_<이름>.md` 형식으로 둡니다. (예: `A00_FOUNDATION.md`, `A01_…`)
+> 등록부의 **"사용자 확정"** 항목과 **"작성자 구체화(검토 필요)"** 항목은 구분합니다. 검토 필요 항목은 승인 전까지 확정값이 아닙니다.
 
 ## 문서 목록
 
-| 문서 | 파일 | 버전 | 상태 | 최종 수정 |
-|---|---|:---:|:---:|:---:|
-| 프로젝트 개요 (상위) | [`PROJECT_OVERVIEW.md`](../PROJECT_OVERVIEW.md) | 1.1 | ✅ 현재 기준 | 2026-12-11 |
-| A00 공통 기반 기획서 | [`planning/A00_FOUNDATION.md`](./planning/A00_FOUNDATION.md) | 1.0 | ✅ 확정본 (구현 전) | 2026-12-11 |
-| A01 작업 공간 및 레이아웃 상세 기획서 | [`planning/A01_WORKSPACE.md`](./planning/A01_WORKSPACE.md) | 1.0 | ✅ 확정본 (구현 전) | 2026-12-11 |
-| A02 문서 편집기 상세 기획 | — | — | ⏳ 다음 순서 | — |
-| A03~A12 모듈 상세 기획 · 모듈별 선행 계약 | — | — | ⏳ 예정 | — |
-| 하위 기획서 B: RAG 개발 및 연구 (별도 저장소) | — | — | ⏳ 예정 | — |
+모듈 상세 기획의 "핵심 확정"은 사용자 결정이 확정됐다는 뜻입니다. 세부 기술 설계는 구현 전에 계약 검토가 필요합니다.
 
-> 새 문서를 추가하거나 기존 문서를 개정하면 이 표의 **버전·상태·최종 수정**을 함께 갱신합니다.
+| 구분 | 문서 | 버전 | 상태 | 최종 수정 |
+|---|---|:---:|:---:|:---:|
+| 결정 | [`decisions/DECISION_REGISTER.md`](./decisions/DECISION_REGISTER.md) 최종 결정·검토 목록 | — | ✅ 최신 | 2026-12-11 |
+| 상위 | [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md) 프로젝트 개요 | 1.1 | ✅ 최신 결정 반영 | 2026-12-11 |
+| 상위 | [`PRODUCT.md`](./PRODUCT.md) 상위 기획서 | 1.1 | 📝 검토용 개정안 | 2026-12-11 |
+| 기획 | [`planning/A00_FOUNDATION.md`](./planning/A00_FOUNDATION.md) 공통 기반 | 1.0 | ✅ 확정 (로컬 전용 반영) | 2026-12-11 |
+| 기획 | [`planning/A01_WORKSPACE.md`](./planning/A01_WORKSPACE.md) 작업 공간·레이아웃 | 1.0 | ✅ 확정 (로컬 전용 반영) | 2026-12-11 |
+| 기획 | [`planning/A02_EDITOR.md`](./planning/A02_EDITOR.md) 문서 편집기 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A03_POSTS.md`](./planning/A03_POSTS.md) 게시글·분류·검색 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A04_CONVERTER.md`](./planning/A04_CONVERTER.md) 문서 변환 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A05_GOOGLE_DRIVE.md`](./planning/A05_GOOGLE_DRIVE.md) Google Drive | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A06_ASSETS_REFERENCES.md`](./planning/A06_ASSETS_REFERENCES.md) 자료·첨부 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A07_GITHUB_PUBLISH.md`](./planning/A07_GITHUB_PUBLISH.md) GitHub 발행 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A08_KNOWLEDGE_GRAPH.md`](./planning/A08_KNOWLEDGE_GRAPH.md) 지식 그래프 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A09_JOBS_RECOVERY.md`](./planning/A09_JOBS_RECOVERY.md) 작업 상태·복구 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A10_AUTH.md`](./planning/A10_AUTH.md) 계정·인증·권한 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A11_ADMIN_MONITORING.md`](./planning/A11_ADMIN_MONITORING.md) 관리·모니터링 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 기획 | [`planning/A12_INTEGRATION_DEPLOY.md`](./planning/A12_INTEGRATION_DEPLOY.md) 통합 검증·로컬 배포 | 1.0 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
+| 설계 | [`architecture/SYSTEM_ARCHITECTURE.md`](./architecture/SYSTEM_ARCHITECTURE.md) 시스템 아키텍처 | — | 📝 제안 | 2026-12-11 |
+| 설계 | [`architecture/MODULE_DEPENDENCIES.md`](./architecture/MODULE_DEPENDENCIES.md) 모듈 의존성·구현 순서 | — | 📝 제안 | 2026-12-11 |
+| 계약 | [`contracts/`](./contracts/) OpenAPI 3.1 · JSON Schema 50개 · 모듈 계약 · registry 타입 | — | 📝 초안 (승인 필요) | 2026-12-11 |
+| 테스트 | [`testing/MASTER_TEST_PLAN.md`](./testing/MASTER_TEST_PLAN.md) 통합 테스트 계획 | — | 📝 향후 수행용 | 2026-12-11 |
+| 테스트 | [`testing/DOCUMENT_CHECK.md`](./testing/DOCUMENT_CHECK.md) 문서 정적 확인 결과 | — | ✅ 정적 검사만 | 2026-12-11 |
+| 후속 | 하위 기획서 B: RAG 개발 및 연구 (별도 저장소) | — | ⏳ 예정 | — |
+
+> 새 문서를 추가하거나 기존 문서를 개정하면 이 표의 **버전·상태·최종 수정**을 함께 갱신합니다. 상세 기획 문서는 `docs/planning/`에 `<문서 ID>_<이름>.md` 형식으로 둡니다.
 
 ### 보관된 이전 버전
 
 | 문서 | 파일 | 버전 | 대체한 문서 |
 |---|---|:---:|---|
-| 상위 기획서 | [`archive/v1.0/PRODUCT.md`](./archive/v1.0/PRODUCT.md) · [원본 docx](./archive/v1.0/AI_Blog_Workspace_Product_Plan.docx) | 1.0 | 프로젝트 개요 v1.1 |
+| 상위 기획서 | [`archive/v1.0/PRODUCT.md`](./archive/v1.0/PRODUCT.md) · [원본 docx](./archive/v1.0/AI_Blog_Workspace_Product_Plan.docx) | 1.0 | 프로젝트 개요 v1.1, 상위 기획서 v1.1 |
 
 > 상위 문서를 새 버전으로 바꿀 때는 이전 버전을 `docs/archive/v<버전>/`으로 옮기고, 첫머리에 보관본 안내를 붙입니다. 본문은 고치지 않습니다.
 
@@ -44,11 +62,11 @@
 
 | 올리는 자리 | 언제 |
 |---|---|
-| **MAJOR** | 상위 문서(현재 `PROJECT_OVERVIEW.md`)의 MAJOR 버전이 바뀜 |
+| **MAJOR** | 상위 문서(`docs/PROJECT_OVERVIEW.md`·`docs/PRODUCT.md`)의 MAJOR 버전이 바뀜 |
 | **MINOR** | 하위 문서가 새로 추가되거나, 하위 문서 또는 상위 기획서가 개정됨 |
 | **PATCH** | 오탈자·서식·README 등 내용에 영향이 없는 수정 |
 
-지금까지: `v1.0.0` 상위 기획서 확정 → `v1.1.0` 프로젝트 개요 v1.1로 개정 → `v1.2.0` A00 공통 기반 기획서 추가 → `v1.3.0` A01 상세 기획 추가 → (다음) `v1.4.0` A02 상세 기획 추가 → …
+지금까지: `v1.0.0` 상위 기획서 확정 → `v1.1.0` 프로젝트 개요 v1.1로 개정 → `v1.2.0` A00 공통 기반 기획서 추가 → `v1.3.0` A01 상세 기획 추가 → `v1.4.0` MVP-A 통합 기획 패키지(A02~A12·선행 계약) → (다음) `v1.5.0` 계약 검토 반영 → …
 
 ## 문서를 바꿀 때의 절차
 
@@ -59,9 +77,9 @@
 5. 커밋하고, 태그를 단 뒤 릴리스를 만듭니다.
 
    ```bash
-   git tag -a v1.4.0 -m "A02 상세 기획 v1.0 추가"
+   git tag -a v1.5.0 -m "선행 계약 검토 반영"
    git push origin main --tags
-   gh release create v1.4.0 --title "v1.4.0 — A02 상세 기획 추가" --notes-file <변경 요약>
+   gh release create v1.5.0 --title "v1.5.0 — 선행 계약 검토 반영" --notes-file <변경 요약>
    ```
 
 ## 이전 버전 보기
@@ -72,7 +90,7 @@
 git tag -l                                # 릴리스 목록
 git show v1.0.0:PRODUCT.md                # 특정 버전의 문서 내용
 git diff v1.0.0 v1.1.0 --stat             # 두 버전 사이에 바뀐 파일
-git show v1.1.0:PROJECT_OVERVIEW.md       # 프로젝트 개요 v1.1
+git show v1.1.0:PROJECT_OVERVIEW.md       # 프로젝트 개요 v1.1 (당시 위치: 루트)
 ```
 
 GitHub에서는 [Releases](https://github.com/heetae123/ai-blog-workspace/releases) 또는 파일 화면의 **History** 버튼으로 볼 수 있습니다.

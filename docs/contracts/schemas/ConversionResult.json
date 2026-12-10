@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ConversionResult.json",
+  "title": "ConversionResult",
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "enum": [
+        "JSON",
+        "MARKDOWN",
+        "HTML"
+      ]
+    },
+    "source_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "document": {
+      "$ref": "Document.json"
+    },
+    "content": {
+      "type": "string"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "Warning.json"
+      }
+    }
+  },
+  "required": [
+    "target",
+    "source_hash",
+    "warnings"
+  ],
+  "additionalProperties": false
+}

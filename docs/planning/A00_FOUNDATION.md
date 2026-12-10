@@ -1,5 +1,7 @@
 # AI Blog Workspace — A00 공통 기반 기획서
 
+> **2026-12-11 최신 적용 기준:** MVP-A는 개인 PC에서만 실행하며 외부 접속/Tailscale/공개 도메인을 사용하지 않는다. Google Drive/GitHub 외부 API 연결은 유지한다. A11은 시스템 관리·모니터링이며 Blogger·AI·템플릿·RAG는 MVP-A 제외. 상세 계약과 개발 순서는 `docs/contracts/MODULE_CONTRACTS.md`, `docs/planning/A12_INTEGRATION_DEPLOY.md`를 따른다. 기존 문서와 충돌하는 경우 이 최신 결정 및 A00 이후 상세 기획을 우선한다.
+
 - 문서 ID: A00
 - 버전: 1.0 (기획 확정본)
 - 확정일: 2026-12-11 (KST)
@@ -233,7 +235,7 @@ Docker Compose를 공통 실행 및 배포 도구로 채택한다. TEST, STAGING
 |---|---|---|---|
 | 목적 | 독립 개발 및 자동 테스트 | 실제 모듈 통합·외부 API 검증 | 실제 사용 |
 | 코드 | feature 작업 브랜치 | integration 후보 버전 | 승인된 main 릴리스 |
-| 실행 | 필요한 서비스만 | 통합 검증 시 | 상시 |
+| 실행 | 필요한 서비스만 | 통합 검증 시 | 개인 PC 사용 시 |
 | DB | 테스트 전용 DB/계정 | 통합 테스트 DB | 운영 DB |
 | 외부 저장 | Mock 또는 테스트 폴더·저장소 | 실제 API + 제한된 테스트 폴더·저장소 | 실제 원본·발행 대상 |
 | 임시 Stub | 개발 중 허용 | 최종 검증 전 제거 | 금지 |
@@ -254,7 +256,7 @@ docker compose -p blog-prod --env-file .env.prod -f compose.yaml -f compose.prod
 - 단순 테스트는 로컬 `venv`, Vite 또는 일회성 컨테이너에서 실행할 수 있다.
 - 개발용 PostgreSQL 서버 공유 시 DB와 계정을 모듈/작업별로 분리한다. 운영 DB는 별도로 격리한다.
 - DB 강제 종료 등 서버 수준 장애 실험은 별도 컨테이너에서 실행한다.
-- 불필요한 TEST와 STAGING 컨테이너는 작업 종료 후 중지한다. 운영 환경은 상시 실행하고 RAG는 독립적으로 필요한 때 실행한다.
+- 불필요한 TEST와 STAGING 컨테이너는 작업 종료 후 중지한다. 운영 환경은 개인 PC 사용 시 실행하고 종료 시 안전하게 중지할 수 있으며 RAG는 독립적으로 필요한 때 실행한다.
 - 실제 CPU·메모리·디스크 사용량을 측정하고 제한을 설정한다. 이미지·캐시를 관리하되 운영 볼륨과 필요한 백업을 임의 삭제하지 않는다.
 - 운영 Docker 조작 권한은 개발 환경과 구분한다. 같은 Docker daemon의 무제한 접근 권한을 개발 에이전트에게 부여하지 않는다.
 

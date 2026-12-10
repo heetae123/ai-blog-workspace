@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Document.json",
+  "title": "Document",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "doc": {
+      "allOf": [
+        {
+          "$ref": "Node.json"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "doc"
+            }
+          }
+        }
+      ]
+    },
+    "asset_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "doc",
+    "asset_ids"
+  ],
+  "additionalProperties": false
+}

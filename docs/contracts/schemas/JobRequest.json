@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/JobRequest.json",
+  "title": "JobRequest",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "DRIVE_SYNC",
+        "ASSET_UPLOAD",
+        "GITHUB_PUBLISH",
+        "VERSION_RESTORE",
+        "POST_DELETE"
+      ]
+    },
+    "idempotency_key": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "destination_id": {
+      "type": "string"
+    },
+    "approved_preview_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "approved_asset_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "idempotency_key"
+  ],
+  "additionalProperties": false
+}

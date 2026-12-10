@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ReferenceLink.json",
+  "title": "ReferenceLink",
+  "type": "object",
+  "properties": {
+    "reference_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "reference_id"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishStatus.json",
+  "title": "PublishStatus",
+  "type": "object",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "NOT_PUBLISHED",
+        "PUBLISHING",
+        "PR_OPEN",
+        "PUBLISHED",
+        "FAILED",
+        "REVIEW_REQUIRED"
+      ]
+    },
+    "commit_sha": {
+      "type": "string"
+    },
+    "pr_number": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deployment_state": {
+      "type": "string",
+      "enum": [
+        "UNKNOWN",
+        "PENDING",
+        "SUCCESS",
+        "FAILED"
+      ]
+    }
+  },
+  "required": [
+    "post_id",
+    "state",
+    "deployment_state"
+  ],
+  "additionalProperties": false
+}

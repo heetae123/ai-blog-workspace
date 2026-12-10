@@ -1,0 +1,45 @@
+# AI Blog Workspace — A09 작업 상태 및 복구 상세 기획서
+
+- 문서 버전: 1.0 / 2026-12-11 KST
+- 상태: 핵심 사용자 결정 확정, 세부 기술 설계 제안(구현 전 계약 검토 필요). 실제 구현/테스트 미실행.
+- 기준: A00_FOUNDATION.md, A01_WORKSPACE.md, ../contracts/MODULE_CONTRACTS.md
+
+## 1. 목적과 책임 경계
+작업 상태 및 복구 기능을 독립적으로 구현하며, 타 모듈 내부 DB/구현을 임의 수정하지 않는다. A00 공통 규칙 및 보안·PR·환경 정책을 준수한다.
+
+| 항목 | 범위 |
+|---|---|
+| 선행/연결 | A00, A03, A04, A05, A06, A07; A10 권한 |
+| 소유 범위(초안) | backend/apps/jobs/**, frontend/src/modules/jobs/**; jobs/steps/attempts/leases. |
+| 제외 | AI 자동 작성·RAG·Blogger·외부 서비스 공개, 이 모듈 밖의 비즈니스 기능 |
+
+## 2. 사용자 확정 및 세부 기능 명세
+A09-01 C 일시적 오류만 자동 재시도 / A09-02 C 개별 상태 및 통합 페이지.
+- 작업 종류 DRIVE_SYNC, ASSET_UPLOAD, GITHUB_PUBLISH, VERSION_RESTORE, POST_DELETE. 입력 revision/hash/destination 고정, job_id/idempotency_key/owner, step result refs, attempts, lease_until, next_attempt_at, error/trace. 일반 CRUD는 동기 처리. 상태 PENDING/RUNNING/SUCCESS/FAILED/RETRYING/CANCELLED/REVIEW_REQUIRED.
+- 초기 제안: PostgreSQL durable job table + 별도 Django worker management command(같은 코드 이미지, broker 도입 유보). 트랜잭션 SELECT FOR UPDATE SKIP LOCKED, lease/heartbeat, 만료 lease 조정; worker 종료 시 새 작업 중단, 진행 작업 결과 확인. 외부 네트워크 호출은 lock 밖. 같은 목적지·게시글 외부 write 직렬화, DB unique 제약과 외부 식별값으로 멱등성.
+- PENDING→RUNNING→SUCCESS(검증 후), 일시 오류→RETRYING→RUNNING, 한도 초과→FAILED, 결과 불명확/충돌→REVIEW_REQUIRED, 대기 중 취소→CANCELLED. 실행 중 취소는 안전한 단계에서만, 외부 효과 롤백 보장 금지. 사용자 승인/수정 후 FAILED/REVIEW_REQUIRED 재개 시 원래 입력 검증 및 기존 성공 단계 재사용. 변경된 revision은 신규 job.
+- 재시도 초안 최대 4회(초회 제외), exponential backoff 2/4/8/16초 + jitter, Retry-After 우선 및 장기 지연 허용; 429/일시 5xx/timeout만, 401은 제한된 토큰 갱신 한 번 후 사용자 안내; 403/409/validation은 수동 확인. timeout은 먼저 외부 결과 조회. 백오프 수치는 실제 연동 시험 후 조정.
+- 작업 화면 상태/단계/시각/오류/재시도 버튼(권한 및 가능 상태 확인), A01 요약. 초기 폴링(활성 작업 2~5초 제안, 백그라운드 완화), SSE는 필요 시 후속. 저장·발행 실패 분리, DB와 외부 결과 reconciliation. 백업/복원은 A11/A12 별도 운영 절차.
+
+## 3. 선행 인터페이스 및 데이터 계약
+/jobs, /jobs/{id}, /jobs/{id}/retry, /jobs/{id}/cancel. 내부 adapter protocols; A01-C07~09. worker 및 lease 기간은 사전 검증.
+공통 HTTP 계약은 ../contracts/openapi.yaml, JSON 구조는 ../contracts/schemas/를 참조한다. 인증·소유권·revision·오류와 추적 ID는 A00 규칙. API는 초안이므로 담당자 상호 확인 및 사용자 승인 후 기준 커밋으로 고정한다.
+
+## 4. 요구사항 및 테스트 추적
+| ID | 요구사항 | 검증 및 합격 기준 |
+|---|---|---|
+| A09-R01 | 상태 전이·체크포인트 | 허용/금지 전이, success 검증 — 기대 결과 일치, 실패·경계 포함 |
+| A09-R02 | 동시성 및 복구 | lease 만료·강제 종료·경합·중복 방지 — 기대 결과 일치, 실패·경계 포함 |
+| A09-R03 | 재시도 분류 | 429/timeout/403/409/Retry-After·재시도 소진 — 기대 결과 일치, 실패·경계 포함 |
+| A09-R04 | 작업 화면 | 실제 상태·수동 재시도·취소 권한 — 기대 결과 일치, 실패·경계 포함 |
+| A09-R05 | 부분 실패 재개 | Drive 성공 후 GitHub만 재시도 — 기대 결과 일치, 실패·경계 포함 |
+
+## 5. 개발 및 완료 조건
+- A00 승인 기준 커밋에서 담당 브랜치 시작. 공통 변경은 별도 승인 PR; 독립 검증 에이전트 리뷰.
+- 단위·계약·모듈 통합·회귀 테스트 및 필요 UI/E2E; 일반 로직 라인 80%, 저장·복구·인증·권한 90% 이상(A00 범위), 필수 테스트 skip 금지.
+- 미완성 모듈은 테스트 전용 mock/fixture 또는 명시된 개발 stub으로 격리. 독립 개발 완료와 실제 연동 완료 구분. 운영용 임시 구현 제거 후 재검증.
+- PR에는 요구사항 ID, 변경 파일, 실제 테스트 명령/결과, 커버리지, 미해결 사항, 계약 영향, commit ID 제출. A12 STAGING 검증 및 사용자 승인 전 운영 반영 금지.
+- 실행 명령은 A00에서 구축한 공통 pytest/Vitest/Playwright/CI 스크립트에 연결(현재 실제 repo/스크립트 미구축).
+
+## 6. 검토 필요 사항
+수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
