@@ -8,13 +8,15 @@
 
 [![Overview](https://img.shields.io/badge/overview-v1.1-2ea44f)](./PROJECT_OVERVIEW.md)
 [![A00](https://img.shields.io/badge/A00_foundation-v1.0_final-2ea44f)](./docs/planning/A00_FOUNDATION.md)
+[![Module plans](https://img.shields.io/badge/module_plans-2%2F13_final-8250df)](#모듈과-상세-기획-진행-현황)
 [![Status](https://img.shields.io/badge/status-pre--implementation-0969da)](#-로드맵)
 [![Frontend](https://img.shields.io/badge/React_+_Vite_+_TS-61DAFB?logo=react&logoColor=black)](#-기술-기반-a00-확정)
 [![Backend](https://img.shields.io/badge/Django_+_DRF-092E20?logo=django&logoColor=white)](#-기술-기반-a00-확정)
 [![DB](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)](#-기술-기반-a00-확정)
 [![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?logo=docker&logoColor=white)](#-기술-기반-a00-확정)
+[![UI](https://img.shields.io/badge/Tailwind_+_shadcn%2Fui-06B6D4?logo=tailwindcss&logoColor=white)](#-작업-공간-a01-확정)
 
-[프로젝트 개요 v1.1](./PROJECT_OVERVIEW.md) · [A00 공통 기반 v1.0](./docs/planning/A00_FOUNDATION.md) · [문서 체계·버전 규칙](./docs/README.md) · [변경 이력](./CHANGELOG.md)
+[프로젝트 개요 v1.1](./PROJECT_OVERVIEW.md) · [A00 공통 기반 v1.0](./docs/planning/A00_FOUNDATION.md) · [A01 작업 공간 v1.0](./docs/planning/A01_WORKSPACE.md) · [문서 체계·버전 규칙](./docs/README.md) · [변경 이력](./CHANGELOG.md)
 
 </div>
 
@@ -22,8 +24,10 @@
 > **기획 확정, 구현 전** 단계입니다.
 > - 상위 문서: [`PROJECT_OVERVIEW.md` v1.1](./PROJECT_OVERVIEW.md). 프로젝트의 목적과 방향
 > - 개발 기준: [`docs/planning/A00_FOUNDATION.md` v1.0 (확정본)](./docs/planning/A00_FOUNDATION.md). MVP-A의 기술 구조, 데이터 관리, 에이전트 개발·검증 정책
+> - 모듈 상세 기획: [`docs/planning/`](./docs/planning/). 현재 A00·A01 확정, 다음은 A02 문서 편집기
 >
-> 두 문서가 다르면 **MVP-A 개발 정책은 A00의 최신 결정을 따릅니다.**
+> 상위 개요와 A00이 다르면 **MVP-A 개발 정책은 A00의 최신 결정을 따릅니다.**
+> 사용자가 확정한 순서에 따라 **A02~A12 상세 기획과 선행 계약을 모두 마칠 때까지 코드 개발은 시작하지 않습니다.**
 
 ---
 
@@ -152,18 +156,85 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 
 ---
 
+## 🪟 작업 공간 (A01 확정)
+
+[A01 작업 공간 및 레이아웃 상세 기획서](./docs/planning/A01_WORKSPACE.md)는 모든 기능 화면이 표시되고 연결되는 **공통 웹 작업 공간**을 정의합니다. A01은 화면 틀과 연결만 담당하고, 각 기능의 실제 동작과 데이터는 해당 모듈이 맡습니다.
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ 공통 헤더                                                    │
+├───────────┬───────────────────────────────────┬──────────────┤
+│ 좌측 메뉴 │ 중앙 작업 영역                    │ 우측 보조    │
+│           │                                   │ 패널 (선택)  │
+│ 접기 가능 │ 각 담당 모듈의 실제 화면           │ 접기/조절    │
+│           │                                   │ 가능         │
+└───────────┴───────────────────────────────────┴──────────────┘
+```
+
+공통 헤더: 좌측 메뉴 토글 · 서비스명 · 전체 검색(Ctrl+K / Cmd+K) · 알림 · 설정 · 사용자 계정
+
+| ID | 항목 | 확정안 |
+|---|---|---|
+| A01-01 | 전체 화면 레이아웃 | 가변형 3단 작업 공간. 좌우 패널을 따로 접으면 중앙이 넓어짐 |
+| A01-02 | 좌측 메뉴 | 빠른 접근 + 접이식 대분류. MVP-A에 없는 기능은 메뉴에 노출하지 않음 |
+| A01-03 | 상단 헤더 | 공통 기능 확장형: 검색, 알림, 설정, 계정 |
+| A01-04 | 중앙 작업 영역 | 공통 공간만 제공하고 내부 화면은 각 모듈이 설계 |
+| A01-05 | 우측 패널 | 필요한 페이지에서만 표시, 사용자가 너비 조절 |
+| A01-06 | 홈 대시보드 | 작업 중심 + 간단한 통계. 가상 수치 없이 실제 데이터만 |
+| A01-07 | 라우팅 | **React Router** 기반 SPA, 미저장 변경이 있으면 이동 보호 |
+| A01-08 | 디자인 시스템 | **Tailwind CSS + shadcn/ui**, Lucide 아이콘, 라이트/다크 모드 |
+| A01-09 | 반응형 | PC 우선, 태블릿·스마트폰은 기본 조회·작업 |
+| A01-10 | 사용자 설정 | UI 상태는 LocalStorage, 계정 설정은 PostgreSQL |
+| A01-11 | 모듈 연결 | 정적 Module Registry + 선행 계약 12종 (A01-C01~C12) |
+| A01-12 | 테스트·완료 기준 | 요구사항 ID 추적 (A01-R01~R11) + 실제 통합 검증 |
+
+<details>
+<summary><b>🧭 좌측 메뉴 구조 펼치기</b></summary>
+
+| 대분류 | 메뉴 | 담당 모듈 |
+|---|---|---|
+| 빠른 접근 | 새 게시글 작성 · 홈 · 최근 작업 | A02 · A01 |
+| 학습 관리 | 전체 게시글 · 작성 중인 게시글 · 카테고리 · 태그 | A03 |
+| 학습 관리 | 지식 그래프 | A08 |
+| 자료 관리 | 참고 자료 · 이미지 및 첨부 파일 | A06 |
+| 외부 발행 | GitHub · 발행 이력 | A07 |
+| 저장소 관리 | Google Drive · 저장 및 동기화 상태 | A05 · A09 |
+| 시스템 | 계정 및 인증 · 작업 모니터링 · 시스템 로그 · 환경 설정 | A10 · A09/A11 · A11 |
+
+일반 AI 작성, 템플릿, RAG 연구실, Blogger 메뉴는 MVP-A에 표시하지 않습니다.
+
+</details>
+
+### 모듈 연결: 정적 Module Registry
+
+각 모듈은 자기 폴더에서 메뉴·경로·패널 등록 정보를 관리하고, A01이 이를 모아 연결합니다. 런타임 플러그인 설치나 마이크로프론트엔드는 도입하지 않습니다.
+
+```mermaid
+flowchart TD
+    E["A02 편집기 등록 정보"] --> R["A01 Module Registry"]
+    D["A05 Drive 등록 정보"] --> R
+    G["A07 GitHub 등록 정보"] --> R
+    R --> S["좌측 메뉴"]
+    R --> T["공통 라우터"]
+    R --> P["우측 패널 연결"]
+```
+
+> **A01이 구현하지 않는 것:** 문서 편집, 문서 변환, 게시글 CRUD·검색 로직, 지식 그래프 로직, Drive·GitHub API 처리, 파일 업로드, 작업 복구 엔진, 인증 자체, RAG·AI, Blogger, 템플릿, 모바일 전용 앱
+
+---
+
 ## 🧭 기획 과정과 버전 히스토리
 
 이 프로젝트는 **버전을 올려 가며 방향을 다듬고, 상위 방향에서 개발 기준으로 내려오는** 방식으로 기획하고 있습니다. 지난 버전은 지우지 않고 [`docs/archive/`](./docs/archive/)와 Git 태그에 남겨 둡니다.
 
 ```mermaid
 flowchart LR
-    V10["v1.0 · 상위 기획서<br/>P01~P15 안건 합의"] --> V11["v1.1 · 프로젝트 개요<br/>A 블로그 + B RAG 연구"] --> V12["v1.2 · A00 공통 기반<br/>14개 항목 확정"] --> NEXT["다음 · A01 상세 기획<br/>작업 공간·레이아웃"]
+    V10["v1.0 · 상위 기획서<br/>P01~P15 안건 합의"] --> V11["v1.1 · 프로젝트 개요<br/>A 블로그 + B RAG 연구"] --> V12["v1.2 · A00 공통 기반<br/>14개 항목 확정"] --> V13["v1.3 · A01 작업 공간<br/>12개 항목 확정"] --> NEXT["다음 · A02 상세 기획<br/>문서 편집기"]
     classDef past fill:#eaeef2,stroke:#8c959f,color:#57606a
     classDef now fill:#2ea44f,stroke:#2ea44f,color:#fff
     classDef todo stroke-dasharray: 5 5
-    class V10,V11 past
-    class V12 now
+    class V10,V11,V12 past
+    class V13 now
     class NEXT todo
 ```
 
@@ -218,6 +289,10 @@ AI가 참고 문서를 분석하고 템플릿을 만들어 주는 쪽에서, **A
 
 상위 개요를 MVP-A 개발 기준으로 구체화했습니다. 기술 스택(React·Vite·TS / Django·DRF / PostgreSQL / Docker Compose), 모듈 경계(A00~A12), 계약 방식(OpenAPI + JSON Schema), Git·권한·검증·통합·복구 정책까지 **14개 항목을 확정본으로** 정리했습니다. Blogger 연동은 MVP-A에서 빠졌고, Worktree는 모든 작업에 강제하지 않고 위험도에 따라 선택적으로 씁니다.
 
+### v1.3 — A01 작업 공간 상세 기획서: 첫 번째 모듈 상세 기획
+
+모듈 상세 기획의 첫 번째로, 모든 화면이 올라갈 **공통 작업 공간**을 확정했습니다. 가변형 3단 레이아웃, 메뉴 정보 구조, 홈 대시보드, React Router 라우팅, Tailwind CSS + shadcn/ui 디자인 시스템, 정적 Module Registry, 선행 계약 후보 12종, 요구사항 ID별 테스트 기준까지 12개 항목을 정했습니다. 개발 순서도 사용자 확정으로 못박았습니다. **A02~A12 상세 기획과 선행 계약을 모두 끝낸 다음** A00 기반을 구축하고, 그 뒤에 모듈 개발을 시작합니다.
+
 자세한 변경 내용은 [`CHANGELOG.md`](./CHANGELOG.md)에 있습니다.
 
 ---
@@ -229,7 +304,7 @@ AI가 참고 문서를 분석하고 템플릿을 만들어 주는 쪽에서, **A
 | 순서 | 내용 | 상태 |
 |:---:|---|:---:|
 | 1 | 상위 프로젝트 개요와 제품 범위 정리 | ✅ v1.1 |
-| 2 | 하위 기획서 A 작성, 모듈별 구현 범위 정의 | 🔄 A00 확정 · A01~ 상세 기획 예정 |
+| 2 | 하위 기획서 A 작성, 모듈별 구현 범위 정의 | 🔄 A00·A01 확정 · 다음 A02 |
 | 3 | 공통 아키텍처, 모듈 간 계약, 에이전트 개발 규칙 수립 | ✅ 기획 확정 (A00) · 기반 구현 전 |
 | 4 | Worktree 기반 모듈별 개발과 단위 테스트 | ⏳ |
 | 5 | 모듈별 PR 검토와 통합 검증으로 **MVP-A 완성** | ⏳ |
@@ -240,34 +315,42 @@ AI가 참고 문서를 분석하고 템플릿을 만들어 주는 쪽에서, **A
 
 ```mermaid
 flowchart LR
-    A00["✅ A00 공통 기반<br/>기획 확정"] --> D["A01~A12<br/>모듈 상세 기획 · 선행 계약"]
-    D --> B["A00 기반 구축 · 검증<br/>기준 커밋 확정"]
-    B --> AP{"사용자 승인"}
-    AP --> M["모듈별 개발<br/>선택적 Worktree"]
+    A01["✅ A01 상세 기획<br/>작업 공간"] --> D["A02~A12<br/>상세 기획 · 선행 계약"]
+    D --> B["A00 기반 구축<br/>§15 체크리스트 검증"]
+    B --> AP{"사용자 승인<br/>기준 커밋 확정"}
+    AP --> M["모듈별 개발<br/>선택적 Worktree · PR · CI"]
     M --> I["단계별 통합"]
     classDef done fill:#2ea44f,stroke:#2ea44f,color:#fff
     classDef todo stroke-dasharray: 5 5
-    class A00 done
+    class A01 done
     class D,B,M,I todo
 ```
 
-A00 기획서에 따라 다음 상세 기획은 **A01 작업 공간 및 레이아웃**부터 진행합니다. 실제 기반 구현은 [A00 완료 기준](./docs/planning/A00_FOUNDATION.md#15-a00-기반-구현-완료-기준-향후-적용)을 충족하고 사용자 승인을 받은 뒤 시작합니다.
+[A01 §0](./docs/planning/A01_WORKSPACE.md#0-목적-및-개발-순서)에 정한 **사용자 확정 개발 순서**입니다. 다음 상세 기획은 **A02 문서 편집기**입니다. 전체 모듈 상세 기획과 선행 계약이 끝나기 전에는 코드 개발을 시작하지 않습니다.
 
 ---
 
 ## 🤖 에이전트 기반 모듈 개발
 
-### 모듈 (A00-07)
+### 모듈과 상세 기획 진행 현황
 
-| ID | 담당 영역 | ID | 담당 영역 |
-|---|---|---|---|
-| **A00** | 공통 기반 | **A07** | GitHub 발행·업데이트 |
-| **A01** | 작업 공간·레이아웃 | **A08** | 지식 그래프 |
-| **A02** | 문서 편집기 | **A09** | 다단계 작업 상태·복구 |
-| **A03** | 게시글·카테고리·태그·검색 | **A10** | 계정·인증·권한 |
-| **A04** | JSON / Markdown / HTML 변환 | **A11** | 시스템 관리·모니터링 |
-| **A05** | Google Drive 원본 저장 | **A12** | 통합 검증·릴리스 준비 |
-| **A06** | 이미지·첨부·참고 자료 | | |
+모듈 경계는 A00-07에서 정했습니다. 상세 기획이 확정될 때마다 이 표를 갱신합니다.
+
+| ID | 담당 영역 | 직접 선행 의존성 | 상세 기획 |
+|---|---|---|:---:|
+| **A00** | 공통 기반 | 없음 | ✅ [v1.0](./docs/planning/A00_FOUNDATION.md) |
+| **A01** | 작업 공간·레이아웃 | A00 | ✅ [v1.0](./docs/planning/A01_WORKSPACE.md) |
+| **A02** | 문서 편집기 | A00, A03, A04, A06 | 🔜 다음 |
+| **A03** | 게시글·카테고리·태그·검색 | A00, A10 | ⏳ |
+| **A04** | JSON / Markdown / HTML 변환 | A00 | ⏳ |
+| **A05** | Google Drive 원본 저장 | A00, A10 | ⏳ |
+| **A06** | 이미지·첨부·참고 자료 | A00, A05, A10 | ⏳ |
+| **A07** | GitHub 발행·업데이트 | A00, A10 | ⏳ |
+| **A08** | 지식 그래프 | A00, A03 | ⏳ |
+| **A09** | 다단계 작업 상태·복구 | A00, A03~A07 | ⏳ |
+| **A10** | 계정·인증·권한 | A00 | ⏳ |
+| **A11** | 시스템 관리·모니터링 | A00, A09, A10 | ⏳ |
+| **A12** | 통합 검증·릴리스 준비 | A00~A11 | ⏳ |
 
 ### 통합 순서 (A00-13 초기 제안)
 
@@ -326,7 +409,8 @@ ai-blog-workspace/
 └── docs/
     ├── README.md               # 문서 체계 · 문서별 버전 · 버전 규칙
     ├── planning/
-    │   └── A00_FOUNDATION.md   # A00 공통 기반 기획서 v1.0 (확정본): MVP-A 개발 기준
+    │   ├── A00_FOUNDATION.md   # A00 공통 기반 기획서 v1.0 (확정본): MVP-A 개발 기준
+    │   └── A01_WORKSPACE.md    # A01 작업 공간 및 레이아웃 상세 기획서 v1.0 (확정본)
     └── archive/
         └── v1.0/               # 이전 버전 보관 (히스토리 확인용)
             ├── PRODUCT.md

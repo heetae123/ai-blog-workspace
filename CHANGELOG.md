@@ -8,9 +8,35 @@
 ## [Unreleased]
 
 ### 예정
-- A01 작업 공간 및 레이아웃 상세 기획 (A00 기준 다음 순서)
-- A02~A12 모듈 상세 기획, 모듈별 데이터·API 계약
+- A02 문서 편집기 상세 기획 (A01 §14 기준 다음 순서)
+- A03~A12 모듈 상세 기획, 모듈별 선행 계약
 - 하위 기획서 B: RAG 개발 및 연구 (별도 저장소)
+
+## [v1.3.0] - 2026-12-11
+
+첫 번째 모듈 상세 기획인 **A01 작업 공간 및 레이아웃 상세 기획서 v1.0 (확정본)**을 추가했습니다. ([`docs/planning/A01_WORKSPACE.md`](./docs/planning/A01_WORKSPACE.md))
+
+### 추가
+- **A01 상세 기획서 v1.0**: 상위 문서 `PROJECT_OVERVIEW.md`, `A00_FOUNDATION.md`. 12개 항목 확정
+  - 레이아웃: 가변형 3단 작업 공간 (좌측 메뉴·우측 보조 패널을 각각 접기)
+  - 좌측 메뉴: 빠른 접근 + 접이식 대분류. MVP-A에 없는 기능(AI 작성, 템플릿, RAG, Blogger)은 메뉴에 노출하지 않음
+  - 헤더: 검색(Ctrl+K / Cmd+K, A03 검색 범위)·알림·설정·계정
+  - 홈 대시보드: 작업 중심 + 간단한 통계. 실제 데이터만 쓰고, 빈·로딩·오류 상태 제공
+  - 라우팅: React Router 기반 SPA, 미저장 변경이 있을 때 이동 보호
+  - 디자인 시스템: Tailwind CSS + shadcn/ui, Lucide 아이콘, 라이트/다크 모드, 기본 접근성
+  - 반응형: PC 우선, 화면 너비 4구간 초기 제안
+  - 사용자 설정: UI 상태는 LocalStorage, 계정 설정은 PostgreSQL. 토큰과 원본은 LocalStorage에 저장 금지
+  - 모듈 연결: 정적 Module Registry, 선행 계약 후보 A01-C01~C12
+  - 테스트: 요구사항 A01-R01~R11 추적, 독립 개발 완료와 최종 통합 완료를 구분
+
+### 확정
+- **개발 순서 (사용자 확정)**: A01 상세 기획 → A02~A12 상세 기획과 선행 계약 → A00 기반 구축·§15 검증 → 사용자 승인과 기준 커밋 확정 → 모듈별 개발
+- A00-03에서 검토 후보로 남겨 둔 라우팅과 디자인 시스템을 A01에서 확정: **React Router**, **Tailwind CSS + shadcn/ui**, **Lucide** 아이콘
+
+### 영향
+- 전체 모듈 상세 기획과 선행 계약이 끝나기 전에는 코드 개발을 시작하지 않습니다.
+- A01-C01~C12는 초안 식별자입니다. 실제 API 경로, 필드, TypeScript 인터페이스는 각 모듈 상세 기획과 선행 계약에서 확정합니다.
+- 이 릴리스는 기획 확정이며, 구현과 테스트는 실행하지 않았습니다.
 
 ## [v1.2.0] - 2026-12-11
 
@@ -82,7 +108,8 @@ MVP-A 개발 기준이 되는 **A00 공통 기반 기획서 v1.0 (확정본)**�
 - 저장소 README: 프로젝트 소개, 기획 과정, 로드맵, 에이전트 개발 방식
 - 문서 체계와 버전 규칙 ([`docs/README.md`](./docs/README.md)), 변경 이력 (이 문서)
 
-[Unreleased]: https://github.com/heetae123/ai-blog-workspace/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/heetae123/ai-blog-workspace/compare/v1.3.0...HEAD
+[v1.3.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.2.0...v1.3.0
 [v1.2.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.1.0...v1.2.0
 [v1.1.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.0.0...v1.1.0
 [v1.0.0]: https://github.com/heetae123/ai-blog-workspace/releases/tag/v1.0.0
