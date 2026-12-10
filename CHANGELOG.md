@@ -8,9 +8,37 @@
 ## [Unreleased]
 
 ### 예정
-- 하위 기획서 A: 학습 및 블로그 서비스, 모듈별 구현 범위
-- 공통 아키텍처, 모듈 간 계약, 에이전트 개발 규칙
-- 하위 기획서 B: RAG 개발 및 연구
+- A01 작업 공간 및 레이아웃 상세 기획 (A00 기준 다음 순서)
+- A02~A12 모듈 상세 기획, 모듈별 데이터·API 계약
+- 하위 기획서 B: RAG 개발 및 연구 (별도 저장소)
+
+## [v1.2.0] - 2026-12-11
+
+MVP-A 개발 기준이 되는 **A00 공통 기반 기획서 v1.0 (확정본)**을 추가했습니다. ([`docs/planning/A00_FOUNDATION.md`](./docs/planning/A00_FOUNDATION.md))
+
+### 추가
+- **A00 공통 기반 기획서 v1.0**: 상위 문서 `PROJECT_OVERVIEW.md` v1.1을 바탕으로 14개 공통 기반 항목 확정
+  - 아키텍처: 모듈러 모놀리스, RAG는 독립 실행·개발 단위
+  - 기술 스택: React + Vite + TypeScript / Django + DRF / PostgreSQL / Docker Compose (TEST·STAGING·PROD) / GitHub Actions. RAG API는 FastAPI
+  - 저장 책임: PostgreSQL = 임시 원본·상태·체크포인트, Google Drive = 확정 원본, GitHub = 발행
+  - 모듈 경계: A00 공통 기반 + A01~A12, 의존성 표와 통합 순서(초기 제안)
+  - 계약: OpenAPI + JSON Schema(보완 관계), 원본은 `docs/contracts/`
+  - Git: 공통 기반 선개발 → 선택적 Worktree → `integration/mvp-a` → `main`
+  - 권한: 담당 범위 자율, 공통 파일·계약·의존성은 A00 관리 + 사용자 승인
+  - 검증: 요구사항 ID 추적, 초기 커버리지 기준(일반 80%, 저장·복구·인증 90%), Stub은 최종 검증 전 제거
+  - 복구: 구조화 JSON 로그(Trace ID·Job ID), 작업 상태 7종, 멱등성, 오류별 재시도, DB 백업과 체크포인트 분리
+- `docs/planning/` 폴더 (A00-06 설계 구조에 따름)
+
+### 상위 개요(v1.1) 대비 구체화·변경
+- **Blogger 연동**: v1.1 "선택 연동" → **MVP-A 초기 범위에서 제외** (후속 확장 후보)
+- **Worktree**: v1.1 "Worktree 기반 모듈별 개발" → **모든 작업에 강제하지 않고**, A00 기반 검증 후 작업 위험도에 따라 선택적으로 사용
+- **통합 브랜치**: v1.1의 "통합 브랜치" 제안 → `integration/mvp-a`로 구체화
+- **RAG**: 별도 Git 저장소로 관리, API 프레임워크 FastAPI
+
+### 영향
+- MVP-A 개발 정책은 상위 개요와 A00이 다를 경우 **A00의 최신 결정을 따릅니다.** (A00 §0)
+- 에이전트는 `PROJECT_OVERVIEW.md`와 함께 `A00_FOUNDATION.md`를 기준 지침으로 읽습니다.
+- 실제 구현은 A00 §15 완료 기준과 사용자 승인 이후 시작합니다. 이 릴리스는 기획 확정이며, 구현과 테스트는 실행하지 않았습니다.
 
 ## [v1.1.0] - 2026-12-11
 
@@ -54,6 +82,7 @@
 - 저장소 README: 프로젝트 소개, 기획 과정, 로드맵, 에이전트 개발 방식
 - 문서 체계와 버전 규칙 ([`docs/README.md`](./docs/README.md)), 변경 이력 (이 문서)
 
-[Unreleased]: https://github.com/heetae123/ai-blog-workspace/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/heetae123/ai-blog-workspace/compare/v1.2.0...HEAD
+[v1.2.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.1.0...v1.2.0
 [v1.1.0]: https://github.com/heetae123/ai-blog-workspace/compare/v1.0.0...v1.1.0
 [v1.0.0]: https://github.com/heetae123/ai-blog-workspace/releases/tag/v1.0.0
