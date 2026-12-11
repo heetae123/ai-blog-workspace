@@ -1,16 +1,45 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.2.0
+  version: 0.3.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
     verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
-    new paths and fields are author proposals pending review.
+    new paths and fields are author proposals pending review. v0.3.0 (2026-12-12) adds A00 GET /health, environment-prefixed
+    cookie names and the common error code table (MODULE_CONTRACTS.md section 6).
 servers:
 - url: /api/v1
 security:
 - sessionCookie: []
 paths:
+  /health:
+    get:
+      operationId: A00_get_health
+      tags:
+      - A00
+      summary: GET /health
+      description: Service liveness and DB reachability for the local service (A00). No authentication; returns no
+        secrets or host metrics. 503 with the same body when the DB check fails. Admin detail stays in A11 /admin/health.
+      security: []
+      responses:
+        '200':
+          description: Service and DB reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceHealth'
+        '503':
+          description: DB check failed; status DEGRADED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceHealth'
+        default:
+          description: Error (common error codes in MODULE_CONTRACTS.md section 6)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /posts:
     get:
       operationId: A03_get_posts
@@ -1713,7 +1742,10 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: sessionid
+      name: aibw_test_sessionid
+      description: Session cookie name is prefixed per environment (aibw_test_ / aibw_staging_ / aibw_prod_) so the
+        three local environments on 127.0.0.1 never share a session (AUD-P1-03). CSRF cookie follows the same rule
+        (aibw_<env>_csrftoken) and unsafe methods send it back in the X-CSRFToken header.
   schemas:
     Error:
       $ref: ./schemas/Error.json
@@ -1785,6 +1817,8 @@ components:
       $ref: ./schemas/Dashboard.json
     Health:
       $ref: ./schemas/Health.json
+    ServiceHealth:
+      $ref: ./schemas/ServiceHealth.json
     Log:
       $ref: ./schemas/Log.json
     Backup:

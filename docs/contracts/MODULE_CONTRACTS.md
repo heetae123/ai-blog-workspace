@@ -51,3 +51,38 @@
 
 ## 5. 승인 전에 남은 기술 검증
 OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixture, 공통 TS 변환기의 서버 측 Node 호출 방식과 브라우저/서버 결과 일치(AUD-02), OAuth 게시 방식(Personal Mode 여부, AUD-07)·localhost redirect·권한, Drive 파일 선택/동시 수정, GitHub 저장소 화면 렌더링(AUD-01)·저장소 목록 권한·PR 정책, 데이터베이스 migration/인덱스, 포트/자원/백업 경로. 계약 스키마 변경은 A00 승인 PR, 영향 모듈 재검증. HTTP 문서는 초안이며 세부 응답, CSRF/redirect 헤더, 입력별 조건, 실제 provider 흐름은 구현 전 보강한다.
+
+## 6. 공통 오류 응답과 오류 코드 (A00, 2026-12-12 작성자 제안)
+
+모든 오류는 `Error` 스키마(`code`, `message`, `trace_id`, `retryable`, 선택 `details`)로 응답하고 `X-Trace-Id` 응답 헤더와 같은 값을 쓴다. `message`는 사용자에게 보여 줄 한국어 문장이며 내부 예외·인증 정보·본문을 담지 않는다. 모듈별 코드는 `A05_DRIVE_API_TIMEOUT`처럼 모듈 접두사를 붙이고 아래 공통 코드와 겹치지 않게 한다.
+
+| 코드 | HTTP | retryable | 의미 |
+|---|---|---|---|
+| `MALFORMED_REQUEST` | 400 | false | 요청을 해석할 수 없음(본문·헤더 형식, 허용되지 않은 Host, 대응 코드가 없는 4xx) |
+| `AUTH_REQUIRED` | 401 | false | 로그인 필요 |
+| `CSRF_FAILED` | 403 | false | CSRF 검사 실패 |
+| `PERMISSION_DENIED` | 403 | false | 권한 없음 |
+| `NOT_FOUND` | 404 | false | 대상 없음 또는 접근 불가(존재 여부를 노출하지 않음) |
+| `METHOD_NOT_ALLOWED` | 405 | false | 허용되지 않은 메서드 |
+| `NOT_ACCEPTABLE` | 406 | false | 요청한 응답 형식(Accept)을 줄 수 없음. API는 JSON만 응답 |
+| `REVISION_CONFLICT` | 409 | false | 기준 revision이 현재 값과 다름. `details.current_revision` |
+| `DUPLICATE_REQUEST` | 409 | false | 같은 중복 방지 키에 다른 요청 |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | false | 지원하지 않는 Content-Type |
+| `VALIDATION_FAILED` | 422 | false | 입력 검증 실패. `details.fields`에 필드별 메시지 목록 |
+| `RATE_LIMITED` | 429 | true | 요청 한도 초과. `Retry-After` 헤더 |
+| `INTERNAL_ERROR` | 500 | false | 처리하지 못한 서버 오류(상세는 로그에만) |
+| `EXTERNAL_SERVICE_ERROR` | 502 | true | 외부 서비스 일시 오류 |
+| `SERVICE_UNAVAILABLE` | 503 | true | DB 등 필수 자원 사용 불가 |
+
+- 요청 헤더 `X-Trace-Id`는 영문·숫자·`-`·`_` 8~64자일 때만 이어 쓰고, 아니면 서버가 새로 만든다.
+- 세션·CSRF 쿠키 이름은 환경 접두사(`aibw_test_`, `aibw_staging_`, `aibw_prod_`)를 붙인다(AUD-P1-03).
+- 위 표에 없는 프레임워크 예외는 HTTP 상태가 같은 공통 코드로 바꾸고, 대응 코드가 없는 4xx는 `MALFORMED_REQUEST`, 5xx는 `INTERNAL_ERROR`로 응답한다. 프레임워크 기본 HTML 오류 화면(400·403·404·500)도 같은 JSON 형식으로 바꾼다.
+- 사용자 이메일은 전체를 소문자로 정규화해 저장하고 대소문자 구분 없이 하나만 허용한다(이메일 로그인과 Google 로그인을 같은 계정에 연결, AUD-06).
+- `GET /health`(A00)는 인증 없이 서비스와 DB 연결만 알려 준다. 관리자용 상세는 A11 `/admin/health`.
+
+## 7. Stub 규약 (A00, AUD-P1-06)
+
+- 개발 중 임시 구현은 파일 첫 줄 근처에 `STUB:` 표식 주석을 단다(`# STUB: <대체할 모듈과 이유>` 또는 `// STUB: …`).
+- 시험 전용 가짜 구현은 `tests/` 또는 `__tests__/`, `*.test.*` 아래에만 두며 Stub으로 세지 않는다.
+- 탐지는 주석 형태와 관계없이 `STUB:` 문자열을 찾는다(`#`, `//`, `/* */`, JSX `{/* */}`, docstring). 검사 스크립트 자신, `tests/`·`__tests__/`·`*.test.*`·`test_*.py`, 생성된 `migrations/`는 제외한다.
+- `scripts/check_stubs.py --mode staging`은 운영 코드 경로(`backend/`, `frontend/src/`)의 `STUB:` 표식을 찾으면 실패한다. TEST 모드는 목록만 보고한다.

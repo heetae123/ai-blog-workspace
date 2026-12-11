@@ -1,0 +1,15 @@
+"""Test-only environment defaults (throwaway loopback DB; not secrets).
+
+Loaded as an early pytest plugin (`-p testenv`) because pytest-django imports the Django
+settings before conftest.py is collected.
+"""
+
+import os
+
+os.environ.setdefault("APP_ENV", "TEST")
+os.environ.setdefault("DJANGO_SECRET_KEY", "test-only-not-a-secret")
+os.environ.setdefault("POSTGRES_HOST", "127.0.0.1")
+os.environ.setdefault("POSTGRES_PORT", "55480")
+os.environ.setdefault("POSTGRES_DB", "aibw_test")
+os.environ.setdefault("POSTGRES_USER", "aibw_test")
+os.environ.setdefault("POSTGRES_PASSWORD", "aibw-test-only")

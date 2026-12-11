@@ -1,0 +1,27 @@
+# TEST override: loopback only, migrations applied on start, mocks/test accounts only.
+services:
+  backend:
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  db:
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  frontend:
+    ports:
+      - "127.0.0.1:${AIBW_HTTP_PORT:-18580}:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M

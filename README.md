@@ -144,6 +144,30 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 
 ---
 
+## 🛠️ 로컬 실행 (A00 최소 골격, TEST)
+
+A00 공통 기반의 첫 골격(`feature/a00-foundation`)입니다. 브라우저 → nginx → Django → PostgreSQL 경로와 공통 오류 응답·Trace ID·JSON 로그·계약 검사를 갖췄고, 모듈 기능은 아직 없습니다. 계획은 [`PLAN.md`](./PLAN.md), 실행 결과는 [`Test Report/`](./Test%20Report/)에 있습니다.
+
+```bash
+python scripts/make_env_test.py            # .env.test 생성 (TEST 전용 임의 값, Git 제외)
+docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test.yaml up -d --build
+# 브라우저: http://127.0.0.1:18580  ·  API: http://127.0.0.1:18580/api/v1/health
+docker compose -p aibw-test down           # 중지 (볼륨 유지)
+```
+
+백엔드 시험용 DB(실제 PostgreSQL, 시험 전용 계정, 데이터는 메모리에만):
+
+```bash
+docker compose -p aibw-testdb -f compose.testdb.yaml up -d   # 127.0.0.1:55480
+python -m venv backend/.venv && backend/.venv/Scripts/python -m pip install -r backend/requirements-dev.txt   # Linux·macOS는 .venv/bin/python
+(cd frontend && npm ci)
+```
+
+검사: `scripts/check.sh` (계약 정적 검사, Stub 표식, 백엔드 ruff·mypy·Migration·pytest, 프론트 typecheck·lint·test·build), `scripts/check.sh --audit`은 의존성 취약점 검사까지 합니다. 백엔드 시험은 SQLite 대신 위의 실제 PostgreSQL을 씁니다.
+
+- 포트는 모두 `127.0.0.1`에만 묶이며 DB와 백엔드는 밖으로 열지 않습니다. 세션·CSRF 쿠키 이름에 환경 접두사(`aibw_test_`)를 붙여 환경끼리 섞이지 않게 합니다.
+- STAGING·PROD 구성과 운영 OS 사용자 격리(AUD-03)는 PROD를 만들기 전에 적용합니다. 지금은 TEST만 있습니다.
+
 ## 🪟 작업 공간 (A01)
 
 ```text
@@ -193,8 +217,8 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 
 | 계약 | 내용 |
 |---|---|
-| [`openapi.yaml`](./docs/contracts/openapi.yaml) | OpenAPI 3.1 · v0.2.0 · 경로 48개 · operation 65개 |
-| [`schemas/`](./docs/contracts/schemas/) | JSON Schema (Draft 2020-12) 55개: Post, Document, Job, DriveStatus, PublishStatus, Error 등 |
+| [`openapi.yaml`](./docs/contracts/openapi.yaml) | OpenAPI 3.1 · v0.3.0 · 경로 49개 · operation 66개 |
+| [`schemas/`](./docs/contracts/schemas/) | JSON Schema (Draft 2020-12) 56개: Post, Document, Job, DriveStatus, PublishStatus, Error 등 |
 | [`MODULE_CONTRACTS.md`](./docs/contracts/MODULE_CONTRACTS.md) | 모듈 간 계약 규칙: 목록·정렬, revision, 중복 키, 상태 의존 조건 |
 | [`module-registry.ts`](./docs/contracts/module-registry.ts) | A01 정적 Module Registry 타입 제안 |
 
@@ -299,7 +323,7 @@ flowchart LR
 |:---:|---|:---:|
 | 1 | 상위 개요, 제품 범위, A00~A12 상세 기획, 선행 계약 초안 | ✅ |
 | 2 | 기획서·선행 계약 검토와 승인 (작성자 제안 수치·필드 확정, 기술 검증, 누락 보강) | 🔜 다음 |
-| 3 | A00 공통 기반 구축, §15 체크리스트 검증, 사용자 승인과 기준 커밋 | ⏳ |
+| 3 | A00 공통 기반 구축, §15 체크리스트 검증, 사용자 승인과 기준 커밋 | 🚧 최소 골격 완료 (TEST) |
 | 4 | 모듈별 개발과 단위 테스트, PR·CI·독립 검토 | ⏳ |
 | 5 | STAGING 실제 외부 연동, E2E·복구 검증으로 **MVP-A 완성** → 로컬 PROD | ⏳ |
 | 6 | 하위 기획 B: 독립적인 RAG 연구·개발 | ⏳ |
@@ -356,12 +380,20 @@ flowchart LR
 
 ## 📂 저장소 구조
 
-현재는 기획 문서만 있습니다. A00-06에서 설계한 `frontend/`, `backend/`, `tests/`, `infra/`, `compose*.yaml` 등은 A00 기반 구축 단계에서 만듭니다.
+A00 최소 골격으로 `backend/`, `frontend/`, `tests/contract/`, `scripts/`, `compose.yaml`·`compose.test.yaml`, `.github/workflows/`를 만들었습니다. `infra/`, STAGING·PROD Compose, 모듈 폴더는 이후 단계에서 추가합니다.
 
 ```
 ai-blog-workspace/
 ├── README.md                    # 지금 보고 있는 문서
 ├── CHANGELOG.md                 # 버전별 변경 이력
+├── PLAN.md                      # 현재 개발 단계 계획 (A00 최소 골격)
+├── Test Report/                 # 빌드 로그 · 독립 검토 보고서
+├── backend/                     # Django + DRF (config, shared, apps/accounts, tests)
+├── frontend/                    # React + Vite + TS (src/app, src/shared, src/modules)
+├── tests/contract/              # OpenAPI · JSON Schema 정적 검사
+├── scripts/                     # check.sh · check_stubs.py · make_env_test.py
+├── compose.yaml, compose.test.yaml, compose.testdb.yaml
+├── .github/workflows/ci.yml     # 필수 검사 정의 (Push 후 동작)
 └── docs/
     ├── README.md                # 문서 체계 · 문서별 버전 · 버전 규칙
     ├── PROJECT_OVERVIEW.md      # 프로젝트 개요 (상위)

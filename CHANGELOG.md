@@ -22,6 +22,13 @@
 - **문서 버전**: A00 2.0, A04·A05·A07 2.0, A02·A03·A06·A08~A12 1.1, PRODUCT 2.0, PROJECT_OVERVIEW 1.2
 - **선행 계약 v0.2**: OpenAPI 0.2.0(경로 48개, operation 65개), JSON Schema 55개(신규 Repository·RepositoryPage·MarkdownImport·ImportResult·VersionMark), 작업 종류 VERSION_PRESERVE·GITHUB_UNPUBLISH, Version.labels, 읽기 캐시 필드, Connection.status 등 (새 이름·구조는 작성자 제안)
 
+### 추가 (A00 최소 골격, `feature/a00-foundation`)
+- 백엔드 Django 5.2 LTS + DRF 3.18: 환경 변수 설정, UUID 사용자 모델(role ADMIN/USER), 공통 오류 응답·오류 코드 15개, Trace ID, 구조화 JSON 로그(비밀값 가림), `GET /api/v1/health`
+- 프론트 React 19 + Vite 8 + TS: app/shared/modules 구조, API 클라이언트(CSRF 헤더, 오류 해석, 요청 제한 시간), 오류 경계, 서버 상태 화면
+- Docker TEST 환경(`compose.yaml` + `compose.test.yaml`, 127.0.0.1:18580), 계약 정적 시험, Stub 탐지, `scripts/check.sh`, GitHub Actions 정의
+- 계약 v0.3.0: `GET /health`(A00), `ServiceHealth` 스키마, 환경 접두사 쿠키, 공통 오류 코드 표와 Stub 규약(MODULE_CONTRACTS 6·7절)
+- 변경 이유: 사용자가 A00 개발 시작을 승인(2026-12-12). 영향: 모듈 개발은 이 골격 위에서 시작하며, 감사 지적 AUD-P1-03·P1-06·P1-13·P2-03을 A00 범위에서 닫음
+
 ### 예정
 - 기획서·선행 계약 검토와 승인: 작성자 제안 수치·필드 확정, 기술 검증, 누락 보강
 - A00 공통 기반 구축과 §15 검증, 사용자 승인·기준 커밋

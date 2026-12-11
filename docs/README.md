@@ -32,7 +32,7 @@
 | 기획 | [`planning/A12_INTEGRATION_DEPLOY.md`](./planning/A12_INTEGRATION_DEPLOY.md) 통합 검증·로컬 배포 | 1.1 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
 | 설계 | [`architecture/SYSTEM_ARCHITECTURE.md`](./architecture/SYSTEM_ARCHITECTURE.md) 시스템 아키텍처 | — | 📝 제안 | 2026-12-11 |
 | 설계 | [`architecture/MODULE_DEPENDENCIES.md`](./architecture/MODULE_DEPENDENCIES.md) 모듈 의존성·구현 순서 | — | 📝 제안 | 2026-12-11 |
-| 계약 | [`contracts/`](./contracts/) OpenAPI 3.1 (v0.2.0) · JSON Schema 55개 · 모듈 계약 v0.2 · registry 타입 | — | 📝 초안 (승인 필요) | 2026-12-11 |
+| 계약 | [`contracts/`](./contracts/) OpenAPI 3.1 (v0.3.0) · JSON Schema 56개 · 모듈 계약 v0.2 + 공통 오류 코드·Stub 규약 · registry 타입 | — | 📝 초안 (승인 필요) | 2026-12-11 |
 | 테스트 | [`testing/MASTER_TEST_PLAN.md`](./testing/MASTER_TEST_PLAN.md) 통합 테스트 계획 | — | 📝 향후 수행용 | 2026-12-11 |
 | 테스트 | [`testing/DOCUMENT_CHECK.md`](./testing/DOCUMENT_CHECK.md) 문서 정적 확인 결과 | — | ✅ 정적 검사만 | 2026-12-11 |
 | 후속 | 하위 기획서 B: RAG 개발 및 연구 (별도 저장소) | — | ⏳ 예정 | — |

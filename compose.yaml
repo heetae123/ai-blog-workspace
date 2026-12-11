@@ -1,0 +1,51 @@
+# Base services shared by every environment. Combine with an override and an env file:
+#   docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test.yaml up -d --build
+# Project name, volumes, ports and credentials differ per environment. This separation prevents
+# mistakes; it is not a security boundary (AUD-03 — OS-user isolation is applied before PROD exists).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # No published port: only the backend reaches the database.
+
+  backend:
+    build: ./backend
+    environment:
+      APP_ENV: ${APP_ENV:?set APP_ENV}
+      APP_VERSION: ${APP_VERSION:-0.1.0-dev}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    # No published port: the browser reaches the API through the frontend proxy (/api/).
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Must match the backend's CSRF cookie name for this environment (aibw_<env>_csrftoken).
+        VITE_CSRF_COOKIE_NAME: ${AIBW_CSRF_COOKIE_NAME:?set AIBW_CSRF_COOKIE_NAME}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:

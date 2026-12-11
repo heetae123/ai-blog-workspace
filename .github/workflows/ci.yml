@@ -1,0 +1,72 @@
+# Required checks for PRs into integration/main (A00-12). Branch protection is configured
+# separately on GitHub; with a single account, the user's own merge is the final approval (AUD-04).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, "integration/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: aibw_test
+          POSTGRES_USER: aibw_test
+          POSTGRES_PASSWORD: aibw-test-only
+        ports: ["55480:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aibw_test" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # Test-only values for the throwaway CI database; not secrets.
+      APP_ENV: TEST
+      DJANGO_SECRET_KEY: ci-test-only-not-a-secret
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "55480"
+      POSTGRES_DB: aibw_test
+      POSTGRES_USER: aibw_test
+      POSTGRES_PASSWORD: aibw-test-only
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt -r ../tests/contract/requirements.txt
+      - run: python -m pytest -q ../tests/contract -p no:cacheprovider
+      - run: python ../scripts/check_stubs.py --mode test
+      - name: no stubs allowed toward main (STAGING gate)
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+        run: python ../scripts/check_stubs.py --mode staging
+      - run: ruff check . && ruff format --check .
+      - run: mypy .
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python -m pytest -q
+      - run: pip-audit -r requirements.txt -r ../tests/contract/requirements.txt
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+      - run: npm audit --audit-level=high

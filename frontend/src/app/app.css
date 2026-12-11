@@ -1,0 +1,146 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  color: #1a1d23;
+  background: #f4f5f7;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  line-height: 1.6;
+}
+
+body {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.shell-header {
+  padding: 20px 24px;
+  background: #fff;
+  border-bottom: 1px solid #d5d9e0;
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: #4a5160;
+  font-size: 0.9rem;
+}
+
+.shell-main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #d5d9e0;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.card-title {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+.text {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.trace {
+  user-select: text;
+  color: #4a5160;
+  font-size: 0.9rem;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.badge-ok {
+  background: #d9f2e0;
+  color: #0b5a24;
+}
+
+.badge-warn {
+  background: #fff1c2;
+  color: #7a4a00;
+}
+
+.badge-error {
+  background: #fde0e0;
+  color: #9b1c1c;
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 24px;
+  margin: 0;
+  width: 100%;
+}
+
+.row {
+  min-width: 0;
+}
+
+.row dt {
+  color: #4a5160;
+  font-size: 0.85rem;
+}
+
+.row dd {
+  margin: 0;
+  font-weight: 600;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 20px;
+  border: 1px solid #1d4ed8;
+  border-radius: 6px;
+  background: #1d4ed8;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn:focus-visible {
+  outline: 3px solid #93b4ff;
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .rows {
+    grid-template-columns: 1fr;
+  }
+
+  .shell-main {
+    padding: 16px 12px;
+  }
+}
