@@ -1,0 +1,434 @@
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -64px;
+  z-index: 200;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 2px solid var(--focus);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+.fullpage {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ws {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  --ws-header-h: 56px;
+  --ws-sidebar-w: 248px;
+}
+
+.ws-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--ws-header-h);
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.ws-brand {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* Header actions never wrap mid-word (Korean labels split per syllable otherwise). */
+.ws-header-end > .btn,
+.ws-header-end > .ws-count {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.ws-header-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ws-account {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 220px;
+  line-height: 1.3;
+}
+
+.ws-account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ws-account-role {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.ws-body {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+}
+
+/* Sidebar */
+.ws-sidebar {
+  flex: 0 0 var(--ws-sidebar-w);
+  width: var(--ws-sidebar-w);
+  padding: 12px 8px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  position: sticky;
+  top: var(--ws-header-h);
+  align-self: flex-start;
+  /* Full height so the menu surface reaches the bottom of the viewport. */
+  height: calc(100vh - var(--ws-header-h));
+  max-height: calc(100vh - var(--ws-header-h));
+}
+
+.ws-group + .ws-group {
+  margin-top: 8px;
+}
+
+.ws-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ws-menu[hidden] {
+  display: none;
+}
+
+.ws-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.ws-link:hover {
+  background: var(--muted-bg);
+}
+
+.ws-link.active {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  font-weight: 700;
+}
+
+.ws-link-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon {
+  flex: none;
+}
+
+.ws-count {
+  flex: none;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--err-bg);
+  color: var(--err-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+
+.ws-menu-empty {
+  padding: 8px;
+  color: var(--text-muted);
+}
+
+/* Main + panel */
+.ws-main {
+  flex: 1;
+  min-width: 0;
+  padding: 24px;
+}
+
+.ws-main:focus {
+  outline: none;
+}
+
+.ws-panel-open-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.ws-panel {
+  flex: 0 0 var(--panel-width, 320px);
+  width: var(--panel-width, 320px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  position: sticky;
+  top: var(--ws-header-h);
+  align-self: flex-start;
+  max-height: calc(100vh - var(--ws-header-h));
+}
+
+.ws-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ws-panel-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ws-panel-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.ws-panel-body {
+  padding: 12px;
+  overflow: auto;
+}
+
+.ws-backdrop {
+  display: none;
+}
+
+.ws-drawer-btn {
+  display: none;
+}
+
+/* Pages */
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.page-title {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+}
+
+.page-lead {
+  margin-bottom: 20px;
+  color: var(--text-muted);
+}
+
+.section {
+  margin-bottom: 16px;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+}
+
+.home-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 12px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.tab.active {
+  color: var(--text);
+  border-bottom-color: var(--primary);
+}
+
+/* Desktop: collapsed sidebar shows icons only */
+@media (min-width: 769px) {
+  .ws--collapsed .ws-sidebar {
+    flex-basis: 64px;
+    width: 64px;
+  }
+
+  .ws--collapsed .ws-link-label,
+  .ws--collapsed .ws-group-label,
+  .ws--collapsed .ws-chevron,
+  .ws--collapsed .ws-count {
+    display: none;
+  }
+
+  .ws--collapsed .ws-link {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .ws--collapsed .ws-group-title {
+    display: none;
+  }
+
+  .ws--collapsed .ws-menu[hidden] {
+    display: block;
+  }
+}
+
+/* Panel as overlay on narrower screens */
+@media (max-width: 1024px) {
+  .ws-panel {
+    position: fixed;
+    top: var(--ws-header-h);
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(var(--panel-width, 320px), 100vw);
+    max-height: none;
+    box-shadow: -4px 0 16px rgb(0 0 0 / 20%);
+  }
+}
+
+/* Mobile: menu is a drawer */
+@media (max-width: 768px) {
+  .ws-drawer-btn {
+    display: inline-flex;
+  }
+
+  .ws-collapse-btn,
+  .ws-account {
+    display: none;
+  }
+
+  .ws-main {
+    padding: 16px 12px;
+  }
+
+  .ws-sidebar {
+    position: fixed;
+    top: var(--ws-header-h);
+    left: 0;
+    bottom: 0;
+    z-index: 60;
+    width: min(300px, 85vw);
+    height: calc(100dvh - var(--ws-header-h));
+    max-height: none;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0.2s;
+  }
+
+  .ws--drawer-open .ws-sidebar {
+    transform: none;
+    visibility: visible;
+  }
+
+  .ws-backdrop {
+    display: block;
+    position: fixed;
+    inset: var(--ws-header-h) 0 0 0;
+    z-index: 55;
+    border: 0;
+    background: rgb(10 12 18 / 55%);
+  }
+
+  .ws-header {
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  .ws-brand {
+    flex: 1 1 auto;
+    font-size: 0.95rem;
+  }
+
+  .ws-header-end > .btn {
+    padding-inline: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-sidebar {
+    transition: none;
+  }
+}

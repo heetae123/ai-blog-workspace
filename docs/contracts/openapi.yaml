@@ -1,14 +1,18 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.4.0
+  version: 0.6.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
     verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
     new paths and fields are author proposals pending review. v0.3.0 (2026-12-12) adds A00 GET /health, environment-prefixed
     cookie names and the common error code table (MODULE_CONTRACTS.md section 6). v0.4.0 (2026-12-12) tightens the
     S1 contracts (A10 auth/CSRF/OAuth, A04 converter, A09-Core jobs, A01 read contracts) as author proposals; details
-    in MODULE_CONTRACTS.md sections 8-12.
+    in MODULE_CONTRACTS.md sections 8-12. v0.5.0 (2026-12-12) tightens the S2 contracts (A03 posts/search/draft/import,
+    A05 Drive original file, folder, versions and sync review) as author proposals; details in MODULE_CONTRACTS.md
+    sections 13-14. v0.6.0 (2026-12-12) tightens the S3/S4 contracts (A06 assets, usage and references, A07 publish
+    preview, destinations, status, history and refresh, A08 relations and graph limits; A02 editor rules are
+    client-side) as author proposals; details in MODULE_CONTRACTS.md sections 15-18.
 servers:
 - url: /api/v1
 security:
@@ -48,6 +52,10 @@ paths:
       tags:
       - A03
       summary: GET /posts
+      description: Lists the caller's posts with cursor pagination (limit default 20). A cursor is opaque and only
+        valid with the same filters and sort (422 VALIDATION_FAILED otherwise). With q each item carries match (matched
+        fields, title and body snippet segments). Substring search, no similarity operators (AUD-P2-14); rules in
+        MODULE_CONTRACTS.md section 13.6.
       responses:
         '200':
           description: Success; actual state only
@@ -78,6 +86,8 @@ paths:
         in: query
         required: false
         schema: *id001
+        description: Search text (1-100 characters after trimming; up to 5 whitespace-separated terms, all must
+          match as case-insensitive substrings of title, tag names, category name or body).
       - name: category_id
         in: query
         required: false
@@ -93,14 +103,18 @@ paths:
         required: false
         schema: &id003
           type: boolean
+        description: true = favorites only.
       - name: archived
         in: query
         required: false
         schema: *id003
+        description: 'Omitted: archived posts are excluded, except that a search (q) includes them. true = archived
+          only, false = not archived only.'
       - name: trashed
         in: query
         required: false
         schema: *id003
+        description: 'Omitted or false: trashed posts are excluded. true = trash only.'
       - name: editing_state
         in: query
         required: false
@@ -109,11 +123,26 @@ paths:
           enum:
           - DRAFT
           - ACTIVE
+      - name: sort
+        in: query
+        required: false
+        description: Default UPDATED_DESC, or RELEVANCE when q is given. RELEVANCE is only valid with q. Ties are
+          broken by updated_at desc, id desc.
+        schema:
+          type: string
+          enum:
+          - UPDATED_DESC
+          - CREATED_DESC
+          - TITLE_ASC
+          - RELEVANCE
     post:
       operationId: A03_post_posts
       tags:
       - A03
       summary: POST /posts
+      description: Creates a post at revision 0 with an empty document, editing_state DRAFT. The title is optional
+        (AUD-P2-11). idempotency_key makes a repeated request return the same post (AUD-P2-02). The slug is generated
+        from the title.
       responses:
         '201':
           description: Success; actual state only
@@ -142,6 +171,7 @@ paths:
       tags:
       - A03
       summary: GET /posts/{id}
+      description: Returns the post, including trashed posts (trashed=true). Another owner's post is 404.
       responses:
         '200':
           description: Success; actual state only
@@ -165,6 +195,10 @@ paths:
       tags:
       - A03
       summary: PATCH /posts/{id}
+      description: 'Changes metadata. title, slug, category_id and tag_ids raise the revision and need base_revision
+        (409 REVISION_CONFLICT with details.current_revision, current_content_hash, current_updated_at). favorite,
+        archived and editing_state are flags: no revision change, base_revision ignored. Trashed posts reject every
+        change with 409 A03_POST_TRASHED.'
       responses:
         '200':
           description: Success; actual state only
@@ -197,9 +231,10 @@ paths:
       tags:
       - A03
       summary: DELETE /posts/{id}
-      description: Moves the post to trash (restorable). Never deletes Drive originals or GitHub published files.
+      description: 'Moves the post to trash (restorable). Never deletes Drive originals or GitHub published files.
         Permanent deletion is only via POST /jobs kind POST_DELETE; removing published GitHub files is a separate,
-        explicitly confirmed GITHUB_UNPUBLISH job (AUD-11).
+        explicitly confirmed GITHUB_UNPUBLISH job (AUD-11). Idempotent: trashing an already trashed post is 204.
+        No automatic purge of the trash.'
       responses:
         '204':
           description: Success; actual state only
@@ -223,6 +258,8 @@ paths:
       tags:
       - A03
       summary: POST /posts/{id}/restore
+      description: Takes the post out of the trash (idempotent). A category deleted meanwhile becomes null and deleted
+        tags are dropped, without a revision change.
       responses:
         '200':
           description: Success; actual state only
@@ -250,6 +287,9 @@ paths:
       tags:
       - A03
       summary: POST /posts/{id}/duplicate
+      description: 'Creates an independent copy: new id and slug, title with a copy suffix, same category, tags
+        and document, revision 1, DRAFT, no favorite/archive flags, no Drive file, versions, publication or relations.
+        409 A03_POST_TRASHED for a trashed source; 503 A03_DOCUMENT_UNAVAILABLE when the source body cannot be read.'
       responses:
         '201':
           description: Success; actual state only
@@ -268,6 +308,12 @@ paths:
         in: path
         required: true
         schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostDuplicate'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -280,7 +326,9 @@ paths:
       description: Imports one .md file as a new post using the shared A04 converter (AUD-05). Preview and loss
         warnings come from POST /convert first; when the conversion has warnings, approved_source_hash must equal
         that preview's source_hash. The input file is never modified and nothing is published. Directory or bulk
-        import and automatic download of external images are out of scope.
+        import and automatic download of external images are out of scope. The new post starts at revision 1 as
+        DRAFT. 409 A03_IMPORT_APPROVAL_REQUIRED (details.source_hash, details.warnings) when WARNING-level warnings
+        are not approved; 422 A03_IMPORT_BLOCKED on BLOCKING warnings.
       responses:
         '201':
           description: Success; actual state only
@@ -309,13 +357,19 @@ paths:
       tags:
       - A03
       summary: PUT /posts/{id}/draft
+      description: Durable autosave of the document into PostgreSQL. base_revision must equal the current revision,
+        otherwise 409 REVISION_CONFLICT with details.current_revision, current_content_hash and current_updated_at.
+        The server validates and normalizes the document with the shared converter (422 A04_DOCUMENT_INVALID, 413
+        A04_INPUT_TOO_LARGE). An unchanged document creates no revision (changed=false). The response carries no
+        document (AUD-P1-04). Drive sync is scheduled by the server about 60 seconds after the first unsynced change;
+        POST /jobs DRIVE_SYNC syncs now (AUD-P1-12).
       responses:
         '200':
           description: Success; actual state only
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DocumentSnapshot'
+                $ref: '#/components/schemas/DraftAck'
         default:
           description: Error (400/401/403/404/409/422/429/5xx as applicable)
           content:
@@ -342,6 +396,9 @@ paths:
       tags:
       - A03
       summary: GET /posts/{id}/document
+      description: 'Current document. Read order (AUD-09): unsynced draft snapshot (DB), else the last Drive-verified
+        read cache (VERIFIED_CACHE), else the Drive original (DRIVE). 503 A03_DOCUMENT_UNAVAILABLE (details.reason)
+        when only Drive holds the body and it cannot be read.'
       responses:
         '200':
           description: Success; actual state only
@@ -360,6 +417,12 @@ paths:
         in: path
         required: true
         schema: *id002
+      - name: recheck
+        in: query
+        required: false
+        description: 'true = when the body comes from the read cache, compare it with the Drive original''s metadata
+          (at most 5 seconds) and report the result in recheck. Default false: no external call.'
+        schema: *id003
   /dashboard:
     get:
       operationId: A03_get_dashboard
@@ -367,7 +430,9 @@ paths:
       - A03
       summary: GET /dashboard
       description: 'Home summary for the caller: counts plus at most 5 recent posts and 5 drafts (see Dashboard).
-        Job, Drive and publish cards use GET /jobs/summary, /storage/drive/status and /publish/status separately.'
+        Job, Drive and publish cards use GET /jobs/summary, /storage/drive/status and /publish/status separately.
+        total = not trashed (archived included); draft = DRAFT, not trashed, not archived; published_current = not
+        trashed and published_revision equals revision. The counts overlap.'
       responses:
         '200':
           description: Success; actual state only
@@ -387,6 +452,8 @@ paths:
       tags:
       - A03
       summary: GET /categories
+      description: All categories of the caller as a flat list ordered by normalized name, then id (limit default
+        100). Depth is at most 2 (parent_id null = top level).
       responses:
         '200':
           description: Success; actual state only
@@ -414,6 +481,8 @@ paths:
       tags:
       - A03
       summary: POST /categories
+      description: Creates a category. 409 A03_NAME_CONFLICT (details.existing_id) for a duplicate normalized name
+        under the same parent; 422 A03_CATEGORY_DEPTH when parent_id is itself a child.
       responses:
         '201':
           description: Success; actual state only
@@ -442,6 +511,8 @@ paths:
       tags:
       - A03
       summary: PATCH /categories/{id}
+      description: Renames or moves a category (at least one field). Same conflict and depth rules as creation;
+        a category with children cannot become a child.
       responses:
         '200':
           description: Success; actual state only
@@ -465,7 +536,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CategoryWrite'
+              $ref: '#/components/schemas/CategoryPatch'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -474,6 +545,8 @@ paths:
       tags:
       - A03
       summary: DELETE /categories/{id}
+      description: Deletes a category. Its posts are kept and become uncategorized (their revision rises by 1).
+        409 A03_CATEGORY_NOT_EMPTY while it has child categories.
       responses:
         '204':
           description: Success; actual state only
@@ -497,6 +570,7 @@ paths:
       tags:
       - A03
       summary: GET /tags
+      description: All tags of the caller ordered by normalized name, then id (limit default 100).
       responses:
         '200':
           description: Success; actual state only
@@ -524,6 +598,8 @@ paths:
       tags:
       - A03
       summary: POST /tags
+      description: Creates a tag. Names are normalized; 409 A03_NAME_CONFLICT (details.existing_id) when the normalized
+        name exists.
       responses:
         '201':
           description: Success; actual state only
@@ -552,6 +628,7 @@ paths:
       tags:
       - A03
       summary: PATCH /tags/{id}
+      description: Renames a tag (no post revision change).
       responses:
         '200':
           description: Success; actual state only
@@ -584,6 +661,7 @@ paths:
       tags:
       - A03
       summary: DELETE /tags/{id}
+      description: Deletes a tag and removes it from its posts (their revision rises by 1).
       responses:
         '204':
           description: Success; actual state only
@@ -643,6 +721,9 @@ paths:
       tags:
       - A05
       summary: GET /storage/drive/status
+      description: 'Connection (A10), app-created root folder and sync state. Without post_id: overall state and
+        counts. With post_id: that post''s state, revisions and latest Drive job. REAUTH_REQUIRED means sync is
+        on hold until the user reconnects through POST /auth/connections/google_drive/start (AUD-P1-18).'
       responses:
         '200':
           description: Success; actual state only
@@ -661,12 +742,52 @@ paths:
         in: query
         required: false
         schema: *id002
+      - name: probe
+        in: query
+        required: false
+        description: 'true = make one live Drive call (account and root folder, at most 5 seconds) and update connection
+          and folder state. Default false: database only.'
+        schema: *id003
+  /storage/drive/folder:
+    put:
+      operationId: A05_put_storage_drive_folder
+      tags:
+      - A05
+      summary: PUT /storage/drive/folder
+      description: Creates the root folder for originals in the connected Google Drive, or renames the existing
+        one. The folder is always created by the app (drive.file scope, no Picker, AUD-P1-17); only its name is
+        chosen. Without this call the first sync creates it with the default name. Calls Drive synchronously (10
+        second limit). recreate=true makes a new folder when the recorded one is MISSING or TRASHED.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriveStatus'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriveFolderWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/versions:
     get:
       operationId: A05_get_posts_id_versions
       tags:
       - A05
       summary: GET /posts/{id}/versions
+      description: Preserved versions (IMPORTANT, PUBLISHED) of the post, newest revision first, from the database.
+        Drive's own file revisions are not listed here.
       responses:
         '200':
           description: Success; actual state only
@@ -700,7 +821,9 @@ paths:
       summary: POST /posts/{id}/versions
       description: Marks a saved revision (current document or an already preserved version) as an IMPORTANT version
         (AUD-08). Accepted as a VERSION_PRESERVE job that stores an immutable snapshot under versions/. No automatic
-        version copies are created by autosave or Drive sync.
+        version copies are created by autosave or Drive sync. revision must be the post's current revision or an
+        already preserved version (422 A05_VERSION_NOT_PRESERVABLE). A current revision that is not synced yet is
+        synced first by the same job.
       responses:
         '202':
           description: Success; actual state only
@@ -728,12 +851,48 @@ paths:
       security:
       - sessionCookie: []
         csrfHeader: []
+  /posts/{id}/versions/{revision}:
+    get:
+      operationId: A05_get_posts_id_versions_revision
+      tags:
+      - A05
+      summary: GET /posts/{id}/versions/{revision}
+      description: Body of one preserved version for preview before restoring. Downloads the immutable snapshot
+        from Drive (10 second limit) and verifies its content hash. 404 when that revision is not preserved.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionDocument'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      - name: revision
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
   /posts/{id}/versions/{revision}/restore:
     post:
       operationId: A05_post_posts_id_versions_revision_restore
       tags:
       - A05
       summary: POST /posts/{id}/versions/{revision}/restore
+      description: Accepted as a VERSION_RESTORE job (the only entry point). Restores the document of a preserved
+        version as a new revision; title, category and tags stay as they are. base_revision must be the current
+        revision (409 REVISION_CONFLICT). The job first syncs unsynced changes, optionally preserves the current
+        revision, then writes and syncs the new revision.
       responses:
         '202':
           description: Success; actual state only
@@ -758,15 +917,50 @@ paths:
         schema:
           type: integer
           minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionRestore'
       security:
       - sessionCookie: []
         csrfHeader: []
+  /posts/{id}/drive/remote:
+    get:
+      operationId: A05_get_posts_id_drive_remote
+      tags:
+      - A05
+      summary: GET /posts/{id}/drive/remote
+      description: Reads the post's current Drive original live (10 second limit) so the user can compare it with
+        GET /posts/{id}/document while resolving a REVIEW_REQUIRED Drive job. Changes nothing.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriveRemoteDocument'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
   /assets:
     get:
       operationId: A06_get_assets
       tags:
       - A06
       summary: GET /assets
+      description: Lists the caller's assets, newest first (created_at desc, id desc). Trashed assets are listed only
+        with trashed=true. q matches title and file_name (normalized substring). unused=true keeps assets with usage_count
+        0 and reference_count 0. MODULE_CONTRACTS.md section 15.
       responses:
         '200':
           description: Success; actual state only
@@ -784,19 +978,60 @@ paths:
       - name: cursor
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
       - name: limit
         in: query
         required: false
-        schema: *id004
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - IMAGE
+          - FILE
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+      - name: trashed
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: unused
+        in: query
+        required: false
+        schema:
+          type: boolean
     post:
       operationId: A06_post_assets
       tags:
       - A06
       summary: POST /assets
+      description: 'Uploads one file (multipart, field `file`). Limits: 50 MiB per file, images 20 MiB and at most 10000
+        px per side / 40 megapixels (413 A06_FILE_TOO_LARGE, 422 A06_IMAGE_TOO_LARGE). The type is decided from magic
+        bytes and extension against the allowlist in section 15.2; SVG, HTML and executables are rejected (422 A06_FILE_TYPE_NOT_ALLOWED).
+        The bytes are stored locally first, so the returned asset is usable at once; the Drive copy is made by an ASSET_UPLOAD
+        job (Asset.state, Asset.job_id). Uploading bytes the caller already has returns the existing asset with 200
+        (a trashed one is restored).'
       responses:
+        '200':
+          description: Identical content already uploaded; existing asset returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
         '202':
-          description: Success; actual state only
+          description: Stored locally; Drive upload accepted or waiting for a Drive connection
           content:
             application/json:
               schema:
@@ -807,6 +1042,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
       requestBody:
         required: true
         content:
@@ -817,19 +1055,20 @@ paths:
                 file:
                   type: string
                   format: binary
-                title: *id001
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
               required:
               - file
               additionalProperties: false
-      security:
-      - sessionCookie: []
-        csrfHeader: []
   /assets/{id}:
     get:
       operationId: A06_get_assets_id
       tags:
       - A06
       summary: GET /assets/{id}
+      description: One asset, including trashed ones.
       responses:
         '200':
           description: Success; actual state only
@@ -847,12 +1086,53 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: A06_patch_assets_id
+      tags:
+      - A06
+      summary: PATCH /assets/{id}
+      description: Renames the asset (title only). Content never changes.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetPatch'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
     delete:
       operationId: A06_delete_assets_id
       tags:
       - A06
       summary: DELETE /assets/{id}
+      description: 'Without permanent: moves the asset to the trash (204, also when already trashed). Refused with 409
+        A06_ASSET_IN_USE while a post''s current revision or a FILE reference uses it (details.post_ids, details.reference_ids).
+        With permanent=true: deletes a trashed asset for good (local bytes, Drive copy to Drive trash, usage history);
+        409 A06_ASSET_NOT_TRASHED when it is not in the trash. Files already published to GitHub are not touched.'
       responses:
         '204':
           description: Success; actual state only
@@ -866,26 +1146,34 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
+      - name: permanent
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
       security:
       - sessionCookie: []
         csrfHeader: []
-  /assets/{id}/download:
-    get:
-      operationId: A06_get_assets_id_download
+  /assets/{id}/restore:
+    post:
+      operationId: A06_post_assets_id_restore
       tags:
       - A06
-      summary: GET /assets/{id}/download
+      summary: POST /assets/{id}/restore
+      description: Takes the asset out of the trash (200 also when it was not trashed).
       responses:
         '200':
-          description: Authorized file stream
+          description: Success; actual state only
           content:
-            application/octet-stream:
+            application/json:
               schema:
-                type: string
-                format: binary
+                $ref: '#/components/schemas/Asset'
         default:
-          description: Error
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
           content:
             application/json:
               schema:
@@ -894,13 +1182,128 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /assets/{id}/usage:
+    get:
+      operationId: A06_get_assets_id_usage
+      tags:
+      - A06
+      summary: GET /assets/{id}/usage
+      description: Posts and references that use the asset (AUD-P2-07). At most 200 entries each, current uses first.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetUsage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /assets/{id}/download:
+    get:
+      operationId: A06_get_assets_id_download
+      tags:
+      - A06
+      summary: GET /assets/{id}/download
+      description: Streams the asset bytes after the owner check (AUD-P2-24). disposition=attachment (default) is the
+        file-save form and also what <img> elements load. disposition=inline is honoured only for IMAGE assets (Asset.inline);
+        for other kinds the response is still an attachment. Works in every Asset.state and for trashed assets. When
+        the local copy is missing the server reads the Drive copy (503 A06_ASSET_UNAVAILABLE when that fails). No Range
+        support. If-None-Match with the ETag returns 304.
+      responses:
+        '200':
+          description: File bytes
+          headers:
+            Content-Type:
+              schema:
+                type: string
+              description: Asset.mime (never sniffed from the request).
+            Content-Disposition:
+              schema:
+                type: string
+              description: attachment or inline, with filename="<ASCII fallback>" and filename*=UTF-8''<percent-encoded
+                Asset.file_name>.
+            Content-Length:
+              schema:
+                type: integer
+                minimum: 1
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum:
+                - nosniff
+            Content-Security-Policy:
+              schema:
+                type: string
+                enum:
+                - default-src 'none'; sandbox
+            Cross-Origin-Resource-Policy:
+              schema:
+                type: string
+                enum:
+                - same-origin
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - private, max-age=31536000, immutable
+            ETag:
+              schema:
+                type: string
+              description: '"<Asset.hash>"'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Not modified (If-None-Match matched)
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: disposition
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - attachment
+          - inline
+          default: attachment
   /references:
     get:
       operationId: A06_get_references
       tags:
       - A06
       summary: GET /references
+      description: Lists the caller's references (updated_at desc, id desc). q matches title, source, author, note and
+        url (normalized substring).
       responses:
         '200':
           description: Success; actual state only
@@ -918,16 +1321,39 @@ paths:
       - name: cursor
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
       - name: limit
         in: query
         required: false
-        schema: *id004
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - FILE
+          - URL
+          - DRIVE_FILE
     post:
       operationId: A06_post_references
       tags:
       - A06
       summary: POST /references
+      description: 'Registers a reference in the shared library. The server never requests the URL or the Drive file.
+        A reference with the same target (normalized URL, asset or Drive file id) already exists: 409 A06_REFERENCE_DUPLICATE
+        with details.existing_id.'
       responses:
         '201':
           description: Success; actual state only
@@ -951,11 +1377,12 @@ paths:
       - sessionCookie: []
         csrfHeader: []
   /references/{id}:
-    patch:
-      operationId: A06_patch_references_id
+    get:
+      operationId: A06_get_references_id
       tags:
       - A06
-      summary: PATCH /references/{id}
+      summary: GET /references/{id}
+      description: One reference.
       responses:
         '200':
           description: Success; actual state only
@@ -973,13 +1400,41 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: A06_patch_references_id
+      tags:
+      - A06
+      summary: PATCH /references/{id}
+      description: Partial update of text fields and, for URL references, the url.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reference'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ReferenceWrite'
+              $ref: '#/components/schemas/ReferencePatch'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -988,6 +1443,8 @@ paths:
       tags:
       - A06
       summary: DELETE /references/{id}
+      description: Deletes the reference. Refused with 409 A06_REFERENCE_IN_USE while posts are linked (details.post_count).
+        A FILE reference's asset is not deleted.
       responses:
         '204':
           description: Success; actual state only
@@ -1001,7 +1458,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -1011,6 +1470,7 @@ paths:
       tags:
       - A06
       summary: GET /posts/{id}/references
+      description: References linked to the post, most recently linked first; items carry linked_at.
       responses:
         '200':
           description: Success; actual state only
@@ -1028,20 +1488,29 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
       - name: cursor
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
       - name: limit
         in: query
         required: false
-        schema: *id004
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
     post:
       operationId: A06_post_posts_id_references
       tags:
       - A06
       summary: POST /posts/{id}/references
+      description: 'Links a reference to the post (204, also when already linked). Does not change the post revision.
+        Trashed post: 409 A03_POST_TRASHED. At most 200 links per post (422 A06_LIMIT_EXCEEDED).'
       responses:
         '204':
           description: Success; actual state only
@@ -1055,7 +1524,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -1071,6 +1542,7 @@ paths:
       tags:
       - A06
       summary: DELETE /posts/{id}/references/{reference_id}
+      description: Removes the link (204, also when it did not exist). The reference stays in the library.
       responses:
         '204':
           description: Success; actual state only
@@ -1084,11 +1556,15 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
       - name: reference_id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -1098,6 +1574,7 @@ paths:
       tags:
       - A07
       summary: GET /publish/settings
+      description: Active publish destination, past destinations and the GitHub connection status. Database only.
       responses:
         '200':
           description: Success; actual state only
@@ -1116,6 +1593,11 @@ paths:
       tags:
       - A07
       summary: PUT /publish/settings
+      description: Sets the active destination. The server checks against GitHub that the repository exists, the connected
+        account can push and the branch exists (422 A07_REPO_NOT_FOUND / A07_REPO_NOT_WRITABLE / A07_BRANCH_NOT_FOUND;
+        409 A10_CONNECTION_* when GitHub is not connected). Same owner/repo/branch/posts_dir/assets_dir as an existing
+        destination reuses its id (only mode changes); otherwise a new destination becomes active and the previous one
+        is kept as past. Existing publications are never moved or deleted.
       responses:
         '200':
           description: Success; actual state only
@@ -1134,7 +1616,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PublishSettings'
+              $ref: '#/components/schemas/PublishSettingsWrite'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -1144,9 +1626,9 @@ paths:
       tags:
       - A07
       summary: GET /publish/repositories
-      description: Lists GitHub repositories the connected publish credential can access, for selection (AUD-05).
-        Direct owner/repo input via PUT /publish/settings stays available; the server verifies real access and push
-        permission before saving. Repository creation is out of scope.
+      description: Lists GitHub repositories the connected publish credential can access, for selection (AUD-05). Direct
+        owner/repo input via PUT /publish/settings stays available; the server verifies real access and push permission
+        before saving. Repository creation is out of scope. Calls GitHub; cursor is the next page.
       responses:
         '200':
           description: Success; actual state only
@@ -1164,17 +1646,85 @@ paths:
       - name: cursor
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
       - name: limit
         in: query
         required: false
-        schema: *id004
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+  /publish/previews:
+    post:
+      operationId: A07_post_publish_previews
+      tags:
+      - A07
+      summary: POST /publish/previews
+      description: 'Builds and stores the publish preview for the post''s current revision and the active destination
+        (AUD-P1-01): front matter + GITHUB_REPOSITORY_VIEW Markdown, every file with path and hashes, converter warnings,
+        publish issues and preview_hash. Calls GitHub to read the branch head and existing files. Changes nothing on
+        GitHub. 409 A07_NOT_CONFIGURED without an active destination, 409 REVISION_CONFLICT when revision is not current,
+        409 A03_POST_TRASHED for trashed posts. A preview expires after 24 hours.'
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishPreview'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishPreviewRequest'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /publish/previews/{id}:
+    get:
+      operationId: A07_get_publish_previews_id
+      tags:
+      - A07
+      summary: GET /publish/previews/{id}
+      description: Stored preview (for the approval screen and the review comparison). 404 after expiry.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishPreview'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /publish/status:
     get:
       operationId: A07_get_publish_status
       tags:
       - A07
       summary: GET /publish/status
+      description: Publication status of one post for one destination. Database only (use POST /publish/status/refresh
+        to query GitHub). destination_id defaults to the destination of the post's latest publication, else the active
+        destination. Works after the post was permanently deleted (tombstone, AUD-11). The overall view is GET /publish/summary.
       responses:
         '200':
           description: Success; actual state only
@@ -1191,14 +1741,160 @@ paths:
       parameters:
       - name: post_id
         in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: destination_id
+        in: query
         required: false
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
+  /publish/status/refresh:
+    post:
+      operationId: A07_post_publish_status_refresh
+      tags:
+      - A07
+      summary: POST /publish/status/refresh
+      description: 'Queries GitHub and reconciles the record (AUD-P2-25, AUD-P2-28): an open pull request that was merged
+        becomes PUBLISHED or UNPUBLISHED after the branch content is verified, one closed without merge becomes PR_CLOSED;
+        a published file removed outside the service becomes UNPUBLISHED (remote_state MISSING), one edited outside
+        keeps PUBLISHED with remote_state MODIFIED. 409 A07_NOT_PUBLISHED when there is no publication record; 409 A07_OPERATION_ACTIVE
+        while a publish job for it is active.'
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishStatus'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishRefresh'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /publish/summary:
+    get:
+      operationId: A07_get_publish_summary
+      tags:
+      - A07
+      summary: GET /publish/summary
+      description: Counts by state for the active destination, connection status and the five latest history entries
+        (home and publish screens). Database only.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishSummary'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /publish/history:
+    get:
+      operationId: A07_get_publish_history
+      tags:
+      - A07
+      summary: GET /publish/history
+      description: Publication history (created_at desc, id desc), optionally for one post or destination. Kept after
+        permanent deletion of the post.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishEventPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: post_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: destination_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+  /publish/remote:
+    get:
+      operationId: A07_get_publish_remote
+      tags:
+      - A07
+      summary: GET /publish/remote
+      description: Reads the current GitHub file of a publication for the review screen (Job.review of GITHUB_PUBLISH
+        / GITHUB_UNPUBLISH). Changes nothing. 409 A07_NOT_PUBLISHED when the post has no path for that destination yet.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishRemoteFile'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: post_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: destination_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
   /graph:
     get:
       operationId: A08_get_graph
       tags:
       - A08
       summary: GET /graph
+      description: 'Graph of the caller''s posts and relations (MODULE_CONTRACTS.md section 18). Modes: whole (no post_id,
+        no category_id), category (category_id, sub-categories included) or center (post_id + depth, breadth-first).
+        post_id with category_id is 422. Trashed posts and their relations are hidden. Layout is done by the client.'
       responses:
         '200':
           description: Success; actual state only
@@ -1213,14 +1909,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: category_id
-        in: query
-        required: false
-        schema: *id002
       - name: post_id
         in: query
         required: false
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
+        description: Center post.
       - name: depth
         in: query
         required: false
@@ -1228,12 +1923,110 @@ paths:
           type: integer
           minimum: 1
           maximum: 3
+          default: 1
+        description: Only with post_id.
+      - name: category_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: types
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - PRE_REQUISITE
+            - SUBCONCEPT
+            - RELATED
+            - TOOL
+          uniqueItems: true
+        style: form
+        explode: false
+        description: 'Comma-separated relation types to keep. Default: all.'
+      - name: include_isolated
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: 'Whole and category modes: also return posts without any relation.'
+      - name: include_archived
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 300
+        description: Maximum number of nodes.
   /graph/relations:
+    get:
+      operationId: A08_get_graph_relations
+      tags:
+      - A08
+      summary: GET /graph/relations
+      description: 'Relations as a list (updated_at desc, id desc): the keyboard/screen-reader alternative to the graph
+        view. post_id keeps relations where the post is source or target. Relations with a trashed endpoint are hidden.'
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelationPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: post_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PRE_REQUISITE
+          - SUBCONCEPT
+          - RELATED
+          - TOOL
     post:
       operationId: A08_post_graph_relations
       tags:
       - A08
       summary: POST /graph/relations
+      description: Creates a relation between two of the caller's posts. 422 A08_SELF_RELATION, 409 A08_RELATION_DUPLICATE
+        (details.existing_id), 409 A03_POST_TRASHED when an endpoint is in the trash, 404 for posts of other users.
       responses:
         '201':
           description: Success; actual state only
@@ -1262,6 +2055,7 @@ paths:
       tags:
       - A08
       summary: PATCH /graph/relations/{id}
+      description: Changes type, label, note or direction. A change that collides with an existing relation is 409 A08_RELATION_DUPLICATE.
       responses:
         '200':
           description: Success; actual state only
@@ -1279,13 +2073,15 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RelationWrite'
+              $ref: '#/components/schemas/RelationPatch'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -1294,6 +2090,7 @@ paths:
       tags:
       - A08
       summary: DELETE /graph/relations/{id}
+      description: Deletes the relation (a repeated request is 404).
       responses:
         '204':
           description: Success; actual state only
@@ -1307,7 +2104,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id002
+        schema:
+          type: string
+          format: uuid
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2291,3 +3090,51 @@ components:
       $ref: ./schemas/JobResolve.json
     JobSummary:
       $ref: ./schemas/JobSummary.json
+    PostMatch:
+      $ref: ./schemas/PostMatch.json
+    PostDuplicate:
+      $ref: ./schemas/PostDuplicate.json
+    DraftAck:
+      $ref: ./schemas/DraftAck.json
+    CategoryPatch:
+      $ref: ./schemas/CategoryPatch.json
+    PostOriginal:
+      $ref: ./schemas/PostOriginal.json
+    DriveFolderWrite:
+      $ref: ./schemas/DriveFolderWrite.json
+    VersionRestore:
+      $ref: ./schemas/VersionRestore.json
+    VersionDocument:
+      $ref: ./schemas/VersionDocument.json
+    DriveRemoteDocument:
+      $ref: ./schemas/DriveRemoteDocument.json
+    AssetPatch:
+      $ref: ./schemas/AssetPatch.json
+    AssetUsage:
+      $ref: ./schemas/AssetUsage.json
+    ReferencePatch:
+      $ref: ./schemas/ReferencePatch.json
+    PublishDestination:
+      $ref: ./schemas/PublishDestination.json
+    PublishSettingsWrite:
+      $ref: ./schemas/PublishSettingsWrite.json
+    PublishPreviewRequest:
+      $ref: ./schemas/PublishPreviewRequest.json
+    PublishPreview:
+      $ref: ./schemas/PublishPreview.json
+    PublishRefresh:
+      $ref: ./schemas/PublishRefresh.json
+    PublishEvent:
+      $ref: ./schemas/PublishEvent.json
+    PublishEventPage:
+      $ref: ./schemas/PublishEventPage.json
+    PublishSummary:
+      $ref: ./schemas/PublishSummary.json
+    PublishRemoteFile:
+      $ref: ./schemas/PublishRemoteFile.json
+    RelationPatch:
+      $ref: ./schemas/RelationPatch.json
+    RelationPage:
+      $ref: ./schemas/RelationPage.json
+    GraphNode:
+      $ref: ./schemas/GraphNode.json

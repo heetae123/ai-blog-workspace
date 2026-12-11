@@ -3,44 +3,42 @@
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishSettings.json",
   "title": "PublishSettings",
   "type": "object",
+  "description": "Response of GET/PUT /publish/settings. The request body of PUT is PublishSettingsWrite.",
   "properties": {
-    "owner": {
-      "type": "string"
-    },
-    "repo": {
-      "type": "string"
-    },
-    "branch": {
-      "type": "string"
-    },
-    "posts_dir": {
-      "type": "string"
-    },
-    "assets_dir": {
-      "type": "string"
-    },
-    "mode": {
+    "connection_status": {
       "type": "string",
       "enum": [
-        "DIRECT",
-        "PR"
-      ]
+        "NOT_CONNECTED",
+        "CONNECTED",
+        "REAUTH_REQUIRED",
+        "ERROR"
+      ],
+      "description": "A10 GITHUB connection status (no external call)."
     },
-    "profile": {
-      "type": "string",
-      "enum": [
-        "GITHUB_REPOSITORY_VIEW"
-      ]
+    "active": {
+      "anyOf": [
+        {
+          "$ref": "PublishDestination.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null until a destination has been saved."
+    },
+    "past": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$ref": "PublishDestination.json"
+      },
+      "description": "Inactive destinations that still have publication records, newest first."
     }
   },
   "required": [
-    "owner",
-    "repo",
-    "branch",
-    "posts_dir",
-    "assets_dir",
-    "mode",
-    "profile"
+    "connection_status",
+    "active",
+    "past"
   ],
   "additionalProperties": false
 }

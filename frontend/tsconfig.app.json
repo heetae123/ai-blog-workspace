@@ -7,6 +7,9 @@
     "types": ["vite/client"],
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
+    "paths": {
+      "@aibw/converter": ["../packages/converter/dist/types/index.d.ts"]
+    },
 
     /* Bundler mode */
     "moduleResolution": "bundler",

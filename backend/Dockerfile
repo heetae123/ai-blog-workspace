@@ -1,14 +1,29 @@
+# Build context: repository root (compose.yaml). Needs packages/converter for the A04 CLI.
+FROM node:22-slim AS converter
+WORKDIR /src
+COPY packages/converter/package.json packages/converter/package-lock.json ./
+RUN npm ci
+COPY packages/converter/ ./
+RUN npm run build
+
 FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    AIBW_NODE_BIN=/usr/local/bin/node AIBW_CONVERTER_CLI=/opt/converter/cli.mjs
+
+# Node runtime for the shared TypeScript converter (AUD-02); the CLI bundle has no npm deps.
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=converter /usr/local/bin/node /usr/local/bin/node
+COPY --from=converter /src/dist/cli.mjs /opt/converter/cli.mjs
 
 RUN useradd --create-home --uid 1000 app && mkdir -p /data && chown app:app /data
 WORKDIR /app
 
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY --chown=app:app . .
+COPY --chown=app:app backend/ .
 USER app
 
 EXPOSE 8000

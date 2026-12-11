@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "각주가 있는 문장[^1]"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "[^1]: 각주 내용"
+          }
+        ]
+      }
+    ]
+  },
+  "asset_ids": []
+}

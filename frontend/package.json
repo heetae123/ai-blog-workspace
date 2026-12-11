@@ -9,11 +9,15 @@
     "typecheck": "tsc -b",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "gen:api": "npm ci --prefix tools/gen-api && node tools/gen-api/generate.mjs",
+    "gen:api:check": "npm ci --prefix tools/gen-api && node tools/gen-api/generate.mjs --check"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.7",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router": "7.18.7"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ReferencePatch.json",
+  "title": "ReferencePatch",
+  "type": "object",
+  "description": "Partial update. type, asset_id and drive_file_id cannot be changed (delete and create instead).",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^\\s/@]+(/\\S*)?$",
+      "maxLength": 2000,
+      "description": "Only for type URL (422 otherwise)."
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Where it comes from (site, book, course). Free text."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "minProperties": 1
+}

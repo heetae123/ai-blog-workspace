@@ -19,8 +19,10 @@ services:
     # No published port: only the backend reaches the database.
 
   backend:
-    build: ./backend
-    environment:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment: &backend-env
       APP_ENV: ${APP_ENV:?set APP_ENV}
       APP_VERSION: ${APP_VERSION:-0.1.0-dev}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY}
@@ -47,9 +49,26 @@ services:
         condition: service_healthy
     # No published port: the browser reaches the API through the frontend proxy (/api/).
 
+  worker:
+    # A09-Core durable job worker (same image and environment as the backend).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "run_worker"]
+    environment: *backend-env
+    volumes:
+      - app-data:/data
+    healthcheck:
+      disable: true
+    stop_grace_period: 30s
+    depends_on:
+      backend:
+        condition: service_healthy
+
   frontend:
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
         # Must match the backend's CSRF cookie name for this environment (aibw_<env>_csrftoken).
         VITE_CSRF_COOKIE_NAME: ${AIBW_CSRF_COOKIE_NAME:?set AIBW_CSRF_COOKIE_NAME}

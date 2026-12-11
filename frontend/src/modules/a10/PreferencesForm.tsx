@@ -1,0 +1,117 @@
+import { useState, type FormEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { patchPreferences } from '../../shared/api/auth'
+import { errorMessage } from '../../shared/api/messages'
+import type { Preferences } from '../../shared/api/models'
+import { queryKeys, usePreferences } from '../../shared/api/queries'
+import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
+
+export const DEFAULT_PREFERENCES: Preferences = { theme: 'system', language: 'ko', font_scale: 1.0, notifications: true }
+
+const THEME_LABEL: Record<Preferences['theme'], string> = { system: '기기 설정 따르기', light: '밝게', dark: '어둡게' }
+const LANGUAGE_LABEL: Record<Preferences['language'], string> = { ko: '한국어', en: 'English (번역은 아직 제공되지 않습니다)' }
+
+function sameValues(a: Preferences, b: Preferences): boolean {
+  return a.theme === b.theme && a.language === b.language && a.font_scale === b.font_scale && a.notifications === b.notifications
+}
+
+export function PreferencesSection() {
+  const prefs = usePreferences()
+  return (
+    <section className="card section" aria-labelledby="prefs-title">
+      <h2 id="prefs-title" className="card-title">
+        화면 설정
+      </h2>
+      {prefs.isPending && <LoadingState />}
+      {prefs.isError && <ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} />}
+      {prefs.data && <PreferencesForm saved={prefs.data} />}
+    </section>
+  )
+}
+
+function PreferencesForm({ saved }: { saved: Preferences }) {
+  const queryClient = useQueryClient()
+  const [draft, setDraft] = useState<Preferences>(saved)
+  const [result, setResult] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+
+  const save = useMutation({
+    mutationFn: (values: Preferences) => patchPreferences(values),
+    onSuccess: (stored) => {
+      queryClient.setQueryData(queryKeys.preferences, stored)
+      setDraft(stored)
+      setResult({ kind: 'success', text: '저장했습니다.' })
+    },
+    onError: (err) => setResult({ kind: 'error', text: `저장하지 못했습니다. ${errorMessage(err)}` }),
+  })
+
+  const dirty = !sameValues(draft, saved)
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    setResult(null)
+    save.mutate(draft)
+  }
+
+  return (
+    <form className="form" onSubmit={onSubmit} aria-label="화면 설정">
+      <div className="field">
+        <label htmlFor="pref-theme">테마</label>
+        <select id="pref-theme" value={draft.theme} onChange={(e) => setDraft({ ...draft, theme: e.target.value as Preferences['theme'] })}>
+          {(Object.keys(THEME_LABEL) as Preferences['theme'][]).map((k) => (
+            <option key={k} value={k}>
+              {THEME_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="pref-language">언어</label>
+        <select id="pref-language" value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value as Preferences['language'] })}>
+          {(Object.keys(LANGUAGE_LABEL) as Preferences['language'][]).map((k) => (
+            <option key={k} value={k}>
+              {LANGUAGE_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="pref-font">글자 크기 ({Math.round(draft.font_scale * 100)}%)</label>
+        <input
+          id="pref-font"
+          type="range"
+          min={0.8}
+          max={1.5}
+          step={0.1}
+          value={draft.font_scale}
+          aria-valuetext={`${Math.round(draft.font_scale * 100)}퍼센트`}
+          onChange={(e) => setDraft({ ...draft, font_scale: Math.round(Number(e.target.value) * 10) / 10 })}
+        />
+      </div>
+      <div className="field field-check">
+        <input
+          id="pref-notifications"
+          type="checkbox"
+          checked={draft.notifications}
+          onChange={(e) => setDraft({ ...draft, notifications: e.target.checked })}
+        />
+        <label htmlFor="pref-notifications">작업 알림 받기</label>
+      </div>
+      {result && <Banner kind={result.kind}>{result.text}</Banner>}
+      <div className="actions">
+        <button type="submit" className="btn" disabled={!dirty || save.isPending}>
+          {save.isPending ? '저장 중…' : '저장'}
+        </button>
+        <button
+          type="button"
+          className="btn btn-quiet"
+          disabled={save.isPending || sameValues(saved, DEFAULT_PREFERENCES)}
+          onClick={() => {
+            setResult(null)
+            save.mutate(DEFAULT_PREFERENCES)
+          }}
+        >
+          기본값으로 되돌리기
+        </button>
+      </div>
+    </form>
+  )
+}

@@ -8,9 +8,25 @@
       "type": "string",
       "format": "uuid"
     },
-    "revision": {
-      "type": "integer",
-      "minimum": 0
+    "title": {
+      "type": "string",
+      "description": "Current post title, or the title kept in the publication record after the post was permanently deleted."
+    },
+    "post_exists": {
+      "type": "boolean",
+      "description": "False after permanent deletion of the post (publication record kept as tombstone, AUD-11)."
+    },
+    "destination_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Destination this status is about. null only when nothing is configured and nothing was published."
     },
     "state": {
       "type": "string",
@@ -18,18 +34,194 @@
         "NOT_PUBLISHED",
         "PUBLISHING",
         "PR_OPEN",
+        "PR_CLOSED",
         "PUBLISHED",
         "FAILED",
         "REVIEW_REQUIRED",
         "UNPUBLISHED"
+      ],
+      "description": "State of the last operation for this post and destination (section 17.7). PR_CLOSED = the pull request was closed without merge (AUD-P2-25)."
+    },
+    "operation": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "PUBLISH",
+            "UNPUBLISH"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Operation the state refers to. null for NOT_PUBLISHED."
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Revision of the last publish request."
+    },
+    "published_revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Revision verified on the destination branch right now. null when nothing is on the branch."
+    },
+    "outdated": {
+      "type": "boolean",
+      "description": "True when the post exists and its revision is higher than published_revision."
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\\\s]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "file_url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "commit_sha": {
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Commit that put the verified content on the branch."
     },
     "pr_number": {
-      "type": "integer",
-      "minimum": 0
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pr_url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pr_state": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "OPEN",
+            "MERGED",
+            "CLOSED"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "job_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last GITHUB_PUBLISH or GITHUB_UNPUBLISH job."
+    },
+    "remote_state": {
+      "type": "string",
+      "enum": [
+        "IN_SYNC",
+        "MODIFIED",
+        "MISSING",
+        "UNKNOWN"
+      ],
+      "description": "Result of the last remote check of the published file: MODIFIED = changed outside the service, MISSING = removed outside the service."
+    },
+    "last_checked_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last time GitHub was queried for this publication (job or refresh)."
+    },
+    "version_preserved": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Whether a PUBLISHED version of `revision` was requested from A05. null before the first publish request."
+    },
+    "removable_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\\\s]+$"
+      },
+      "uniqueItems": true,
+      "description": "Paths a GITHUB_UNPUBLISH of this publication would delete (the post file and assets no other publication uses). Send exactly this set as approved_paths."
+    },
+    "other_destination_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "uniqueItems": true,
+      "description": "Other destinations that hold a publication record of this post."
     },
     "deployment_state": {
       "type": "string",
@@ -39,21 +231,45 @@
         "SUCCESS",
         "FAILED",
         "NOT_APPLICABLE"
+      ],
+      "description": "Always NOT_APPLICABLE in MVP-A (AUD-01)."
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
       ]
-    },
-    "path": {
-      "type": "string",
-      "minLength": 1
-    },
-    "file_url": {
-      "type": "string",
-      "format": "uri"
     }
   },
   "required": [
     "post_id",
+    "title",
+    "post_exists",
+    "destination_id",
     "state",
-    "deployment_state"
+    "operation",
+    "revision",
+    "published_revision",
+    "outdated",
+    "path",
+    "file_url",
+    "commit_sha",
+    "pr_number",
+    "pr_url",
+    "pr_state",
+    "job_id",
+    "remote_state",
+    "last_checked_at",
+    "version_preserved",
+    "removable_paths",
+    "other_destination_ids",
+    "deployment_state",
+    "updated_at"
   ],
   "additionalProperties": false
 }

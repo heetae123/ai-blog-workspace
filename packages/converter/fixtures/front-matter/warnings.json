@@ -1,0 +1,8 @@
+[
+  {
+    "severity": "WARNING",
+    "code": "A04_FRONT_MATTER_PRESERVED",
+    "path": "L1",
+    "message": "맨 앞의 YAML front matter는 원문 그대로 보존했습니다."
+  }
+]

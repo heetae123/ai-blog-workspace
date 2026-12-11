@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/DriveFolderWrite.json",
+  "title": "DriveFolderWrite",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[^/\\\\]+$"
+    },
+    "recreate": {
+      "type": "boolean",
+      "default": false,
+      "description": "Create a new root folder when the recorded one is MISSING or TRASHED. Rejected (409) while the folder is OK."
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false
+}

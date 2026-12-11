@@ -121,6 +121,53 @@ OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixt
 | `A09_DECISION_NOT_ALLOWED` | 422 | false | `decision`이 `Job.review.options`에 없음 |
 | `A09_SUPERSEDED` | - | false | 같은 대상의 더 새 작업으로 대체되어 취소됨 |
 | `A09_LEASE_EXPIRED` | - | true | 실행 중 worker가 사라져 lease가 만료됨 |
+| `A03_POST_TRASHED` | 409 | false | 휴지통에 있는 글에 대한 변경(메타 변경·임시 저장·복제·버전 지정·복원). 13.2 |
+| `A03_NAME_CONFLICT` | 409 | false | 분류(같은 부모 안)·태그의 정규화 이름이 이미 있음. `details.existing_id` |
+| `A03_SLUG_CONFLICT` | 409 | false | 직접 지정한 slug가 다른 글과 겹침 |
+| `A03_CATEGORY_DEPTH` | 422 | false | 분류 깊이 2 초과(소분류 아래에 두거나, 자식이 있는 분류를 소분류로 이동) |
+| `A03_CATEGORY_NOT_EMPTY` | 409 | false | 자식 분류가 있는 분류 삭제. `details.child_count` |
+| `A03_LIMIT_EXCEEDED` | 422 | false | 소유자별 분류 500개·태그 2,000개 한도 초과. `details.limit` |
+| `A03_IMPORT_APPROVAL_REQUIRED` | 409 | false | Markdown 가져오기에 WARNING 경고가 있는데 `approved_source_hash`가 없거나 다름. `details.source_hash`, `details.warnings` |
+| `A03_IMPORT_BLOCKED` | 422 | false | Markdown 가져오기 변환 결과에 BLOCKING 경고. `details.warnings` |
+| `A03_DOCUMENT_UNAVAILABLE` | 503 | true | 본문이 Drive 원본에만 있는데 읽을 수 없음. `details.reason`(13.4) |
+| `A05_DRIVE_API_TIMEOUT` | 504 | true | Drive 호출 시간 초과. 작업에서는 재시도 대상 |
+| `A05_DRIVE_FOLDER_UNAVAILABLE` | 409 | false | 기록된 최상위 폴더가 없거나 휴지통에 있음(`PUT /storage/drive/folder`의 `recreate`로 해소). 폴더가 정상인데 `recreate=true`를 보낸 경우에도 사용(`details.state`) |
+| `A05_DRIVE_ACCOUNT_MISMATCH` | 409 | false | 연결된 Google 계정 또는 환경이 폴더를 만든 것과 다름 |
+| `A05_DRIVE_PERMISSION_DENIED` | 502 | false | Drive가 권한을 거부(한도 초과가 아닌 403). 작업에서는 `PERMISSION_CHANGED` 확인으로 나타남 |
+| `A05_DRIVE_QUOTA_EXCEEDED` | 507 | false | Drive 저장 용량 초과 |
+| `A05_DRIVE_VERIFY_MISMATCH` | - | true | 올린 파일의 `file_sha256`이 기대값과 다름 |
+| `A05_ORIGINAL_MISSING` | 502 | false | 기록된 Drive 원본·버전 파일이 없음. A03 읽기에서는 `A03_DOCUMENT_UNAVAILABLE`의 `reason=ORIGINAL_MISSING` |
+| `A05_ORIGINAL_INVALID` | 502 | false | 내려받은 파일이 `PostOriginal`이 아니거나 `content_hash`·`format_version` 불일치 |
+| `A05_VERSION_NOT_PRESERVABLE` | 422 | false | 보존할 수 없는 revision(현재 revision도, 이미 보존된 버전도 아님) |
+| `A06_FILE_TOO_LARGE` | 413 | false | 업로드 파일이 크기 한도 초과(전체 50 MiB, 이미지 20 MiB). `details.limit` |
+| `A06_FILE_TYPE_NOT_ALLOWED` | 422 | false | 허용 목록 밖의 형식이거나 확장자와 내용이 다름(SVG·HTML 포함). `details.detected`, `details.extension` |
+| `A06_IMAGE_TOO_LARGE` | 422 | false | 이미지 한 변 10,000 px 또는 4,000만 화소 초과. `details.width`, `details.height` |
+| `A06_LIMIT_EXCEEDED` | 422 | false | 소유자별 자산 수·합계 크기, 참고 자료 수, 글당 자료 연결 200개 한도 초과. `details.limit` |
+| `A06_ASSET_IN_USE` | 409 | false | 글의 현재 본문이나 FILE 참고 자료가 쓰는 자산의 삭제, 업로드 작업이 진행 중인 자산의 영구 삭제. `details.post_ids`, `details.post_count`, `details.reference_ids`, `details.reason` |
+| `A06_ASSET_NOT_TRASHED` | 409 | false | 휴지통에 없는 자산의 영구 삭제 |
+| `A06_ASSET_NOT_USABLE` | 422 | false | 본문 저장·자료 등록에 없는 자산·남의 자산·휴지통 자산을 썼거나 `image`에 FILE 자산을 씀. `details.asset_ids`, `details.reasons` |
+| `A06_ASSET_UNAVAILABLE` | 503 | true | 자산 바이트를 로컬과 Drive 어디서도 읽지 못함. `details.reason`(15.4) |
+| `A06_REFERENCE_DUPLICATE` | 409 | false | 같은 대상의 참고 자료가 이미 있음. `details.existing_id` |
+| `A06_REFERENCE_IN_USE` | 409 | false | 글에 연결된 참고 자료 삭제. `details.post_count` |
+| `A06_BLOB_MISMATCH` | - | false | 업로드 작업이 읽은 로컬 파일이 없거나 hash가 다름 |
+| `A07_NOT_CONFIGURED` | 409 | false | 활성 발행 대상이 없거나 대상 저장소·branch가 사라짐. `details.reason` |
+| `A07_REPO_NOT_FOUND` | 422 | false | 저장소가 없거나 연결된 계정에 보이지 않음 |
+| `A07_REPO_NOT_WRITABLE` | 422 | false | 저장소에 push 권한이 없음 |
+| `A07_BRANCH_NOT_FOUND` | 422 | false | 대상 branch가 없음 |
+| `A07_PREVIEW_STALE` | 409 | false | 승인한 미리보기가 없거나 만료됐거나 글·대상·변환기·자산이 달라짐. `details.reason`(17.4) |
+| `A07_PREVIEW_BLOCKED` | 422 | false | BLOCKING 경고·issue가 있는 미리보기로 발행 요청 |
+| `A07_UNPUBLISH_PATHS_STALE` | 409 | false | 철회 요청의 `approved_paths`가 현재 발행 기록과 다름. `details.paths` |
+| `A07_NOT_PUBLISHED` | 409 | false | 그 글·대상의 발행 기록이 없음(철회·재확인·원격 조회) |
+| `A07_OPERATION_ACTIVE` | 409 | false | 그 글·대상의 발행·철회 작업이 진행 중이라 재확인할 수 없음. `details.job_id` |
+| `A07_GITHUB_PERMISSION_DENIED` | 502 | false | GitHub이 권한을 거부(한도 초과가 아닌 403). 작업에서는 `PERMISSION_CHANGED` 확인으로 나타남 |
+| `A07_GITHUB_API_TIMEOUT` | 504 | true | GitHub 호출 시간 초과. 작업에서는 재시도 대상 |
+| `A07_DESTINATION_UNAVAILABLE` | - | false | 실행 중 대상 저장소·branch를 찾을 수 없음 |
+| `A07_BRANCH_PROTECTED` | - | false | 보호된 branch에 직접 쓸 수 없음(PR 방식으로 바꿔야 함) |
+| `A07_BRANCH_MOVED` | - | true | branch가 계속 앞서가 fast-forward 갱신에 실패 |
+| `A07_VERIFY_MISMATCH` | - | true | 올린 뒤 branch의 파일이 기대한 blob과 다름 |
+| `A08_SELF_RELATION` | 422 | false | 같은 글끼리의 관계 |
+| `A08_RELATION_DUPLICATE` | 409 | false | 정규화한 같은 종류·같은 두 글의 관계가 이미 있음. `details.existing_id` |
+| `A08_LIMIT_EXCEEDED` | 422 | false | 관계 수 한도 초과(소유자 20,000개, 글당 200개). `details.limit` |
 
 ## 9. A04 변환 계약 (AUD-P1-09, AUD-P2-23, 작성자 제안)
 
@@ -342,6 +389,8 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 
 버전 자동 정리 작업은 두지 않는다(AUD-08로 자동 버전 사본이 없어짐). 자산 영구 삭제를 작업 종류로 둘지는 S3(A06) 계약 보강에서 정한다. S1에서는 실행기가 하나도 등록되지 않으므로 Core 시험은 시험용 실행기를 등록해서 한다(A09-R01).
 
+- **S3/S4 추가:** 자산 영구 삭제는 작업 종류로 두지 않는다(15.6). `ASSET_UPLOAD`의 실행기·검증은 15.3, `GITHUB_PUBLISH`·`GITHUB_UNPUBLISH`는 17.6이다. 종류 목록과 표는 그대로다.
+
 ### 10.3 상태 전이
 
 | 현재 | 다음 | 조건 |
@@ -431,6 +480,7 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 - A01은 요소마다 따로 조회하고 하나가 실패해도 다른 요소를 막지 않는다. 아직 구현되지 않은 operation의 요소는 오류·재시도 상태로 보이며 가상 수치를 넣지 않는다.
 - 화면 문구는 MVP-A에서 한국어뿐이다. `language=en`은 저장만 되고 번역은 없다(번역 범위는 사용자 결정 대기).
 - "환경 설정"의 소유: 화면 설정은 A01(`/settings`), 계정·외부 연결은 A10(`/settings/account`), 시스템 관리 화면은 A11(`/admin/*`).
+- **S3/S4 추가(A07):** 홈의 발행 상태는 `GET /publish/summary`(`PublishSummary`)로 읽는다. `GET /publish/status`는 `post_id`가 필수인 글 단위 조회로 정했다. "발행 이력" 화면(`a07.history`)의 조회는 `GET /publish/history`다(17.7).
 
 ## 12. A10 인증 계약 (AUD-P1-02, AUD-P1-20, AUD-P2-29, 작성자 제안)
 
@@ -503,3 +553,1036 @@ def update_user(*, actor_id: UUID, user_id: UUID, active: bool | None = None, ro
 - 공통 영역에 필요한 변경(A00에 보고, 이 단계에서 고치지 않음): `backend/requirements.txt`에 `cryptography` 추가(의존성 취약점 점검 대상), 환경 변수 예시·`make_env_test.py`에 `AIBW_PUBLIC_ORIGIN`, `AIBW_TOKEN_ENC_KEYS`, `AIBW_GOOGLE_CLIENT_ID`·`AIBW_GOOGLE_CLIENT_SECRET`, `AIBW_GITHUB_CLIENT_ID`·`AIBW_GITHUB_CLIENT_SECRET`, `AIBW_EXTERNAL_MODE` 추가.
 
 미검증(실계정 필요, STAGING에서 확인): Google OAuth 게시 방식(Personal Mode 가능 여부, AUD-07)과 Testing 모드의 refresh token 만료, `http://127.0.0.1` redirect URI 등록, `drive.file` scope로 충분한지(AUD-P1-17, S2), GitHub OAuth App의 PKCE 처리.
+
+## 13. A03 게시글 계약 (AUD-P1-04, AUD-P1-12, AUD-P2-02, AUD-P2-06, AUD-P2-11, AUD-P2-14, S2 계약 보강, 작성자 제안)
+
+2026-12-12, 계약 v0.5. A03·A05에 관해 이 절과 14절이 3·4절의 요약과 다르면 이 절을 따른다(예: 임시 저장 응답은 `DraftAck`, hash 필드 이름은 `content_hash`). 스키마는 `Post`·`PostCreate`·`PostPatch`·`PostDuplicate`·`PostMatch`·`DraftWrite`·`DraftAck`·`DocumentSnapshot`·`Category`·`CategoryWrite`·`CategoryPatch`·`Tag`·`TagWrite`·`MarkdownImport`·`ImportResult`·`Dashboard`·`PostOriginal`이다.
+
+### 13.1 소유 데이터와 의존 방향
+
+A03(`backend/apps/posts/`)이 가진 테이블은 다음과 같다. 모든 행에 `owner`가 있고 모든 조회·변경은 `owner = 요청 사용자`로 거른다(다른 사용자의 대상은 404 `NOT_FOUND`, AUD-06).
+
+| 테이블(이름은 제안) | 내용 |
+|---|---|
+| `Post` | 13.2의 필드와 동기화 예약 필드(`sync_dirty_since`, `sync_enqueued_revision`, `sync_enqueued_at`, `sync_auto_attempts`) |
+| `PostSnapshot` | 아직 Drive에서 검증되지 않은 본문. `(post, revision)` unique. `document`(정규화된 Document), `content_hash`, `converter_version`, `meta`(그 revision의 제목·slug·분류·태그·표시), `saved_at`, `pinned` |
+| `PostReadCache` | 게시글마다 하나. 마지막으로 Drive 검증이 끝난 본문(AUD-09). `revision`, `content_hash`, `document`, `meta`, `external_ref`(Drive 파일 ID·`file_sha256`), `verified_at`. 물리 위치는 DB 테이블로 정한다(DB 백업에 함께 들어감) |
+| `PostSearchText` | 게시글마다 하나. 본문에서 뽑은 평문(`body_text`)과 검색용 정규화 값(`body_norm`). 동기화 뒤에도 남는다. 본문과 같은 수준으로 보호하고 로그에 쓰지 않는다 |
+| `Category`, `Tag`, `PostTag` | 13.7 |
+| `IdempotencyRecord` | `(owner, key)` unique. operation 이름, 요청 hash, 응답 본문(64 KiB 이하), 생성 시각. 24시간 뒤 정리 |
+
+의존 방향은 `A05 → A03 → A04·A09-Core·A10` 한 방향이다. A03은 A05를 import하지 않는다. A03이 Drive 원본을 읽어야 하는 경우(13.4의 3순위)는 A03이 정의한 `OriginalStore` Protocol을 A05가 `AppConfig.ready()`에서 `register_original_store`로 넣어 해결한다(13.10). 등록된 구현이 없으면 그 읽기는 503 `A03_DOCUMENT_UNAVAILABLE`이다.
+
+### 13.2 게시글 필드와 생애 주기
+
+| 필드 | 규칙 |
+|---|---|
+| `id` | 서버가 만든 UUID. Drive 폴더 이름과 모든 모듈의 참조 키 |
+| `title` | 0~250자. 앞뒤 공백 제거, 줄바꿈은 공백으로. 빈 값 허용(화면은 "제목 없음" 표시) |
+| `slug` | 1~80자, 소유자 안에서 유일(대소문자 구분 없이, 휴지통 글 포함). 만들 때 제목에서 생성: NFKC → 소문자 → 공백·`_` 묶음을 `-`로 → 글자·숫자·`-` 외 제거(한글 유지) → `-` 중복·양끝 정리 → 60자로 자름 → 비면 `post`. 겹치면 `-2`, `-3`…을 붙인다. 제목을 바꿔도 자동으로 바뀌지 않는다. `PATCH`로 직접 바꿀 수 있고(위 정규화를 거쳐도 같은 값이어야 함, 아니면 422) 겹치면 409 `A03_SLUG_CONFLICT`. 발행 경로에 쓸지는 A07(S4)이 정한다 |
+| `category_id`, `tag_ids` | 13.7. 태그는 글마다 20개까지 |
+| `revision`, `content_hash` | 13.3 |
+| `synced_revision` | A05가 `reconcile_verified`로 알린 마지막 검증 revision. 없으면 null |
+| `published_revision` | 발행 흐름이 `set_published_revision`으로 알린 마지막 검증 발행 revision(13.9). 없으면 null |
+| `editing_state` | 사용자가 정하는 작업 상태. `DRAFT` = 작성 중, `ACTIVE` = 작성 완료. 새 글·복제·가져온 글은 `DRAFT`. 서버는 자동으로 바꾸지 않는다(발행·동기화와 무관). `PATCH`로만 바뀌고 revision을 올리지 않는다. "작성 중인 게시글" 메뉴는 `editing_state=DRAFT`이고 휴지통·보관이 아닌 글이다 |
+| `favorite`, `archived`, `trashed` | 서로 독립인 표시. revision·`updated_at`을 바꾸지 않는다 |
+| `created_at`, `updated_at`, `trashed_at` | `updated_at`은 revision이 오른 시각("최근 수정순"의 기준) |
+
+- 휴지통: `DELETE /posts/{id}`는 `trashed=true`, `trashed_at=now`(이미 휴지통이면 204 그대로). `POST /posts/{id}/restore`는 되돌린다(이미 복원돼 있으면 200 그대로). 휴지통에 있는 동안 삭제된 분류·태그는 복원 때 빠진다(revision 변화 없음). 복원 기한과 자동 영구 삭제는 없다. 영구 삭제는 `POST_DELETE` 작업뿐이다(S5).
+- 휴지통 글: 조회(`GET /posts/{id}`, `/document`, 버전 목록)는 된다. 메타 변경·임시 저장·복제·버전 지정·버전 복원은 409 `A03_POST_TRASHED`. 이미 저장된 미동기화 본문의 Drive 동기화는 계속된다(본문 보존이 목적). 발행 가능 여부는 S4.
+- 보관(`archived`): 기본 목록에서 빠질 뿐 모든 변경이 된다.
+
+### 13.3 revision과 409 (AUD-P1-04)
+
+게시글의 revision은 하나다. Drive 원본 파일에 들어가는 값이 바뀔 때만 1씩 오른다.
+
+| 변경 | revision | `updated_at` | `base_revision` |
+|---|---|---|---|
+| 본문(`PUT /posts/{id}/draft`, 버전 복원, Drive 원본 받아들이기) | +1 (내용이 같으면 그대로) | 갱신 | 필수 |
+| `title`, `slug`, `category_id`, `tag_ids`(`PATCH /posts/{id}`) | +1 (요청 하나에 한 번, 값이 모두 같으면 그대로) | 갱신 | 필수 |
+| 분류·태그 삭제로 글에서 빠짐 | 영향받은 글마다 +1 | 갱신 | 해당 없음 |
+| 분류·태그 이름 변경 | 그대로 | 그대로 | 해당 없음 |
+| `favorite`, `archived`, `editing_state`, 휴지통 이동·복원 | 그대로 | 그대로 | 받지 않음(보내도 무시) |
+| `synced_revision`, `published_revision` 기록 | 그대로 | 그대로 | 해당 없음 |
+
+- 새 글은 revision 0(빈 문서: 빈 `paragraph` 하나)에서 시작한다. 복제·가져오기로 만든 글은 revision 1이다.
+- revision이 오를 때마다 같은 트랜잭션에서 그 revision의 `PostSnapshot`을 만든다(메타만 바뀌면 본문은 직전 snapshot 또는 읽기 캐시에서 복사). 그래서 "revision N"은 항상 본문과 메타 한 쌍을 가리키고 Drive 동기화·발행·버전이 같은 번호를 쓴다.
+- `content_hash`는 본문만의 hash다: 공통 변환기의 `convert({source: "JSON", target: "JSON", document})`가 돌려준 정규화 문서의 `output_hash`(= 정규화 Document의 RFC 8785 canonical JSON에 대한 SHA-256). A03은 hash를 직접 계산하지 않고 A04의 값을 쓴다. 메타만 바뀐 revision은 `content_hash`가 직전과 같다. 파일 바이트의 hash는 `file_sha256`이라는 다른 이름을 쓰며 A05만 다룬다(14.3).
+- 409 `REVISION_CONFLICT`의 `details`(A03이 내는 모든 경우에 필수): `current_revision`, `current_content_hash`, `current_updated_at`, `base_revision`(요청이 보낸 값).
+- 자기 저장과의 충돌을 없애는 규칙: 요청 내용이 현재 값과 같으면 `base_revision`이 낡았더라도 409를 내지 않고 변화 없음으로 응답한다(임시 저장은 `DraftAck.changed=false`, 메타 변경은 현재 `Post`). 응답을 잃고 같은 내용을 다시 보낸 경우가 여기에 해당한다.
+- 화면 규칙(A02·A03 화면): 한 글에 대한 변경 요청은 한 번에 하나만 보내고, 다음 요청의 `base_revision`은 직전 응답의 `revision`을 쓴다. 저장 응답으로 편집 내용을 바꾸지 않는다(`DraftAck`에는 본문이 없다). 409를 받았는데 `current_content_hash`가 내가 가진 본문의 hash와 같으면 `current_revision`을 받아들이고 계속하며, 다르면 충돌 안내를 보인다(안내 화면은 A02, S4).
+
+### 13.4 임시 저장, snapshot 보존, 읽기 캐시 (AUD-P1-12, AUD-09)
+
+`PUT /posts/{id}/draft` 처리 순서: 소유·휴지통 검사 → 중복 방지 키 조회(같은 키·같은 요청이면 저장된 `DraftAck` 반환, 같은 키·다른 요청이면 409 `DUPLICATE_REQUEST`) → A04 `convert`(JSON → JSON)로 검증·정규화(위반 422 `A04_DOCUMENT_INVALID`, 한도 413 `A04_INPUT_TOO_LARGE`, 변환기 장애는 A04 코드 그대로) → 정규화 hash가 현재 `content_hash`와 같으면 `changed=false` → 아니면 `base_revision` 검사(409) → 한 트랜잭션에서 revision +1, `PostSnapshot` 추가, 검색 평문 갱신, 낡은 snapshot 정리, 동기화 예약 표시(13.5). 응답은 `DraftAck`.
+
+snapshot 보존 규칙(중간 임시본):
+
+1. 글마다 **최신 revision의 snapshot**과 **고정(`pinned`)된 snapshot**만 남긴다. revision이 오를 때 같은 트랜잭션에서 그보다 낮고 고정되지 않은 snapshot을 지운다.
+2. 고정은 Drive 작업이 그 revision을 쓰기로 접수될 때 한다(`prepare_sync`·`pin_snapshot`, 작업 접수와 같은 트랜잭션). 실행 중이거나 대기 중인 작업이 읽을 revision이 사라지지 않게 하기 위해서다.
+3. `reconcile_verified(post, revision, content_hash, external_ref)`는 그 revision의 snapshot이 있고 hash가 같을 때만 한 트랜잭션에서 ① 읽기 캐시를 그 본문·메타로 교체 ② `synced_revision = revision` ③ **그 revision 이하**의 snapshot을 모두 삭제(고정 여부 무관)한다. 그보다 높은 revision의 snapshot은 건드리지 않는다. `synced_revision`이 이미 그 값 이상이면 아무것도 하지 않는다(재호출 안전). hash가 다르면 `REVISION_CONFLICT`를 내고 아무것도 바꾸지 않는다.
+4. 따라서 계속 입력해도 글마다 남는 사본은 "최신 1 + 동기화 접수된 것(분당 1개 이하) + 읽기 캐시 1"이고, 동기화가 한 번 성공하면 그 이전 것이 모두 정리된다. Drive 연결이 끊긴 동안에는 서버가 동기화를 접수하지 않으므로 고정본이 쌓이지 않는다.
+
+읽기 순서(`GET /posts/{id}/document`, `read_document`):
+
+1. `revision == Post.revision`인 snapshot → `source=DB`.
+2. `revision == Post.revision`인 읽기 캐시 → `source=VERIFIED_CACHE`, `verified_at`, `recheck`. `recheck=true`로 요청하면 `OriginalStore.check_original`(메타만 조회, 5초 한도)로 Drive 원본이 캐시의 `file_sha256`과 같은지 본다: 같으면 `RECHECKED`, Drive에 닿지 못하거나 인증이 끊겼으면 `RECHECK_FAILED`(본문은 그대로 준다), 다르거나 없으면 `REMOTE_CHANGED`(캐시는 바꾸지 않고, 해소는 Drive 동기화 확인 절차로 한다). 요청하지 않으면 `NOT_RECHECKED`이고 외부 호출이 없다.
+3. 둘 다 없으면 `OriginalStore.fetch_original`로 Drive 원본을 내려받아 검증하고(`PostOriginal` 스키마, `content_hash`, `revision == Post.revision`) 읽기 캐시를 만든 뒤 `source=DRIVE`. 실패하면 503 `A03_DOCUMENT_UNAVAILABLE`, `details.reason`은 `DRIVE_NOT_CONNECTED`·`REAUTH_REQUIRED`·`DRIVE_ERROR`·`ORIGINAL_MISSING`·`ORIGINAL_MISMATCH` 중 하나. 정상 운영에서는 동기화가 끝난 글에 항상 캐시가 있으므로 이 경로는 캐시를 잃었을 때(DB 복원 등)만 탄다.
+
+읽기 캐시는 다음 경우에만 바뀐다: `reconcile_verified`(교체), 위 3순위(생성), `restore_from_original`(DB 재구축), 영구 삭제(삭제). 캐시는 Drive 원본의 대체 권위가 아니다. DB를 잃었을 때는 A05의 `manage.py rebuild_posts_from_drive --email <email>`이 Drive의 `posts/` 아래 원본을 하나씩 내려받아 `restore_from_original`을 부른다: 같은 UUID의 글이 없으면 `meta`로 글·분류·태그(같은 이름이 있으면 재사용)·읽기 캐시·검색 평문을 만들고 `synced_revision`을 원본의 revision으로 둔다. 이미 있는 글은 건드리지 않는다. 표시 값(`favorite` 등)은 원본에 적힌 저장 시점 값으로 복원된다.
+
+### 13.5 Drive 동기화를 거는 주체 (AUD-P1-12)
+
+동기화는 서버 한 곳(A03)이 건다. 화면 타이머는 쓰지 않는다. 탭을 닫아도 마지막 저장본이 동기화된다.
+
+- 예약: revision이 오를 때 `sync_dirty_since`가 비어 있으면 현재 시각을 넣는다.
+- 실행 주체: A03의 `python manage.py run_sync_scheduler`(5초 간격 순회, 시험용 `--once`). 순회마다 `enqueue_due_syncs()`를 부른다. Compose에 이 명령을 실행하는 서비스가 필요하다(공통 영역 변경, 통합자에게 보고).
+- 대상 조건: `revision > coalesce(synced_revision, 0)`이고, 그 소유자의 `GOOGLE_DRIVE` 연결이 `CONNECTED`(A10 `connection_status`, 외부 호출 없음)이며, 다음 중 하나다.
+  - (a) `sync_enqueued_revision`이 없거나 현재 revision보다 낮고 `sync_dirty_since <= now - 60초`.
+  - (b) `sync_enqueued_revision == revision`인데 아직 검증되지 않았고 `sync_enqueued_at <= now - 10분`이며 `sync_auto_attempts < 3`(실패한 동기화의 자동 재접수. 재연결 뒤 자동 재개가 이 규칙이다).
+- 접수: `enqueue(JobRequestData(kind="DRIVE_SYNC", post_id, revision=현재 revision, content_hash, idempotency_key=새 UUID), owner_id, origin="internal", dedupe_key="DRIVE_SYNC:<post_id>:<revision>")`. A05가 등록한 검증 함수가 `prepare_sync`를 불러 snapshot을 고정하고 `sync_enqueued_revision`·`sync_enqueued_at`을 적고 `sync_dirty_since`를 비운다(작업 접수와 같은 트랜잭션). (b)로 접수하면 `sync_auto_attempts`를 1 올리고, 새 revision이 생기거나 검증이 끝나면 0으로 돌린다. 같은 revision의 활성 작업(확인 대기 포함)이 있으면 `dedupe_key`로 기존 작업이 돌아오므로 중복이 생기지 않는다. `DRIVE_SYNC` 실행기가 등록돼 있지 않으면(`A09_KIND_NOT_AVAILABLE`) 접수하지 않고 넘어간다.
+- 즉시 동기화: 화면의 "지금 저장"은 `POST /jobs`(`DRIVE_SYNC`, `post_id`, `revision` = 현재 revision, 선택 `content_hash`)다. `revision`이 현재 값이 아니면 409 `REVISION_CONFLICT`. 같은 검증 함수를 지나므로 예약 경로와 검사가 같다.
+- 빈 새 글(revision 0)은 동기화하지 않는다. 연결이 `CONNECTED`가 아니면 예약 경로는 접수하지 않고 기다리며, 즉시 동기화 요청은 409 `A10_CONNECTION_NOT_CONNECTED` 또는 `A10_CONNECTION_REAUTH_REQUIRED`다. 임시 저장과 읽기는 Drive 상태와 무관하게 계속된다.
+- 60초·10분·3회·5초는 초기값이며 `settings`에 같은 이름이 있으면 그 값을 쓴다(`AIBW_SYNC_DELAY_SECONDS`, `AIBW_SYNC_RETRY_SECONDS`, `AIBW_SYNC_AUTO_ATTEMPTS`, `AIBW_SYNC_TICK_SECONDS`).
+
+### 13.6 목록과 검색 (AUD-P2-14)
+
+- 필터: `category_id`(대분류를 주면 그 소분류의 글도 포함), `tag_id`, `favorite`, `editing_state`, `archived`(생략하면 보관 글 제외. 단 `q`가 있으면 생략 시 보관 글도 포함), `trashed`(생략·false는 휴지통 제외, true는 휴지통만). 조건은 모두 AND다.
+- 정렬 `sort`: `UPDATED_DESC`(기본) = `(updated_at desc, id desc)`, `CREATED_DESC` = `(created_at desc, id desc)`, `TITLE_ASC` = `(정규화 제목 asc, id asc)`, `RELEVANCE`(`q`가 있을 때만, `q`가 있으면 기본) = `(점수 desc, updated_at desc, id desc)`.
+- cursor: 마지막 항목의 정렬 키와 필터·정렬의 hash를 담은 불투명 문자열(base64url JSON). 필터·정렬이 다른 요청에 쓰면 422 `VALIDATION_FAILED`. `limit` 기본 20, 최대 100.
+- 검색 방식: **정규화한 부분 문자열 일치**다. 유사도 연산자와 형태소 분석은 쓰지 않는다. PostgreSQL 확장은 필요 없다(`pg_trgm` migration 없음, 기본 `postgres:17-alpine` 그대로). 정규화는 Python에서 한다(NFKC → `str.lower()` → 공백 묶음을 한 칸으로). 저장 값(`title_norm`, `name_norm`, `body_norm`)과 검색어에 같은 함수를 쓰고 DB는 미리 정규화된 열에 `LIKE '%…%' ESCAPE '\'`만 실행하므로 DB locale에 의존하지 않는다. 검색어는 SQL 파라미터로 넘기고 `\`, `%`, `_`를 이스케이프한다.
+- 검색어: 앞뒤 공백 제거 후 1~100자(초과는 422). 공백으로 나눈 단어 5개까지(넘는 단어는 무시), 모든 단어가 제목·태그 이름·분류 이름(상위 분류 포함)·본문 중 한 곳 이상에 들어 있어야 한다. 한 글자·두 글자 검색어도 같은 방식으로 일치한다(순차 탐색). 개인 규모 기준으로 글 5,000개·본문 평문 합계 200 MB에서 1초 이내를 목표로 하고, 실제 측정에서 넘으면 A03 migration으로 `pg_trgm` GIN 색인을 더한다(세 글자 이상 검색만 빨라지며 결과와 계약은 그대로).
+- 점수: 단어마다 일치한 곳의 가중치(제목 8, 태그 4, 분류 2, 본문 1)를 더한 값.
+- 본문 평문(`body_text`): Document의 `text` 노드, `codeBlock` 내용, `mathInline`·`mathBlock`의 `latex`, `mermaid`의 `code`, `image`의 `alt`, `attachment`의 `name`, `unsupportedBlock`의 `raw`를 문서 순서대로 모으고 블록 사이에 줄바꿈을 넣은 뒤 NFKC를 적용한 값. revision이 오를 때 같은 트랜잭션에서 갱신한다.
+- 일치 부분 표시: `q`가 있으면 항목마다 `match`(`PostMatch`)를 준다. `fields`는 일치한 곳, `title`은 제목 전체를 조각으로 나눈 것, `snippet`은 본문에서 첫 일치 주변 160자 이내의 조각이다. 조각은 `{text, hit}` 평문이고 화면은 글자로만 그린다(HTML 삽입 금지). 소문자 변환으로 글자 수가 달라지는 드문 문자가 있으면 `hit` 표시 없이 조각 하나로 준다.
+- A03-R02 시험 사례: 한 글자, 두 글자("검색"), 세 글자 이상, 단어 중간 일치, 한영 혼합, 대소문자, 전각·반각(NFKC), `%`·`_` 포함 검색어, 휴지통 제외, 동기화가 끝나 snapshot이 지워진 글의 본문 검색, 다른 사용자 글 제외.
+
+### 13.7 분류와 태그
+
+- 분류: 깊이 2까지(`parent_id` null = 대분류, 아니면 소분류). 소분류를 부모로 지정하거나 자식이 있는 분류를 소분류로 옮기면 422 `A03_CATEGORY_DEPTH`. 이름은 앞뒤 공백 제거·NFKC 후 1~100자. 같은 소유자·같은 부모 안에서 정규화 이름(소문자)이 겹치면 409 `A03_NAME_CONFLICT`(`details.existing_id`). 소유자마다 500개까지(422 `A03_LIMIT_EXCEEDED`). 글의 분류는 하나 또는 없음.
+- 분류 삭제: 자식 분류가 있으면 409 `A03_CATEGORY_NOT_EMPTY`(`details.child_count`). 글이 있어도 삭제되며 그 글들은 분류 없음이 된다(글은 지우지 않음, 글마다 revision +1). 화면은 `post_count`로 영향을 미리 알린다.
+- 태그: 이름은 앞뒤 공백 제거·맨 앞 `#` 제거·NFKC·공백 묶음 한 칸 후 1~100자, 쉼표 금지. 소유자 안에서 정규화 이름이 겹치면 409 `A03_NAME_CONFLICT`(`details.existing_id`, 화면은 그 태그를 쓴다). 소유자마다 2,000개까지. 삭제하면 글에서 빠진다(글마다 revision +1).
+- 목록은 정규화 이름 오름차순(같으면 id)이고 `limit` 기본 100, `post_count`(휴지통 글 제외)를 준다. 분류는 평면 목록으로 주고 화면이 `parent_id`로 묶는다.
+- 글에 다른 사용자의 분류·태그 ID나 없는 ID를 넣으면 422 `VALIDATION_FAILED`.
+
+### 13.8 생성·복제·가져오기와 중복 방지 (AUD-P2-11, AUD-P2-02)
+
+- 새 글(AUD-P2-11): `/posts/new` 화면은 들어올 때 글을 만들지 않는다. 제목이나 본문에 첫 입력이 생기면 그 방문에서 한 번 만든 `idempotency_key`로 `POST /posts`를 부르고 편집 경로로 바꾼다(새로고침·재전송에도 글이 하나만 생김). 제목 없이 시작할 수 있다(제목 필수 여부는 사용자 확인 대상, 작성자 제안은 선택). 만든 글은 revision 0, 빈 문서, `DRAFT`다. `GET /posts/{id}/document`는 이때도 빈 문서를 `source=DB`, `revision=0`, `saved_at=created_at`으로 준다. 내용 없이 떠난 글은 자동으로 지우지 않으며 사용자가 휴지통으로 보낸다. 첫 입력 전의 복구는 A02의 복구 버퍼 범위다(S4).
+- 복제: `POST /posts/{id}/duplicate`(`PostDuplicate`). 본문은 원본의 현재 문서(13.4 읽기 순서)다. 새 id·slug, 제목 뒤에 ` (복사본)`(250자로 자름), 같은 분류·태그, revision 1, `DRAFT`, `favorite=false`, `archived=false`. Drive 파일·버전·발행 연결·관계는 복제하지 않는다. 본문의 자산 참조는 그대로 재사용한다(같은 소유자).
+- Markdown 가져오기(AUD-05): `POST /imports/markdown`. 입력은 `.md`·`.markdown` 파일 하나의 글자 내용(UTF-8 1 MiB 이하, 초과 413 `A04_INPUT_TOO_LARGE`). A04 `convert`(MARKDOWN → JSON, `DEFAULT`)로 바꾼다. BLOCKING 경고가 있으면 422 `A03_IMPORT_BLOCKED`(`details.warnings`). WARNING 등급 경고가 하나라도 있으면 `approved_source_hash`가 이번 변환의 `source_hash`와 같아야 하고, 없거나 다르면 409 `A03_IMPORT_APPROVAL_REQUIRED`(`details.source_hash`, `details.warnings`)다. INFO만 있으면 승인이 필요 없다. 제목은 `title`, 없으면 변환된 문서의 첫 `heading(level=1)` 글자(제목 노드는 본문에 그대로 둠), 그것도 없으면 확장자를 뺀 파일 이름이다. front matter는 A03이 해석하지 않는다(A04가 `unsupportedBlock`으로 보존하고 WARNING `A04_FRONT_MATTER_PRESERVED`를 낸다). 외부 이미지는 내려받지 않는다. 만든 글은 revision 1, `DRAFT`이고 발행하지 않는다. 입력은 저장하지 않으며 변환된 문서만 남는다. 응답 `ImportResult`.
+- 변경 operation별 기준(A03·A05):
+
+| operation | 중복 방지 키 | 기준 revision | 이유 |
+|---|---|---|---|
+| `POST /posts`, `POST /posts/{id}/duplicate`, `POST /imports/markdown` | 필수 | 없음 | 응답을 잃고 다시 보내면 글이 둘 생김 |
+| `PUT /posts/{id}/draft` | 필수 | 필수 | 본문 덮어쓰기 방지 |
+| `PATCH /posts/{id}` | 없음 | 내용 메타에 필수 | 같은 값 재전송은 변화 없음(13.3) |
+| `DELETE /posts/{id}`, `POST /posts/{id}/restore` | 없음 | 없음 | 결과가 같은 요청(멱등) |
+| 분류·태그 생성 | 없음 | 없음 | 이름 유일성으로 중복이 생기지 않음(409 + `existing_id`) |
+| 분류·태그 변경·삭제 | 없음 | 없음 | 멱등(삭제 재요청은 404) |
+| `PUT /storage/drive/folder` | 없음 | 없음 | 폴더는 하나뿐이고 같은 이름 재요청은 변화 없음 |
+| `POST /posts/{id}/versions` | 필수 | `revision` 지정 | 작업 접수 |
+| `POST /posts/{id}/versions/{revision}/restore` | 필수 | 필수 | 복원 사이에 들어온 저장을 밀어내지 않기 위해 |
+
+  키는 `(owner, key)`로 24시간 보관한다. 같은 키·같은 요청은 처음 응답을 그대로(상태 코드 포함) 돌려주고, 같은 키·다른 요청은 409 `DUPLICATE_REQUEST`다.
+
+### 13.9 홈 집계와 합친 값의 계산 주체 (AUD-P2-06)
+
+| 값 | 계산 주체 | 원천 |
+|---|---|---|
+| `Dashboard.total` | A03 | 휴지통이 아닌 글(보관 포함) |
+| `Dashboard.draft` | A03 | `DRAFT`이고 휴지통·보관이 아닌 글 |
+| `Dashboard.published_current` | A03 | 휴지통이 아니고 `published_revision == revision`인 글 |
+| `Dashboard.recent`, `drafts` | A03 | 각 5개 이하, `(updated_at desc, id desc)` |
+| `Post.published_revision` | A03이 저장, 값의 원천은 A07 발행 기록 | 발행 흐름이 검증된 발행·철회 뒤 `set_published_revision`을 부른다(호출 지점은 S4·S5). A03은 A07 테이블을 읽지 않는다. S4 전에는 null이고 집계는 0이다(실제 값) |
+| `Post.synced_revision` | A03이 저장, 원천은 A05 검증 | `reconcile_verified` |
+| Drive 상태(`DriveStatus`) | A05 | 14.6. 작업 상태와의 대응표 포함 |
+| 발행 상태(`PublishStatus`) | A07 | S4 |
+
+글 목록과 홈은 `Post`의 같은 두 필드로 "미동기화"(`revision > synced_revision`)와 "현재 발행"(`published_revision == revision`)을 판단하므로 화면마다 계산이 갈리지 않는다. 옛 revision이 발행된 글은 `published_revision`이 있으나 `revision`보다 낮다.
+
+### 13.10 공개 인터페이스 (`apps/posts/interfaces.py`, C03-DRAFT·C03-POST·C03-IMPORT)
+
+```python
+@dataclass(frozen=True)
+class PostSummary:               # Post 스키마와 같은 필드(match 제외) + owner_id
+    ...
+
+@dataclass(frozen=True)
+class DocumentSnapshotData:      # DocumentSnapshot 스키마와 같은 필드
+    ...
+
+@dataclass(frozen=True)
+class DraftAckData:              # DraftAck 스키마와 같은 필드
+    ...
+
+@dataclass(frozen=True)
+class OriginalFile:              # Drive에 올릴 원본(PostOriginal) 한 개
+    post_id: UUID
+    revision: int
+    content_hash: str            # 본문 hash
+    file_sha256: str             # content 바이트의 SHA-256
+    content: bytes               # UTF-8 JSON, 키 정렬, 공백 없음(같은 revision이면 항상 같은 바이트)
+    title: str
+
+@dataclass(frozen=True)
+class ExternalRef:
+    file_id: str
+    file_sha256: str
+    verified_at: datetime
+
+@dataclass(frozen=True)
+class SyncOverview:
+    posts: int                   # revision >= 1인 글(휴지통 포함)
+    unsynced: int                # 그중 revision > coalesce(synced_revision, 0)
+
+class OriginalStore(Protocol):   # A05가 구현해 등록한다
+    def fetch_original(self, owner_id: UUID, post_id: UUID) -> tuple[Mapping[str, Any], ExternalRef]: ...   # 검증된 PostOriginal. AppError
+    def check_original(self, owner_id: UUID, post_id: UUID, file_sha256: str) -> Literal["SAME", "CHANGED", "UNAVAILABLE"]: ...
+
+def register_original_store(store: OriginalStore) -> None: ...
+
+# 조회 (A05·A06·A07·A08·A09)
+def authorized_post(owner_id: UUID, post_id: UUID, *, allow_trashed: bool = True) -> PostSummary: ...   # 없거나 남의 글이면 NOT_FOUND, 휴지통인데 허용하지 않으면 A03_POST_TRASHED
+def list_post_summaries(owner_id: UUID, *, post_ids: Sequence[UUID] | None = None, include_trashed: bool = False) -> list[PostSummary]: ...
+def search_posts(owner_id: UUID, q: str, *, limit: int = 20) -> list[PostSummary]: ...
+def read_document(owner_id: UUID, post_id: UUID, *, recheck: bool = False) -> DocumentSnapshotData: ...   # 13.4 읽기 순서
+def read_snapshot(owner_id: UUID, post_id: UUID, revision: int) -> DocumentSnapshotData | None: ...        # 그 revision의 snapshot 또는 같은 revision의 읽기 캐시, 없으면 None
+def post_asset_ids(owner_id: UUID, post_id: UUID) -> tuple[UUID, ...]: ...                                 # 현재 revision 본문의 asset_ids(사용 기록의 소유·갱신은 S3, AUD-P2-07)
+def sync_overview(owner_id: UUID) -> SyncOverview: ...
+
+# 변경
+def write_draft(owner_id: UUID, post_id: UUID, *, base_revision: int, document: Mapping[str, Any], idempotency_key: UUID) -> DraftAckData: ...
+def import_markdown(owner_id: UUID, request: MarkdownImportData) -> ImportResultData: ...
+def apply_external_document(owner_id: UUID, post_id: UUID, *, base_revision: int, document: Mapping[str, Any],
+                            origin: Literal["VERSION_RESTORE", "ACCEPT_REMOTE"], idempotency_key: UUID) -> DraftAckData: ...   # 새 revision
+def set_published_revision(owner_id: UUID, post_id: UUID, revision: int | None) -> None: ...
+
+# Drive 동기화 (A05 실행기)
+def pin_snapshot(owner_id: UUID, post_id: UUID, revision: int) -> None: ...                                # 없으면 REVISION_CONFLICT
+def prepare_sync(owner_id: UUID, post_id: UUID, revision: int, content_hash: str | None = None) -> None: ... # 현재 revision 확인 + 고정 + 접수 표시(13.5)
+def build_original(owner_id: UUID, post_id: UUID, revision: int) -> OriginalFile | None: ...               # snapshot이 없으면 None
+def reconcile_verified(owner_id: UUID, post_id: UUID, revision: int, content_hash: str, external_ref: ExternalRef) -> None: ...
+def restore_from_original(owner_id: UUID, original: Mapping[str, Any], external_ref: ExternalRef) -> PostSummary | None: ...   # 이미 있으면 None
+def enqueue_due_syncs(now: datetime | None = None) -> int: ...                                             # 접수한 작업 수
+```
+
+- 영구 삭제용 `purge_post`와 삭제 절차는 S5(AUD-P1-08)에서 더한다. 그때까지 A03은 글 행을 지우는 경로를 만들지 않는다.
+- 다른 앱은 A03의 모델을 import하지 않는다. 글을 가리키는 열은 FK(`on_delete=PROTECT`) 또는 UUID 열로 두며, 영구 삭제 뒤에도 남아야 하는 기록(A05 파일 대응, A07 발행 기록)은 UUID 열을 쓴다.
+- A04에 대한 전제: `convert`가 JSON → JSON 요청에 정규화 문서와 `output_hash`를 돌려준다(9.2의 `normalize`). S1 구현이 이를 지원하지 않으면 A04 보완이 먼저다(통합자 확인).
+- **S3/S4 추가(A06·A07·A08이 필요로 하는 A03 인터페이스. 기존 함수는 바꾸지 않는다):**
+
+```python
+# S3 추가 (A06, AUD-P2-07). 뜻과 호출 지점은 15.5
+UsageOrigin = Literal["DRAFT", "IMPORT", "DUPLICATE", "VERSION_RESTORE", "ACCEPT_REMOTE", "REBUILD"]
+
+class AssetUsageSink(Protocol):          # A06이 구현해 등록한다
+    def check_assets(self, owner_id: UUID, asset_ids: Sequence[UUID], *, origin: UsageOrigin) -> None: ...   # AppError(A06_ASSET_NOT_USABLE)
+    def record_usage(self, owner_id: UUID, post_id: UUID, revision: int, asset_ids: Sequence[UUID]) -> None: ...
+
+def register_asset_usage_sink(sink: AssetUsageSink) -> None: ...
+
+# S4 추가 (A07 front matter, A08 분류 범위)
+@dataclass(frozen=True)
+class PostMetaData:
+    post_id: UUID
+    revision: int
+    title: str
+    slug: str
+    category_path: tuple[str, ...]       # 대분류, 소분류 이름. 분류가 없으면 빈 튜플
+    tag_names: tuple[str, ...]           # 정규화 이름 오름차순
+    created_at: datetime
+    updated_at: datetime
+
+def read_post_meta(owner_id: UUID, post_id: UUID) -> PostMetaData: ...           # 현재 revision의 메타(build_original의 meta와 같은 값)
+def category_scope(owner_id: UUID, category_id: UUID) -> tuple[UUID, ...]: ...    # 그 분류와 소분류의 ID. 없거나 남의 것이면 NOT_FOUND
+```
+
+  A03은 본문이 바뀌어 revision이 오르는 모든 경로(`write_draft`, 가져오기, 복제, `apply_external_document`, `restore_from_original`)에서 sink가 등록돼 있으면 같은 트랜잭션 안에서 `check_assets` → (저장) → `record_usage` 순으로 부른다. `check_assets`가 낸 오류는 그대로 응답한다(`PUT /posts/{id}/draft`는 422 `A06_ASSET_NOT_USABLE`). sink가 없으면 건너뛴다. `set_published_revision`의 호출자는 A07이다(17.7).
+
+## 14. A05 Google Drive 계약 (AUD-P1-05, AUD-P1-17, AUD-P1-18, S2 계약 보강, 작성자 제안)
+
+스키마는 `PostOriginal`(Drive 파일 내용), `DriveStatus`, `DriveFolderWrite`, `Version`, `VersionMark`, `VersionRestore`, `VersionDocument`, `DriveRemoteDocument`다. 실제 Google 계정으로 확인하지 못한 항목은 14.10에 모았고 STAGING에서 확인한다.
+
+### 14.1 권한 범위와 폴더 방식 (AUD-P1-17)
+
+- scope는 `https://www.googleapis.com/auth/drive.file` 하나로 충분하다고 본다. 원본 폴더와 그 안의 파일을 모두 앱이 만들기 때문이다. 이 scope에서 앱은 자기가 만든 파일(과 사용자가 Picker로 고른 파일)만 보고 쓸 수 있으므로 사용자의 다른 Drive 파일에는 닿지 않는다.
+- 원본 폴더는 **앱이 만든다**. Picker로 기존 폴더를 고르는 방식은 쓰지 않는다(브라우저에 토큰을 줄 필요가 없음). 사용자가 정하는 것은 이름뿐이다: `PUT /storage/drive/folder`. 부르지 않으면 첫 동기화가 기본 이름으로 만든다(PROD `AI Blog Workspace`, STAGING `AI Blog Workspace (STAGING)`, TEST `AI Blog Workspace (TEST)`). 위치는 내 드라이브 최상위다. 사용자가 Drive에서 폴더를 옮기거나 이름을 바꿔도 ID로 찾으므로 동작한다.
+- 기존 Drive 파일을 자료로 고르는 기능(A06 `DRIVE_FILE`)은 Picker와 브라우저용 단기 토큰이 필요하다. 이는 A05 원본 저장과 별개이며 S3(A06) 계약 보강에서 A10과 함께 정한다. A05는 S2에서 그 용도의 operation을 만들지 않는다.
+- 환경 분리: 폴더와 파일의 `appProperties.aibw_env`에 환경을 적고, 기록된 폴더의 값이 현재 `APP_ENV`와 다르면 쓰지 않는다(409 `A05_DRIVE_ACCOUNT_MISMATCH`). 환경마다 OAuth client와 연결이 따로이므로 서로의 파일은 원래 보이지 않는다.
+- 계정 확인: 폴더를 만들 때의 Google 계정(`about.user.permissionId`와 표시용 이메일)을 기록한다. 다른 계정으로 다시 연결하면 `folder.state = ACCOUNT_MISMATCH`가 되고 모든 Drive 작업과 요청이 409 `A05_DRIVE_ACCOUNT_MISMATCH`로 멈춘다(원래 계정으로 다시 연결하면 풀림). 다른 계정으로 원본을 옮기는 기능은 이 단계에 없다.
+
+### 14.2 폴더와 파일 배치
+
+```text
+<root>/                                  앱이 만든 최상위 폴더 (이름만 사용자 지정)
+  posts/
+    <post_uuid>/
+      document.json                      원본. 글마다 하나, 같은 파일 ID의 내용을 갱신 (AUD-08)
+      versions/
+        <revision>.json                  보존 버전(IMPORTANT·PUBLISHED). 만든 뒤 내용을 바꾸지 않음
+  assets/
+    <asset_uuid>/…                       A06 (S3)
+```
+
+- 모든 폴더·파일은 DB에 적은 **Drive 파일 ID**로 찾는다. 이름·경로·제목으로 찾지 않는다. 제목을 바꿔도 파일 ID와 파일 개수는 그대로다(A05-R01, R03).
+- 사람이 Drive에서 알아볼 수 있게 글 폴더와 `document.json`의 `description`에 제목을 적는다(동기화 때 갱신, 실패해도 동기화 결과에 영향 없음).
+- `appProperties`(앱 전용 메타, 값은 문자열): `aibw_kind`(`root`·`posts`·`assets`·`post_folder`·`versions`·`post_original`·`post_version`), `aibw_env`, `aibw_post_id`, `aibw_revision`, `aibw_content_hash`, `aibw_file_sha256`, 버전 파일에는 `aibw_labels`(쉼표 구분). 응답을 잃은 자기 쓰기를 내려받지 않고 가려내는 데 쓴다(14.5).
+- A05 테이블(이름은 제안): `DriveRoot`(소유자마다 하나: 계정, 최상위·`posts`·`assets` 폴더 ID, 이름, 상태, 마지막 확인 시각), `DrivePostFile`(글마다 하나: 글 폴더·`versions` 폴더·원본 파일 ID, `file_sha256`, `head_revision_id`, `remote_modified_at`, `synced_revision`, `content_hash`, `verified_at`, `sync_state`, `pending_revision`, `last_job_id`, `last_error_code`), `DriveVersion`(`(post_id, revision)` unique: 파일 ID, `file_sha256`, `content_hash`, `labels`, `note`, `title`, `size_bytes`, `created_at`), `DriveJobIntent`(작업의 `idempotency_key`별 추가 입력: label, note, `base_revision`, `preserve_current`). 글은 UUID 열로 가리킨다(13.10).
+
+### 14.3 원본 파일 형식과 hash 이름 (AUD-P1-05)
+
+- 파일 내용은 `PostOriginal`이다: `format`(`aibw.post-original`), `format_version`(1), `post_id`, `revision`, `content_hash`, `converter_version`, `saved_at`, `document`(Document 그대로), `meta`(제목·slug·분류 이름과 상위 분류·태그 이름·표시·생성/수정 시각), `app`(환경, 앱 버전). `meta`만으로 DB 없이 글 기록을 되살릴 수 있다(13.4의 재구축).
+- **조립은 A03**이 한다(`build_original`). 본문과 메타를 모두 가진 모듈이기 때문이다. 바이트는 UTF-8 JSON, 키 정렬, 공백 없음(`json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))`)이고 업로드 시각 같은 변하는 값을 넣지 않으므로 같은 revision은 재시도해도 같은 바이트다. A05는 바이트를 그대로 올리고, 내려받은 파일을 읽을 때만 스키마로 검증한다.
+- hash 이름은 둘이다.
+
+| 이름 | 뜻 | 쓰는 곳 |
+|---|---|---|
+| `content_hash` | 정규화 Document의 canonical JSON SHA-256(13.3). 본문이 같으면 메타가 달라도 같다 | `Post`, `DraftAck`, `DocumentSnapshot`, `Version`, `VersionDocument`, `PostOriginal`, `JobRequest.content_hash`, `reconcile_verified` |
+| `file_sha256` | 파일 바이트의 SHA-256. 메타가 바뀌면 달라진다 | A05 내부 대응 기록, `ExternalRef`, 업로드 검증, `appProperties` |
+
+  "검증된 동일 버전만 정리"는 두 단계로 지킨다: A05가 올린 파일의 `file_sha256`을 Drive에서 다시 확인하고, A03은 `reconcile_verified`에서 `(revision, content_hash)`가 자기 snapshot과 같은지 확인한다.
+- `format_version`은 호환되지 않는 변경에만 올리며, 읽는 쪽은 모르는 값이면 `A05_ORIGINAL_INVALID`로 거부한다(덮어쓰지 않음).
+
+### 14.4 어댑터 (`apps/drive/adapters/`)
+
+```python
+@dataclass(frozen=True)
+class RemoteFile:
+    id: str
+    name: str
+    mime_type: str
+    parents: tuple[str, ...]
+    trashed: bool
+    size: int | None
+    sha256: str | None                 # Drive가 준 sha256Checksum (없으면 None)
+    md5: str | None
+    head_revision_id: str | None
+    modified_time: datetime
+    app_properties: Mapping[str, str]
+    web_view_link: str | None
+
+@dataclass(frozen=True)
+class RemoteRevision:
+    id: str
+    modified_time: datetime
+    size: int | None
+
+@dataclass(frozen=True)
+class DriveAccount:
+    permission_id: str
+    email: str
+
+class DriveAdapter(Protocol):          # 소유자 한 명에 묶인 객체. 토큰은 어댑터가 A10 get_access_token으로 얻는다
+    def about(self) -> DriveAccount: ...
+    def generate_ids(self, count: int) -> tuple[str, ...]: ...
+    def create_folder(self, *, file_id: str, name: str, parent_id: str | None, app_properties: Mapping[str, str]) -> RemoteFile: ...
+    def create_file(self, *, file_id: str, name: str, parent_id: str, content: bytes, mime_type: str,
+                    app_properties: Mapping[str, str], description: str | None = None) -> RemoteFile: ...
+    def update_file(self, file_id: str, *, content: bytes | None = None, mime_type: str | None = None, name: str | None = None,
+                    app_properties: Mapping[str, str] | None = None, description: str | None = None) -> RemoteFile: ...
+    def get_file(self, file_id: str) -> RemoteFile: ...
+    def download(self, file_id: str, *, revision_id: str | None = None, max_bytes: int = 8 * 1024 * 1024) -> bytes: ...
+    def list_children(self, parent_id: str, *, page_token: str | None = None, page_size: int = 100) -> tuple[list[RemoteFile], str | None]: ...
+    def list_revisions(self, file_id: str, *, page_token: str | None = None) -> tuple[list[RemoteRevision], str | None]: ...
+    def trash_file(self, file_id: str) -> None: ...
+
+def get_adapter(owner_id: UUID) -> DriveAdapter: ...   # AIBW_EXTERNAL_MODE에 따라 google_drive 또는 fake_drive
+```
+
+어댑터 예외(서비스 계층이 오류 코드로 바꾼다, 14.9): `DriveNotFound`, `DriveAuthError`, `DrivePermissionError(reason)`, `DriveRateLimited(retry_after_seconds)`, `DriveQuotaExceeded`, `DriveConflict`(그 ID의 파일이 이미 있음), `DriveUnavailable`(5xx·네트워크), `DriveTimeout`.
+
+- `google_drive.py`(실제): 표준 라이브러리 `urllib`로 Drive API v3 REST를 부른다(새 의존성 없음). `about` = `GET /drive/v3/about?fields=user(permissionId,emailAddress)`, `generate_ids` = `GET /drive/v3/files/generateIds`, 폴더 생성 = `POST /drive/v3/files`(`mimeType=application/vnd.google-apps.folder`), 파일 생성 = `POST /upload/drive/v3/files?uploadType=multipart`, 내용 갱신 = `PATCH /upload/drive/v3/files/{id}?uploadType=multipart`, 메타 갱신·휴지통 = `PATCH /drive/v3/files/{id}`, 조회 = `GET /drive/v3/files/{id}?fields=id,name,mimeType,parents,trashed,size,sha256Checksum,md5Checksum,headRevisionId,modifiedTime,appProperties,webViewLink`, 내려받기 = `GET /drive/v3/files/{id}?alt=media`(리비전은 `/revisions/{rid}?alt=media`), 목록 = `GET /drive/v3/files?q='<id>' in parents and trashed=false`, 리비전 목록 = `GET /drive/v3/files/{id}/revisions`. 기준 주소는 `https://www.googleapis.com`이다. 연결 5초·응답 30초 시간 제한, 요청 하나에 재시도 없음(재시도는 A09가 한다). 토큰·응답 원문을 로그에 쓰지 않는다. 생성은 미리 받은 ID를 넣어 보내므로 응답을 잃고 다시 보내면 `DriveConflict`가 되어 중복 파일이 생기지 않는다.
+- `fake_drive.py`(TEST 전용, 7절 규칙): `settings.AIBW_DATA_DIR / "fake_drive" / <owner_id> /` 아래에 `files/<id>.json`(메타)과 `blobs/<id>/<revision_id>`(내용)를 둔다. 같은 Protocol과 같은 계약 시험을 통과한다(ID 예약·중복 생성 거부, 리비전 증가, sha256, 휴지통). API 프로세스와 worker가 같은 볼륨을 보므로 파일로 상태를 나눈다. 시험 조작 함수: `inject_fault(owner_id, op, error, times=1)`(`error`는 `TIMEOUT`·`AUTH`·`RATE_LIMIT`·`PERMISSION`·`NOT_FOUND`·`UNAVAILABLE`·`LOST_RESPONSE`, `LOST_RESPONSE`는 반영한 뒤 `DriveUnavailable`을 낸다), `external_edit(owner_id, file_id, content)`, `external_trash(owner_id, file_id)`, `external_delete(owner_id, file_id)`. 조작 내용은 `faults.json`에 둔다.
+
+### 14.5 작업과 실행기 (C09-JOB 사용)
+
+A05는 `DriveConfig.ready()`에서 세 종류를 등록한다(`apps/drive/handlers.py`). 모두 `concurrency_key = "post:<post_id>:drive"`, `max_attempts = 5`.
+
+| 종류 | 실행기 / 검증 함수 | `client_requestable` | `supersede_pending` | 접수 지점 |
+|---|---|---|---|---|
+| `DRIVE_SYNC` | `handle_drive_sync` / `validate_drive_sync` | True | True | A03 `enqueue_due_syncs`(13.5), `POST /jobs` |
+| `VERSION_PRESERVE` | `handle_version_preserve` / `validate_version_preserve` | False | False | `POST /posts/{id}/versions`, `request_preserve_version`(14.9) |
+| `VERSION_RESTORE` | `handle_version_restore` / `validate_version_restore` | False | False | `POST /posts/{id}/versions/{revision}/restore` |
+
+검증 함수(접수 트랜잭션 안, 외부 호출 없음)는 공통으로 글 소유(`authorized_post`), 연결 상태(`CONNECTED`가 아니면 A10 코드 409), 계정·폴더 상태(`A05_DRIVE_ACCOUNT_MISMATCH`)를 본다. `validate_drive_sync`는 `prepare_sync`를 부르고 `pending_revision`·`sync_state=SYNCING`을 적는다. `JobRequestData`에 없는 입력(label, note, `base_revision`, `preserve_current`)은 HTTP view가 접수 전에 `DriveJobIntent`에 `idempotency_key`로 적고 실행기가 읽는다.
+
+`DRIVE_SYNC` 단계(체크포인트 이름):
+
+1. `load_snapshot`: `build_original(post, revision)`. None이면 이미 검증된 revision이거나 글이 없어진 것이므로 `Done({"skipped": "ALREADY_SYNCED"})`.
+2. `ensure_folders`: 최상위·`posts`·글 폴더가 대응 기록에 없으면 ID를 예약해 만든다. 기록된 최상위 폴더가 없어졌으면 14.7의 `EXTERNAL_DELETED`(`target=FOLDER`).
+3. `check_remote`(원본 파일 ID가 있을 때): `get_file`. 없거나 휴지통이면 `NeedsReview(EXTERNAL_DELETED)`. 지문(`sha256`, 없으면 `head_revision_id`)이 기록과 같으면 통과. 다르면 `appProperties`의 `aibw_revision`·`aibw_file_sha256`이 이번에 올릴 값과 같은지 본다: 같으면 응답을 잃은 자기 쓰기이므로 4를 건너뛰고 5로 간다. 아니면 `NeedsReview(EXTERNAL_MODIFIED)`(14.7).
+4. `upload`: 파일이 없으면 `reserve_file_id` 체크포인트에 예약 ID를 적고 `create_file`(`DriveConflict`는 이미 만들어진 것이므로 5로), 있으면 `update_file`(내용 + `appProperties` + `description`).
+5. `verify`: `get_file`의 `sha256`이 `OriginalFile.file_sha256`과 같은지 본다. Drive가 sha256을 주지 않으면 내려받아 계산한다. 다르면 `A05_DRIVE_VERIFY_MISMATCH`(재시도 대상, 다시 3부터).
+6. `record`: 한 DB 트랜잭션에서 `DrivePostFile`(파일 ID, `file_sha256`, `head_revision_id`, `remote_modified_at`, `synced_revision`, `verified_at`, `sync_state=SYNCED`)을 갱신하고 A03 `reconcile_verified`를 부른다. 그 뒤 `report_connection_result(OK)`. `Done({"post_id", "revision", "file_id", "file_sha256", "created"})`.
+
+- 외부 호출은 DB 트랜잭션 밖에서 한다. 4와 6 사이에 죽으면 다음 실행이 3의 자기 쓰기 판별과 5로 이어 간다(같은 revision은 같은 바이트이므로 판별이 정확하다).
+- 오래된 작업이 새 본문을 덮지 못하게 하는 장치: 같은 글의 작업은 접수 순서대로 하나씩만 돌고(concurrency_key), 대기 중인 옛 `DRIVE_SYNC`는 새 접수로 취소되며, `record`는 `synced_revision`을 낮추지 않는다. 기록된 `synced_revision`이 이번 revision보다 높으면 올리지 않고 `Done({"skipped": "NEWER_ALREADY_SYNCED"})`.
+- Drive v3 업로드에는 조건부 쓰기(If-Match)가 없어 3과 4 사이의 외부 수정은 잡지 못한다. 이 경우 Drive 자체 리비전에 이전 내용이 남을 수 있으나 보장하지 않는다(알려진 한계).
+- 실행기는 실패로 끝내기 전에 `sync_state`와 `last_error_code`를 적는다: 재시도하지 않는 오류이거나 `ctx.attempt`가 `max_attempts`에 이른 재시도 대상 오류면 `FAILED`, `NeedsReview`를 돌려줄 때는 `REVIEW_REQUIRED`.
+
+`VERSION_PRESERVE` 단계: `load_intent` → 이미 `DriveVersion(post, revision)`이 있으면 label·note만 더하고(같은 revision은 사본 하나, `labels`에 함께 표시) 끝 → 바이트 확보(`synced_revision == revision`이면 원본을 내려받아 `file_sha256` 확인, 아니면 `build_original(revision)`; 둘 다 안 되면 `A05_VERSION_NOT_PRESERVABLE`) → `reserve_version_file_id` → `create_version_file`(`versions/<revision>.json`, 원본과 같은 바이트) → `verify_version` → `record`. 접수 조건(`validate_version_preserve`): `revision`이 이미 보존된 버전이거나 글의 현재 revision이어야 한다(아니면 422 `A05_VERSION_NOT_PRESERVABLE`). 현재 revision이 아직 동기화되지 않았으면 `pin_snapshot`으로 고정한다. 내부 접수의 `dedupe_key`는 `VERSION_PRESERVE:<post_id>:<revision>:<label>`.
+
+`VERSION_RESTORE` 단계: `load_intent` → `sync_current`(현재 revision이 미동기화면 위 `DRIVE_SYNC` 절차를 그대로 실행, 확인이 필요하면 `NeedsReview`) → `preserve_current`(`preserve_current=true`일 때 `base_revision`을 IMPORTANT로 보존, note "복원 전 자동 보존") → `download_version`(내려받아 `PostOriginal`·`content_hash` 검증) → `apply`(A03 `apply_external_document(base_revision, origin="VERSION_RESTORE")`. 그 사이 글이 바뀌었으면 `REVISION_CONFLICT`로 FAILED, 아무것도 덮지 않음) → `sync_restored`(새 revision을 같은 절차로 동기화) → `Done({"restored_from", "new_revision"})`. 복원은 본문만 되돌리고 제목·분류·태그는 현재 값을 둔다. 접수 조건: 그 revision의 버전이 있음(없으면 404), 휴지통 아님, `base_revision == 현재 revision`(409). 접수 때 현재 revision이 미동기화면 `pin_snapshot`으로 고정한다.
+
+### 14.6 상태 조회와 재연결 (AUD-P1-18, AUD-P2-06)
+
+`GET /storage/drive/status`는 DB만 읽는다(`probe=true`일 때만 `about`과 최상위 폴더 `get_file`을 한 번 부르고 결과를 `report_connection_result`와 `folder.state`에 반영).
+
+글 단위 `state`(위에서부터 먼저 맞는 것):
+
+| `state` | 조건 | 대응하는 작업 상태 |
+|---|---|---|
+| `SYNCED` | `synced_revision == 현재 revision`(revision 0인 빈 새 글 포함) | 마지막 Drive 작업 SUCCESS |
+| `REVIEW_REQUIRED` | 마지막 Drive 작업이 확인 대기 | REVIEW_REQUIRED |
+| `SYNCING` | 접수된 revision(`pending_revision`)이 `synced_revision`보다 높고 마지막 작업이 대기·실행·재시도 중이거나 아직 실행 전 | PENDING, RUNNING, RETRYING |
+| `FAILED` | 마지막 Drive 작업이 실패로 끝남 | FAILED |
+| `NOT_SYNCED` | 그 밖(60초 대기 중, 연결 없음, 취소됨) | 없음 또는 CANCELLED |
+
+- `sync_state`는 A05가 접수·실행 때 적어 둔 값이고, 글 단위 조회 때 `jobs.interfaces.get_job(last_job_id)`로 실제 작업 상태와 맞춘다(worker 강제 종료나 사용자 취소처럼 실행기가 모르는 전이를 바로잡음. `last_job_id`는 실행기가 시작할 때 적는다). 전체 `counts`의 `syncing`·`failed`·`review_required`는 적어 둔 값의 집계이고, `posts`·`unsynced`·`synced`는 A03 `sync_overview` 값이다(`synced = posts - unsynced`). 화면의 작업 상세·재시도·확인은 `job_id`로 `/jobs/{id}`를 연다.
+- 재인증: Drive가 401을 주면 A05는 `report_connection_result(AUTH_FAILED)`를 부르고 그 작업은 `A10_CONNECTION_REAUTH_REQUIRED`로 FAILED가 된다. 이후 `DriveStatus.connection_status = REAUTH_REQUIRED`, `connected = false`이고 예약 동기화는 접수를 멈춘다(임시 저장은 DB에 계속 되고 13.4 규칙으로 글마다 최신 하나가 남는다). 화면은 "Google Drive 연결이 만료되었습니다. 다시 연결해 주세요"와 재연결 버튼(`POST /auth/connections/google_drive/start`, A10)을 보인다. 다시 연결되면(`CONNECTED`) 다음 순회부터 13.5 규칙 (a)·(b)로 미동기화 글이 자동으로 접수된다. 사용자가 실패한 작업을 `/jobs/{id}/retry`로 바로 다시 돌릴 수도 있다.
+- OAuth 앱이 Testing 상태면 refresh token이 7일 뒤 만료될 수 있다(AUD-07, 미검증). 위 흐름이 그 경우의 동작이며 게시 상태 결정은 사용자 몫이다.
+- 연결 오류(`ERROR`: 네트워크·5xx)는 작업의 자동 재시도로 다루고 다음 성공 때 `CONNECTED`로 돌아온다.
+
+### 14.7 충돌 감지와 사용자 확인 (10.5절에서 넘어온 항목)
+
+감지 기준은 "마지막으로 검증한 원본의 지문과 지금 Drive 파일의 지문이 다른가"다. 지문은 `sha256Checksum`(없으면 `headRevisionId`)이고 `modifiedTime`은 표시용으로만 쓴다(시각 비교로 판정하지 않음).
+
+| 상황 | `review.reason` | 선택지 | 결정의 뜻 |
+|---|---|---|---|
+| 원본 파일 내용이 밖에서 바뀜 | `EXTERNAL_MODIFIED` | `KEEP_MINE`, `ACCEPT_REMOTE`(원격을 읽을 수 있을 때만), `ABORT` | `KEEP_MINE` = 서비스의 본문으로 덮어씀. `ACCEPT_REMOTE` = 원격 본문을 새 revision으로 받아들임(미동기화 본문은 버림) |
+| 원본 파일이 휴지통에 있거나 없어짐 | `EXTERNAL_DELETED`(`target=DOCUMENT`) | `KEEP_MINE`, `ABORT` | `KEEP_MINE` = 새 파일로 다시 만든다(새 파일 ID) |
+| 최상위·글 폴더가 없어짐 | `EXTERNAL_DELETED`(`target=FOLDER`) | `KEEP_MINE`, `ABORT` | `KEEP_MINE` = 폴더를 다시 만들고 이 글을 올린다 |
+| Drive가 권한 거부(403, 한도 초과 아님) | `PERMISSION_CHANGED` | `RETRY`, `ABORT` | |
+| 결과를 알 수 없음(lease 만료 소진) | `OUTCOME_UNKNOWN`(Core) | `RETRY`, `ABORT` | `RETRY`는 `check_remote`부터 다시 |
+
+`review.details`의 키(Drive 작업 공통, 본문·토큰 없음, 없는 값은 null):
+
+| 키 | 값 |
+|---|---|
+| `target` | `DOCUMENT` 또는 `FOLDER` |
+| `post_id`, `local_title` | 글 |
+| `local_revision`, `local_content_hash`, `local_saved_at` | 확인을 낼 때 글의 현재 revision |
+| `job_revision` | 이 작업이 올리려던 revision |
+| `synced_revision`, `synced_content_hash`, `synced_at` | 마지막 검증본 |
+| `remote_state` | `MODIFIED`, `TRASHED`, `MISSING`, `UNREADABLE` |
+| `remote_file_id`, `remote_label`(파일 이름), `remote_modified_at`, `remote_size_bytes` | 원격 파일 |
+| `remote_parseable` | 원격이 유효한 `PostOriginal`인지 |
+| `remote_revision`, `remote_content_hash` | 원격 파일 안에 적힌 값(읽을 수 있을 때) |
+| `remote_fingerprint` | 확인 시점의 지문(결정 실행 때 다시 비교) |
+
+- 비교 화면은 서비스 쪽 본문을 `GET /posts/{id}/document`, Drive 쪽 본문을 `GET /posts/{id}/drive/remote`(`DriveRemoteDocument`)로 읽는다. 후자는 그때 Drive에서 직접 읽으며 아무것도 바꾸지 않는다.
+- 결정 실행(`ctx.resolution`): 다시 `get_file`을 해서 지문이 `remote_fingerprint`와 다르거나 글의 현재 revision이 `local_revision`과 달라졌으면(확인을 기다리는 동안 편집) 결정을 적용하지 않고 새 `details`로 다시 `NeedsReview`를 낸다(사용자가 본 상태와 결정을 묶음).
+- `KEEP_MINE`: 이 작업의 revision을 올린다(4단계부터). 글에 더 새 revision이 있으면 뒤따르는 동기화가 올린다.
+- `ACCEPT_REMOTE`: 원격을 내려받아 `PostOriginal` 스키마와 A04 `validate_document`로 검증하고 `post_id`가 같은지 본 뒤 A03 `apply_external_document(base_revision=local_revision, origin="ACCEPT_REMOTE")`로 새 revision을 만든다. 대응 기록의 지문을 지금 원격 값으로 바꾸고(받아들인 기준선) `Done({"accepted_remote": true, "new_revision"})`. 새 revision은 예약 동기화가 우리 형식으로 다시 올린다. 원격의 메타(제목 등)는 받아들이지 않는다.
+- 확인 대기 중에도 임시 저장은 계속되고, 같은 글의 뒤 작업은 PENDING으로 기다린다(10.4).
+
+### 14.8 버전 (AUD-08)
+
+- 앱의 버전은 `versions/<revision>.json` 파일과 `DriveVersion` 행이다. 자동 저장·동기화는 버전을 만들지 않는다. 만드는 경로는 `POST /posts/{id}/versions`(IMPORTANT)와 `request_preserve_version`(PUBLISHED, 발행 흐름)뿐이다.
+- Drive 자체 리비전(`headRevisionId`, 리비전 목록)은 변경 감지의 지문과 `DriveRemoteDocument.drive_revisions` 참고 표시에만 쓴다. 앱 버전이 아니고, 이 API로 복원할 수 없으며, 보존을 요구(`keepForever`)하지도 않는다.
+- `GET /posts/{id}/versions`는 DB 기록을 revision 내림차순으로 준다. `GET /posts/{id}/versions/{revision}`은 그 파일을 내려받아 검증한 본문(`VersionDocument`)을 준다(복원 전 미리보기).
+- 보존할 수 있는 것은 현재 revision과 이미 보존된 버전뿐이다. 지나간 중간 revision은 대상이 아니다. PUBLISHED 표시를 발행 성공 뒤에 요청하면 그 사이 글이 더 저장·동기화되어 발행 revision의 원본이 남아 있지 않을 수 있다. 발행 흐름이 발행 revision을 고정할 때 snapshot을 함께 고정하거나 먼저 보존을 접수하는 방법은 S4·S5 계약 보강에서 정한다(남긴 항목).
+- 중요 표시 해제와 버전 파일 삭제 operation은 이 단계에 없다(보존만 한다).
+
+### 14.9 공개 인터페이스와 오류 대응 (`apps/drive/interfaces.py`, C05-STORE)
+
+```python
+def drive_status(owner_id: UUID, post_id: UUID | None = None, *, probe: bool = False) -> DriveStatusView: ...
+def request_preserve_version(*, owner_id: UUID, post_id: UUID, revision: int, label: Literal["IMPORTANT", "PUBLISHED"],
+                             note: str | None = None, idempotency_key: UUID) -> JobView: ...          # A09 발행 흐름(S4·S5)
+def list_versions(owner_id: UUID, post_id: UUID) -> list[VersionView]: ...
+def put_verified(*, owner_id: UUID, logical_id: str, content: bytes, expected_sha256: str, mime_type: str,
+                 prior_ref: ExternalRef | None = None) -> ExternalRef: ...                              # A06(S3). logical_id 예: "assets/<asset_uuid>/<name>". 올린 뒤 sha256 확인
+def get_verified(*, owner_id: UUID, ref: ExternalRef, max_bytes: int) -> bytes: ...                     # 내려받아 file_sha256 확인
+def trash_post_files(*, owner_id: UUID, post_id: UUID) -> None: ...                                     # POST_DELETE(S5): 글 폴더를 Drive 휴지통으로
+```
+
+A05는 A03의 `OriginalStore`를 구현해 등록한다(`fetch_original`, `check_original`). `ExternalRef`는 A03의 타입을 쓴다. `put_verified`·`get_verified`·`trash_post_files`의 세부(경로 규칙, 삭제 확인)는 S3·S5에서 보강한다.
+
+- **S3/S4 추가(A06·A07이 필요로 하는 A05 보강. 기존 함수의 모양은 바꾸지 않는다):**
+  - `put_verified`: `logical_id`는 `assets/<asset_uuid>/<file_name>` 형식만 받는다(`<root>/assets/<asset_uuid>/` 폴더에 그 이름의 파일 하나). `prior_ref`가 있으면 그 파일 ID가 살아 있고 sha256이 같은지 먼저 보고 같으면 올리지 않고 그 ref를 돌려준다. 없으면 파일 ID를 예약해 만들고(응답 유실 시 `DriveConflict`로 판별) sha256을 확인한다. 내용이 5 MiB를 넘으면 어댑터가 Drive resumable 업로드(`uploadType=resumable`)를 쓴다(14.4의 multipart는 5 MiB 이하 전용). 연결·계정·폴더 검사와 오류 대응은 14.5·14.9의 다른 작업과 같다.
+  - `def trash_verified(*, owner_id: UUID, ref: ExternalRef) -> None: ...` — 그 파일을 Drive 휴지통으로 보낸다(없으면 성공으로 봄). A06의 자산 영구 삭제가 쓴다(15.6).
+  - `request_preserve_version(label="PUBLISHED")`의 호출 시점은 "발행 성공 뒤"가 아니라 **발행 접수 때**이고 호출자는 A07이다(17.6). 그래서 `PUBLISHED` 표시는 "발행이 접수된 revision의 보존본"을 뜻하며 실제 발행 결과는 A07 기록에서 찾는다. 4절·14.8의 관련 문장은 이 뜻으로 읽는다.
+
+Drive 응답과 오류 코드:
+
+| Drive 응답 | 작업 안에서 | HTTP operation에서(`PUT /storage/drive/folder`, 버전 본문, 원격 본문, `probe`) |
+|---|---|---|
+| 401 | `report_connection_result(AUTH_FAILED)` 뒤 `A10_CONNECTION_REAUTH_REQUIRED`(FAILED) | 409 `A10_CONNECTION_REAUTH_REQUIRED` |
+| 403 `rateLimitExceeded`·`userRateLimitExceeded`, 429 | `RATE_LIMITED`(`details.retry_after_seconds`) | 429 `RATE_LIMITED` |
+| 403 `storageQuotaExceeded` | `A05_DRIVE_QUOTA_EXCEEDED`(FAILED) | 507 `A05_DRIVE_QUOTA_EXCEEDED` |
+| 403 그 밖 | `NeedsReview(PERMISSION_CHANGED)` | 502 `A05_DRIVE_PERMISSION_DENIED` |
+| 404(파일·폴더) | `NeedsReview(EXTERNAL_DELETED)` | 버전 본문은 502 `A05_ORIGINAL_MISSING`, 원격 본문은 `state=MISSING`, 폴더는 409 `A05_DRIVE_FOLDER_UNAVAILABLE` |
+| 5xx, 네트워크 오류 | `EXTERNAL_SERVICE_ERROR`(재시도) | 502 `EXTERNAL_SERVICE_ERROR` |
+| 시간 초과 | `A05_DRIVE_API_TIMEOUT`(재시도. 다음 실행이 결과를 먼저 조회) | 504 `A05_DRIVE_API_TIMEOUT` |
+| 내려받은 파일이 `PostOriginal`이 아니거나 hash 불일치 | `A05_ORIGINAL_INVALID`(FAILED) 또는 14.7의 `remote_parseable=false` | 502 `A05_ORIGINAL_INVALID`(원격 본문은 `state=UNREADABLE`) |
+
+### 14.10 미검증 항목 (실계정 필요, STAGING에서 확인)
+
+`drive.file` scope만으로 위 호출이 모두 되는지(폴더 생성, 미리 받은 ID로 생성, `appProperties`, 리비전 목록), 일반 JSON 파일에 `sha256Checksum`이 항상 오는지(없으면 내려받아 검증하는 경로로 동작), 사용자가 Drive 화면에서 폴더를 옮기거나 파일을 휴지통에 넣었을 때의 응답(404인지 `trashed=true`인지), 다른 계정으로 다시 연결했을 때의 응답, Testing 상태 refresh token의 7일 만료, 403 사유 문자열, multipart 업로드 크기 한도(문서 원본은 약 2.5 MiB 이하). 실제 어댑터는 HTTP 모의 단위 시험까지 하고 A05-R05는 "미검증"으로 기록한다.
+
+## 15. A06 자산·참고 자료 계약 (AUD-P2-07, AUD-P2-24, AUD-P2-28 일부, S3 계약 보강, 작성자 제안)
+
+2026-12-12, 계약 v0.6. A06에 관해 이 절이 3·4절의 요약이나 기획서 2절과 다르면 이 절을 따른다. 스키마는 `Asset`·`AssetPage`·`AssetPatch`·`AssetUsage`·`Reference`·`ReferenceWrite`·`ReferencePatch`·`ReferenceLink`·`ReferencePage`다. 폴더는 `backend/apps/assets/`, `frontend/src/modules/a06/`다. 수치는 모두 초기값이며 `settings`에 같은 이름이 있으면 그 값을 쓴다(`getattr(settings, 이름, 기본값)`, 공통 설정 파일은 바꾸지 않는다).
+
+### 15.1 소유 데이터와 의존 방향
+
+모든 행에 `owner`가 있고 다른 사용자의 대상은 404 `NOT_FOUND`다.
+
+| 테이블(이름은 제안) | 내용 |
+|---|---|
+| `Asset` | `id`, `owner`, `title`, `file_name`, `kind`(IMAGE·FILE), `mime`, `size`, `sha256`(응답의 `hash`), `width`, `height`, `state`, `drive_file_id`·`drive_file_sha256`·`drive_verified_at`(A05 `ExternalRef`), `job_id`, `upload_enqueued_at`, `upload_auto_attempts`, `trashed`, `trashed_at`, 생성·수정 시각. `(owner, sha256)` unique |
+| `AssetUsage` | `(asset, post_id)` unique. `first_revision`, `last_revision`, `current`(그 글의 현재 revision이 쓰는가), 갱신 시각. `post_id`는 UUID 열(FK 아님) |
+| `Reference` | `id`, `owner`, `type`, `title`, `url`, `url_norm`, `asset`(FK, PROTECT), `drive_file_id`, `source`, `author`, `note`, 검색용 `text_norm`, 생성·수정 시각 |
+| `PostReference` | `(post_id, reference)` unique. `linked_at`. `post_id`는 UUID 열 |
+
+의존 방향은 `A06 → A03·A05·A09-Core·A10` 한 방향이다. A03·A05는 A06을 import하지 않는다. 본문 저장 때 A06이 관여해야 하는 일(소유 확인, 사용 기록)은 A03이 정의한 `AssetUsageSink` Protocol을 A06이 `AssetsConfig.ready()`에서 등록해 해결한다(15.5, 13.10의 "S3 추가").
+
+### 15.2 업로드 (`POST /assets`)
+
+처리 순서: 인증·CSRF → `Content-Length`가 `AIBW_ASSET_MAX_BYTES + 64 KiB`를 넘으면 본문을 읽지 않고 413 → `file` 부분을 조각 단위로 읽으며 크기를 세고 SHA-256을 계산해 `<AIBW_DATA_DIR>/assets/tmp/<uuid>.part`에 쓴다(한도를 넘는 순간 중단하고 임시 파일 삭제) → 형식 판정 → 이미지면 크기(px) 판정 → 같은 소유자·같은 `sha256`의 자산이 있으면 임시 파일을 지우고 그 자산을 200으로 돌려준다(휴지통에 있으면 꺼낸다. `title`은 바꾸지 않는다) → 소유자 한도 검사 → 최종 위치로 `os.replace`(같은 볼륨) → 한 트랜잭션에서 `Asset` 행 추가(`state=PENDING`)와, Drive 연결이 `CONNECTED`면 `ASSET_UPLOAD` 접수 → 202 `Asset`.
+
+| 항목 | 값(설정 이름) | 위반 시 |
+|---|---|---|
+| 파일 하나의 크기 | 1바이트 이상 50 MiB 이하(`AIBW_ASSET_MAX_BYTES`) | 413 `A06_FILE_TOO_LARGE`(`details.limit`, 빈 파일은 422 `VALIDATION_FAILED`) |
+| 이미지 파일 크기 | 20 MiB(`AIBW_ASSET_IMAGE_MAX_BYTES`) | 413 `A06_FILE_TOO_LARGE` |
+| 이미지 한 변·전체 화소 | 10,000 px·40,000,000 px(`AIBW_ASSET_IMAGE_MAX_SIDE`, `AIBW_ASSET_IMAGE_MAX_PIXELS`) | 422 `A06_IMAGE_TOO_LARGE`(`details.width`, `details.height`) |
+| 소유자별 자산 수·합계 크기 | 10,000개·5 GiB(`AIBW_ASSET_MAX_COUNT`, `AIBW_ASSET_QUOTA_BYTES`). 휴지통 포함 | 422 `A06_LIMIT_EXCEEDED`(`details.limit`) |
+| 요청 하나의 파일 수 | 1 | 422 `VALIDATION_FAILED` |
+
+형식 허용 목록. 판정은 **파일 앞부분의 바이트와 확장자**로 하고 요청의 `Content-Type`은 쓰지 않는다. 확장자와 바이트가 서로 다른 행을 가리키면 거부한다. 목록 밖은 모두 422 `A06_FILE_TYPE_NOT_ALLOWED`(`details.detected`, `details.extension`)다.
+
+| kind | `mime` | 확장자 | 바이트 검사 |
+|---|---|---|---|
+| IMAGE | `image/png` | `.png` | `89 50 4E 47 0D 0A 1A 0A`. 크기는 IHDR |
+| IMAGE | `image/jpeg` | `.jpg`, `.jpeg` | `FF D8 FF`. 크기는 SOF0~SOF15(DHT·JPG·DAC 제외) 구간 |
+| IMAGE | `image/gif` | `.gif` | `GIF87a` 또는 `GIF89a`. 크기는 논리 화면 |
+| IMAGE | `image/webp` | `.webp` | `RIFF????WEBP`. 크기는 `VP8 `·`VP8L`·`VP8X` 머리 |
+| FILE | `application/pdf` | `.pdf` | `%PDF-` |
+| FILE | `application/zip` | `.zip` | `PK 03 04` 또는 `PK 05 06` |
+| FILE | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` 등 OOXML 3종 | `.docx`, `.xlsx`, `.pptx` | zip 머리(내부 구조는 열지 않음) |
+| FILE | `text/plain`, `text/markdown`, `text/csv`, `application/json` | `.txt`, `.md`, `.csv`, `.json` | 전체가 유효한 UTF-8이고 NUL 바이트 없음. 위 이진 형식의 머리로 시작하지 않음 |
+
+- SVG, HTML, XML, JavaScript, 실행 파일, 그 밖의 형식은 받지 않는다(SVG를 허용하려면 정화 또는 격리 응답이 필요하므로 계약 변경으로 다룬다). 이미지 크기는 표준 라이브러리로 머리만 읽어 구하며 디코딩·재인코딩·썸네일 생성을 하지 않는다(새 의존성 없음). 머리를 해석할 수 없으면 `A06_FILE_TYPE_NOT_ALLOWED`다. **사진의 EXIF(위치 정보 포함)는 지우지 않는다**(남긴 항목).
+- `file_name`: 원래 이름에서 경로 부분을 버리고 NFC, 제어 문자 제거, `/`·`\` 제거, 앞뒤 공백·마침표 제거, 200자로 자른 뒤 확장자를 판정된 형식의 대표 확장자로 맞춘다. 비면 `file`이다. `title` 기본값은 확장자를 뺀 `file_name`이다.
+- 저장 위치: `<AIBW_DATA_DIR>/assets/blobs/<owner_uuid>/<sha256 앞 2자>/<sha256>`(내용 주소, 확장자 없음, 파일 권한 0600). 경로는 서버가 만든 UUID와 hash로만 조립하고 사용자 입력을 넣지 않는다. API 프로세스와 worker가 같은 볼륨을 본다.
+- 내용은 바뀌지 않는다. 바꿀 수 있는 것은 `title`(`PATCH /assets/{id}`)과 휴지통 상태뿐이다.
+- 중복 방지: 같은 바이트의 재전송은 hash로 같은 자산이 돌아오므로 별도 키가 필요 없다.
+
+### 15.3 Drive 원본과 `ASSET_UPLOAD`
+
+로컬 파일은 "올리기 전 대기 파일"이자 "화면 표시용 로컬 사본"이다. Drive 사본이 검증되면 Drive가 원본이고 로컬 파일은 잃어도 Drive에서 되찾을 수 있는 사본이다. **로컬 사본은 검증 뒤에도 지우지 않는다**(편집기·미리보기가 매번 Drive를 거치지 않게 하기 위한 작성자 제안. 기획서의 "검증 후 임시 파일 정리"와 다르므로 사용자 확인 대상이다. 정리 정책을 두기로 하면 아래 내려받기의 Drive 경로가 그대로 쓰인다).
+
+- 실행기 등록(`AssetsConfig.ready()`, `apps/assets/handlers.py`): `register_handler("ASSET_UPLOAD", handle_asset_upload, validate=validate_asset_upload, concurrency_key=lambda r: f"asset:{r.asset_id}", client_requestable=False, supersede_pending=False, max_attempts=5)`.
+- 접수: `enqueue(JobRequestData(kind="ASSET_UPLOAD", asset_id, idempotency_key=새 UUID), owner_id, origin="internal", dedupe_key="ASSET_UPLOAD:<asset_id>")`. `validate_asset_upload`는 자산 소유, `state != READY`, Drive 연결 `CONNECTED`(아니면 A10 코드)를 보고 `job_id`·`upload_enqueued_at`을 적는다.
+- 접수 지점은 둘이다. ① `POST /assets`(연결돼 있을 때 같은 트랜잭션). ② `python manage.py run_asset_scheduler`(30초 간격, 시험용 `--once`)가 부르는 `enqueue_due_uploads()`: Drive가 `CONNECTED`인 소유자의 휴지통이 아닌 자산 중 `state=PENDING`이고 활성 작업이 없는 것, `state=FAILED`이고 `upload_enqueued_at <= now - 10분`이며 `upload_auto_attempts < 3`인 것(이때 1 올림). 재연결 뒤 자동 재개가 이 규칙이다. Compose에 이 명령을 실행하는 서비스가 필요하다(공통 영역 변경, 통합자에게 보고. A03 `run_sync_scheduler`와 같은 컨테이너에서 함께 돌려도 된다).
+- 단계: `load_blob`(로컬 파일을 읽어 SHA-256 확인. 없거나 다르면 `A06_BLOB_MISMATCH`로 FAILED) → `upload`(A05 `put_verified(owner_id, logical_id="assets/<asset_uuid>/<file_name>", content, expected_sha256, mime_type, prior_ref=기록된 ref)`. ID 예약·응답 유실 판별·sha256 검증은 A05가 한다) → `record`(`drive_*` 기록, `state=READY`, `upload_auto_attempts=0`) → `Done({"asset_id", "file_id", "file_sha256"})`.
+- 오류 대응은 14.9 표의 "작업 안에서" 열과 같다(401 → A05가 `report_connection_result(AUTH_FAILED)` 뒤 `A10_CONNECTION_REAUTH_REQUIRED`, 한도 → `RATE_LIMITED`, 용량 → `A05_DRIVE_QUOTA_EXCEEDED`, 5xx → `EXTERNAL_SERVICE_ERROR`). A05가 권한 거부(`A05_DRIVE_PERMISSION_DENIED`)를 내면 `NeedsReview(PERMISSION_CHANGED, options=(RETRY,))`를 돌려준다. `review.details` 키: `asset_id`, `title`, `size`, `hash`. 실행기는 끝낼 때 `Asset.state`를 맞춘다(FAILED 또는 REVIEW_REQUIRED, 취소되면 PENDING).
+- `Asset.state`는 Drive 사본의 상태이고 로컬 사용 가능 여부가 아니다. `PENDING`·`FAILED` 자산도 본문에 넣고 내려받고 발행할 수 있다. 화면은 `READY`가 아닌 자산에 "Drive 보관 전" 표시를 한다.
+- A05 보강(14.9의 "S3 추가"): `put_verified`는 5 MiB를 넘는 내용을 Drive resumable 업로드로 올린다. `trash_verified`를 더한다.
+- DB를 잃었을 때 Drive의 `assets/` 폴더에서 자산 기록을 되살리는 명령은 이 단계에 없다(DB 백업이 기준, 남긴 항목).
+
+### 15.4 내려받기와 화면 표시 (AUD-P2-24)
+
+`GET /assets/{id}/download`가 유일한 바이트 경로다. 9.1절대로 변환기 HTML의 이미지·첨부 주소는 쿼리 없는 이 경로다.
+
+| 항목 | 값 |
+|---|---|
+| 형태 | `disposition=attachment`(기본) 또는 `inline`. `inline`은 `kind=IMAGE`일 때만 따르고 그 밖에는 `attachment`로 응답한다(오류 아님). `<img>`는 `Content-Disposition`과 무관하게 그려지므로 본문·미리보기는 기본 형태를 쓴다. `inline`은 새 탭에서 이미지를 볼 때만 쓴다 |
+| `Content-Type` | 저장된 `mime`. FILE의 텍스트 형식은 `; charset=utf-8`을 붙인다 |
+| `Content-Disposition` | `<형태>; filename="<ASCII 대체 이름>"; filename*=UTF-8''<percent-encoding한 file_name>`. ASCII 대체 이름은 `"`·`\`·제어 문자·비ASCII를 `_`로 바꾼 값 |
+| 고정 헤더 | `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Accept-Ranges: none` |
+| 캐시 | 내용이 바뀌지 않으므로 `Cache-Control: private, max-age=31536000, immutable`, `ETag: "<hash>"`. `If-None-Match`가 같으면 304. 로그아웃 뒤에도 브라우저 캐시에 남을 수 있다(개인 PC 전용 전제) |
+| 상태별 | 모든 `Asset.state`와 휴지통 자산에서 200(이미 본문에 쓰인 글이 깨지지 않게). 영구 삭제 뒤에는 404 |
+| 로컬 파일이 없을 때 | `drive_*`가 있으면 A05 `get_verified(ref, max_bytes=AIBW_ASSET_MAX_BYTES)`로 받아 SHA-256을 확인하고 로컬 위치에 다시 쓴 뒤 응답한다. Drive 사본도 없거나 읽지 못하면 503 `A06_ASSET_UNAVAILABLE`(`details.reason`: `NOT_UPLOADED`·`DRIVE_NOT_CONNECTED`·`REAUTH_REQUIRED`·`DRIVE_ERROR`·`HASH_MISMATCH`) |
+| 응답 방식 | `FileResponse`로 조각 전송. Range·썸네일·크기 변환은 없다(목록 화면은 `loading="lazy"`와 CSS 크기 제한) |
+
+### 15.5 본문의 자산 참조와 사용 기록 (AUD-P2-07)
+
+- 본문은 `image.attrs.asset_id`·`attachment.attrs.asset_id`로만 자산을 가리킨다(9.1). `image`는 `kind=IMAGE` 자산만, `attachment`는 모든 자산을 쓸 수 있다. 본문 속 자산과 게시글-참고 자료 연결(`/posts/{id}/references`)은 **별개**다. 연결은 보관함의 자료를 글에 묶는 목록이고 본문에 나타나지 않으며 발행되지 않는다.
+- 사용 기록의 소유는 A06이다. 갱신은 A03이 revision을 올리는 **같은 트랜잭션**에서 등록된 sink를 부르는 것으로 한다(13.10). sink가 등록되지 않은 환경(S3 전)에서는 A03이 건너뛴다.
+
+```python
+# apps/posts/interfaces.py 에 정의(13.10 S3 추가), apps/assets 가 구현·등록
+UsageOrigin = Literal["DRAFT", "IMPORT", "DUPLICATE", "VERSION_RESTORE", "ACCEPT_REMOTE", "REBUILD"]
+
+class AssetUsageSink(Protocol):
+    def check_assets(self, owner_id: UUID, asset_ids: Sequence[UUID], *, origin: UsageOrigin) -> None: ...
+    def record_usage(self, owner_id: UUID, post_id: UUID, revision: int, asset_ids: Sequence[UUID]) -> None: ...
+```
+
+| 호출 지점(A03) | `check_assets` | `record_usage` |
+|---|---|---|
+| `write_draft`(revision이 오를 때), 가져오기, 복제 | `DRAFT`·`IMPORT`·`DUPLICATE`: 없는 ID·남의 자산·휴지통 자산·`image`에 쓴 FILE 자산이 하나라도 있으면 422 `A06_ASSET_NOT_USABLE`(`details.asset_ids`, `details.reasons`) | 새 revision의 `asset_ids` |
+| `apply_external_document`(버전 복원, 원격 받아들이기), `restore_from_original` | `VERSION_RESTORE`·`ACCEPT_REMOTE`·`REBUILD`: 남의 자산만 거부한다. 없는(영구 삭제된) 자산은 통과시키고 화면이 깨진 이미지 자리로 보인다. 휴지통 자산은 통과시키며 `record_usage`가 휴지통에서 꺼낸다 | 같음 |
+| 메타만 바뀐 revision, 분류·태그 삭제로 오른 revision | 부르지 않음 | 부르지 않음(본문이 같음) |
+
+- `record_usage`: 목록의 자산마다 `(asset, post_id)` 행을 만들거나 `last_revision = revision`, `current = true`로 갱신하고, 그 글의 나머지 행은 `current = false`로 둔다(이력으로 남김). 존재하지 않는 자산 ID는 건너뛴다. 재호출에 안전하다.
+- 휴지통에 있는 글의 사용도 `current`로 센다(글을 복원하면 그대로 쓰이므로). 글의 영구 삭제(S5 `POST_DELETE`)는 `release_post_usage`로 그 글의 행을 지운다. 자산 자체는 지우지 않는다(AUD-11: 공유 자료 보호. 쓰는 글이 없어진 자산은 보관함에 남고 사용자가 지운다).
+- 보존 버전(IMPORTANT·PUBLISHED)과 이미 GitHub에 올라간 사본은 사용으로 세지 않는다. 옛 버전을 복원했을 때 영구 삭제된 자산은 깨진 자리로 보인다(영구 삭제 확인 화면에 `current=false` 이력이 있으면 그 사실을 알린다).
+- 사용 기록이 비어 있는 기존 글을 채우는 명령: `manage.py rebuild_asset_usage [--email <email>]`(A03 `list_post_summaries(include_trashed=True)`와 `post_asset_ids`로 다시 계산. A06 배포 직후와 `rebuild_posts_from_drive` 뒤에 실행).
+
+### 15.6 삭제 규칙과 참고 자료
+
+자산 삭제(자산 영구 삭제를 작업 종류로 둘지에 대한 답: **새 작업 종류를 두지 않는다**. 10.2절의 종류 목록은 그대로다).
+
+| 요청 | 조건 | 결과 |
+|---|---|---|
+| `DELETE /assets/{id}` | `current=true` 사용 기록도 FILE 참고 자료도 없음 | 휴지통 이동(204, 이미 휴지통이면 그대로 204). 조건에 걸리면 409 `A06_ASSET_IN_USE`(`details.post_ids` 20개까지, `details.post_count`, `details.reference_ids`). 진행 중인 `ASSET_UPLOAD`는 그대로 끝난다 |
+| `POST /assets/{id}/restore` | 휴지통 | 꺼냄(200) |
+| `DELETE /assets/{id}?permanent=true` | 휴지통에 있음(아니면 409 `A06_ASSET_NOT_TRASHED`), 위 사용 조건 재확인, 활성 `ASSET_UPLOAD` 없음(있으면 409 `A06_ASSET_IN_USE`, `details.reason=UPLOAD_ACTIVE`) | Drive 사본이 있으면 A05 `trash_verified`(Drive 휴지통으로, 404는 성공으로 봄) → 성공한 뒤 한 트랜잭션에서 사용 이력·행 삭제 → 로컬 파일 삭제. Drive 호출이 실패하면 아무것도 지우지 않고 A05·A10 오류를 그대로 돌려준다(다시 요청하면 이어서 진행). GitHub에 이미 올라간 사본은 건드리지 않는다 |
+
+참고 자료:
+
+- `FILE`은 `asset_id`(자기 자산, 휴지통 아님), `URL`은 `url`, `DRIVE_FILE`은 `drive_file_id`가 필요하다(스키마 if/then). 응답은 세 필드를 모두 주고 해당 없는 것은 null이다.
+- URL 검증: 앞뒤 공백 제거, 2,000자 이하, scheme은 `http`·`https`만, host 필수, 사용자 정보(`user:pass@`) 금지, 제어 문자·공백 금지. 저장 값은 scheme·host를 소문자로 바꾼 것이고 나머지는 그대로 둔다. 위반은 422 `VALIDATION_FAILED`(`details.fields.url`). **서버는 URL에 접속하지 않는다**(제목 자동 채우기·미리보기·존재 확인 없음). 화면은 링크를 `rel="noopener noreferrer nofollow" target="_blank"`로만 연다.
+- `DRIVE_FILE`(S2에서 넘어온 Picker 질문에 대한 답): 이 단계는 **Google Picker를 쓰지 않는다**. Picker는 브라우저에 Drive access token을 내려 주고 Google 스크립트를 불러와야 해서 "토큰은 서버 전용"(C10-AUTH)과 CSP `script-src 'self'`를 함께 깨기 때문이다. 대신 사용자가 Drive 공유 링크나 파일 ID를 붙여 넣으면 화면이 ID를 뽑아(`/file/d/<id>`, `/document|spreadsheets|presentation/d/<id>`, `?id=<id>`, 또는 ID 자체) `drive_file_id`로 보낸다. 서버는 그 파일에 접근하지 않고(`drive.file` scope로는 읽을 수도 없다) `url = https://drive.google.com/open?id=<id>`를 만들어 저장한다. 화면은 "접근 확인 없음, 원본이 지워지면 열리지 않음"을 표시한다. 앱 폴더로 복사하는 기능은 없다. Picker 도입 여부는 사용자 결정 대상이다(보안 예외 2건이 필요).
+- 중복: 같은 소유자 안에서 같은 대상(`url_norm`, `asset_id`, `drive_file_id`)은 하나만 둔다. 겹치면 409 `A06_REFERENCE_DUPLICATE`(`details.existing_id`, 화면은 기존 것을 쓰도록 안내).
+- 변경(`PATCH /references/{id}`, `ReferencePatch`): `title`·`source`·`author`·`note`, URL 자료의 `url`. `type`과 대상은 바꾸지 못한다.
+- 삭제: 연결된 글이 있으면 409 `A06_REFERENCE_IN_USE`(`details.post_count`). 연결을 모두 푼 뒤 지운다. FILE 자료를 지워도 자산은 남는다.
+- 연결: `POST /posts/{id}/references`는 글 소유(`authorized_post`, 휴지통이면 409 `A03_POST_TRASHED`)와 자료 소유를 확인한다. 이미 연결돼 있으면 204 그대로. 글마다 200개까지(422 `A06_LIMIT_EXCEEDED`). 연결은 글의 revision·`updated_at`을 바꾸지 않고 Drive 원본에 들어가지 않는다(DB를 잃으면 연결도 잃는다, 알려진 한계). 글의 영구 삭제는 `release_post_usage`가 연결도 함께 지운다.
+- 목록: `GET /assets`는 `(created_at desc, id desc)`, `GET /references`는 `(updated_at desc, id desc)`, `GET /posts/{id}/references`는 `(linked_at desc, id desc)`. `limit` 기본 50·최대 100, cursor 규칙은 13.6과 같다(필터가 다른 요청에 쓰면 422). `q`는 13.6의 정규화 부분 문자열 일치(1~100자)다. 소유자별 참고 자료는 10,000개까지다.
+- 기획서의 자료 태그는 이 단계에 넣지 않았다(A03 태그는 글 전용이고 `post_count` 뜻이 달라진다. 검색 `q`로 대신한다, 남긴 항목).
+
+### 15.7 공개 인터페이스 (`apps/assets/interfaces.py`, C06-ASSET)
+
+```python
+@dataclass(frozen=True)
+class AssetView:                 # Asset 스키마와 같은 필드 + owner_id
+    ...
+
+@dataclass(frozen=True)
+class PublishAsset:
+    asset_id: UUID
+    kind: Literal["IMAGE", "FILE"]
+    mime: str
+    size: int
+    sha256: str
+    publish_name: str            # "<sha256 앞 16자>-<안전한 이름>.<확장자>"
+
+@dataclass(frozen=True)
+class ReferenceView:             # Reference 스키마와 같은 필드
+    ...
+
+def authorized_asset(owner_id: UUID, asset_id: UUID, *, allow_trashed: bool = False) -> AssetView: ...   # NOT_FOUND / A06_ASSET_NOT_USABLE
+def list_assets(owner_id: UUID, asset_ids: Sequence[UUID]) -> list[AssetView]: ...                        # 없는 ID는 빠진다
+def read_asset_bytes(owner_id: UUID, asset_id: UUID, *, max_bytes: int) -> bytes: ...                     # 로컬 → Drive 순, SHA-256 확인. A06_ASSET_UNAVAILABLE
+def prepare_publish_assets(owner_id: UUID, asset_ids: Sequence[UUID]) -> list[PublishAsset]: ...          # A07. 소유·휴지통 검사, 정렬된 결과
+def post_references(owner_id: UUID, post_id: UUID) -> list[ReferenceView]: ...
+def release_post_usage(owner_id: UUID, post_id: UUID) -> None: ...                                        # S5 POST_DELETE: 사용 기록·자료 연결 삭제
+def enqueue_due_uploads(now: datetime | None = None) -> int: ...
+```
+
+- `publish_name`의 "안전한 이름": `file_name`의 확장자를 뺀 부분을 NFKD → ASCII 영문·숫자·`-`만 남김(공백·`_`는 `-`) → 소문자 → 40자 → 비면 `file`. 확장자는 형식의 대표 확장자다. 같은 자산은 어느 글에서 발행해도 같은 이름이 된다(내용 주소라 덮어써도 같은 바이트).
+- 발행 가능 기준(`Asset.publishable`): 휴지통이 아니고 `size <= AIBW_PUBLISH_ASSET_MAX_BYTES`(25 MiB). 발행 한 번의 합계·개수 한도는 A07이 본다(17.4).
+- 시험 추적: A06-R01(세 유형 등록, URL·Drive 파일에 서버가 접속하지 않음을 어댑터 호출 0회로 확인), A06-R02(보관함·다대다 연결·중복 409·사용 중 삭제 409·연결 해제 뒤 삭제), A06-R03(Drive 미연결에서 올린 자산이 연결 뒤 자동 업로드, 실패·재시도·응답 유실, 로컬 파일 유실 뒤 Drive에서 복구), A06-R04(확장자 위장·SVG·HTML·화소 과대·크기 초과·경로 문자 이름·남의 자산 404·내려받기 헤더), A06-R05(`prepare_publish_assets`의 이름·한도·휴지통 거부).
+
+## 16. A02 편집기 계약 (AUD-P1-11, AUD-P2-10, AUD-P2-12, S4 계약 보강, 작성자 제안)
+
+2026-12-12, 계약 v0.6. A02는 화면 모듈이며 서버 코드와 operation을 갖지 않는다. 폴더는 `frontend/src/modules/a02/`다. 쓰는 operation: A03 `POST /posts`, `GET /posts/{id}`, `PATCH /posts/{id}`, `GET /posts/{id}/document`, `PUT /posts/{id}/draft`, A05 `GET /storage/drive/status?post_id`, `POST /posts/{id}/versions`, A06 `/assets*`, `/posts/{id}/references*`, A07 `GET /publish/status`, A09 `POST /jobs`(DRIVE_SYNC). 변환은 브라우저의 `@aibw/converter`만 쓴다(`POST /convert`는 쓰지 않음). `module-registry.ts`는 바꾸지 않는다.
+
+### 16.1 화면과 문서 열기
+
+- 경로: `a02.new`(`/posts/new`), `a02.editor`(`/posts/:postId/edit`, 우측 패널 등록, 이탈 경고). 새 글 생성 시점은 13.8을 따른다(첫 입력 때 그 방문의 `idempotency_key`로 `POST /posts` → `replace`로 편집 경로 이동).
+- 열기: `GET /posts/{id}`와 `GET /posts/{id}/document`(`recheck` 없음) → `validateDocument` → 편집기 적재. `source=VERIFIED_CACHE`면 `verified_at`과 "Drive 재확인" 버튼(`recheck=true`)을 보이고, `REMOTE_CHANGED`면 Drive 동기화 확인으로 안내한다(A02-R06).
+- 읽기 전용으로 여는 경우: 검증 실패 문서(9.1, 자동 저장 금지), 휴지통 글, 다른 탭이 편집 잠금을 가진 글(16.5). 503 `A03_DOCUMENT_UNAVAILABLE`은 `details.reason`별 안내와 다시 시도를 보인다.
+- 제목은 본문과 별개 입력이다. 변경 1초 뒤 `PATCH /posts/{id}`(`base_revision`)로 보내며 16.4의 같은 대기열을 탄다.
+- 우측 패널 payload: 목차(제목 노드 목록, 눌러 이동), 연결 자료(A06 목록·연결·해제), 저장 정보(revision, 저장 시각, 읽은 출처, Drive 상태), 발행 정보(A07 `PublishStatus`, 발행 화면 `/publish/github?post_id=<id>`로 이동). 발행 미리보기·승인 화면과 서버는 A07 소유다(17.4).
+
+### 16.2 기능별 구현 경로와 패키지 (AUD-P2-12)
+
+Tiptap 유료 플랫폼 기능(변환 API·공동 편집·AI·Pro 확장)과 Tiptap Markdown 확장은 쓰지 않는다. Markdown은 A04 변환기만 다룬다. 버전은 2026-12-12 npm 조회 기준 major이며 설치할 때 정확한 버전으로 고정한다(패키지 이름이 그 major에서 다르면 같은 기능의 공식 무료 패키지로 바꾸고 보고).
+
+| 기능(9.1 노드·서식) | 구현 경로 | 패키지 |
+|---|---|---|
+| 문단·제목·목록·인용·코드 서식·구분선·줄바꿈·굵게·기울임·취소선·실행 취소 | 공식 무료 확장 | `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit` 3.x |
+| 링크, 밑줄 | 공식(StarterKit 3.x에 포함). 링크는 `openOnClick: false`, `autolink: true`, 허용 형식은 9.1의 네 가지만 | 위와 같음 |
+| 작업 목록 | 공식 | `@tiptap/extension-list` 3.x |
+| 표 | 공식. `resizable: false`, 병합·분할·머리글 전환 명령 숨김, 열 정렬은 직접 만든 `align` 속성 | `@tiptap/extension-table` 3.x |
+| 코드 블록 | 공식 + 강조 표시 | `@tiptap/extension-code-block-lowlight` 3.x, `lowlight` 3.x |
+| 이미지 | 직접 구현(속성 `asset_id`·`src`·`alt`·`title`, 블록) | `@tiptap/core` |
+| 첨부, 강조 설명(callout), Mermaid, 수식(인라인·블록), `unsupportedBlock` | 직접 구현(React node view). `unsupportedBlock`은 읽기 전용 원문 표시 | `@tiptap/core`, `katex` 0.19.x, `mermaid` 12.x |
+| 슬래시 메뉴 | 직접 구현 | `@tiptap/suggestion` 3.x |
+| 자리 표시 글 | 공식 | `@tiptap/extensions` 3.x |
+| Markdown 원문 모드 | 직접 구현(`<textarea>`, 고정폭 글꼴. 편집기 라이브러리 추가 없음) | 없음 |
+
+- 카탈로그 밖 확장(글자 색, 형광펜, 위·아래 첨자, 글자 정렬, 표 병합, 유튜브 등)은 켜지 않는다. Tiptap의 `injectCSS`는 끄고 스타일은 모듈 CSS 파일로 둔다(CSP).
+- 편집기 JSON ↔ `Document`: 저장 직전 `{schema_version: 1, doc: editor.getJSON(), asset_ids}`를 `convert({source: "JSON", target: "JSON"})`로 정규화한다. 이 호출의 `output_hash`가 서버 `content_hash`와 같은 값이다(13.3). 카탈로그에 없는 속성(예: `colwidth`)은 확장 설정에서 만들지 않게 하고, 정규화가 `ConverterError`를 내면 저장하지 않고 오류를 보인다(문서는 복구 버퍼에 남는다).
+- 붙여넣기는 편집기 schema가 거른 결과만 들어간다. `data:` 이미지는 자산으로 올린 뒤 넣고, 올리지 못하면 넣지 않는다.
+
+### 16.3 모드와 전환 규칙 (AUD-P1-11)
+
+모드는 `RICH`(Tiptap), `MARKDOWN`(원문), `PREVIEW`(읽기 전용)다. 문서의 기준 형식은 항상 `Document` JSON이고 서버에는 JSON만 보낸다.
+
+| 전환 | 규칙 |
+|---|---|
+| RICH → MARKDOWN | `convert(JSON → MARKDOWN, DEFAULT)`. WARNING이 없고 `fromMarkdown(결과)`의 hash가 현재 `content_hash`와 같으면 바로 전환. WARNING이 있거나 왕복 hash가 다르면 손실 안내(경고 목록, 영향 위치)를 보이고 사용자가 "전환"을 고르면 진행, "취소"면 RICH에 머문다. 전환만으로는 문서가 바뀌지 않는다 |
+| MARKDOWN 편집 중 | 16.4와 같은 주기로 `convert(MARKDOWN → JSON)`. 결과에 WARNING·BLOCKING이 없으면(INFO만) **자동 적용**: 그 Document가 현재 문서가 되고 평소대로 임시 저장된다. WARNING이 있으면 적용하지 않고 상태를 "Markdown 변경 미적용(확인 필요)"로 바꾼다. 이때도 원문은 복구 버퍼에 기록되고 이탈 경고가 켜진다 |
+| 미적용 변경의 적용 | 사용자가 "적용"을 누르면 경고 목록을 보이고, 승인하면 그 `source_hash`의 변환 결과를 적용한다(원문이 바뀌었으면 다시 변환·다시 확인, 4절). "되돌리기"는 원문을 마지막 적용 문서의 Markdown으로 되돌린다 |
+| 손실 전환 뒤 첫 편집 전 | RICH → MARKDOWN을 손실 안내 뒤 승인했더라도 원문을 고치기 전에는 자동 적용하지 않는다. 고치지 않고 RICH로 돌아오면 문서는 그대로다. 첫 편집부터는 위 규칙대로 적용되며 이때 승인한 손실이 문서에 반영된다 |
+| MARKDOWN → RICH·PREVIEW | 미적용 변경이 있으면 위 "적용" 절차를 먼저 거친다. 취소하면 MARKDOWN에 머문다 |
+| RICH ↔ PREVIEW | 제약 없음. PREVIEW는 현재 문서(미적용 Markdown이 있으면 그 원문의 `MARKDOWN → HTML`)를 그린다 |
+
+- 표현할 수 없는 블록의 처리(AUD-P1-11의 결정 항목): 9.3대로 첨부·강조 설명·수식·Mermaid는 Markdown 표현이 있어 손실이 없고, 밑줄·제목 안 줄바꿈·표 칸의 여러 문단만 WARNING이다. BLOCKING은 `DEFAULT`에 없다. `unsupportedBlock`은 원문 그대로 오간다.
+- Markdown에서 적용하면 편집기 실행 취소 이력은 그 시점에서 끊긴다(안내 문구).
+- 저장 상태 표시는 "적용 전 Markdown 변경"을 "변경됨"보다 우선해 보이며 "임시 저장 완료"로 보이지 않게 한다.
+
+### 16.4 자동 저장과 수동 저장
+
+| 항목 | 값 |
+|---|---|
+| 임시 저장 | 마지막 변경 2초 뒤, 계속 입력해도 첫 미저장 변경부터 10초 안에 한 번 `PUT /posts/{id}/draft`(`base_revision`, `document`, `idempotency_key`) |
+| 생략 | 정규화 hash가 마지막으로 확인된 `content_hash`와 같으면 보내지 않는다 |
+| 직렬화 | 글 하나에 요청은 한 번에 하나(본문·제목 공통 대기열). 다음 요청의 `base_revision`은 직전 응답의 `revision`. 응답으로 편집 내용을 바꾸지 않는다(13.3) |
+| 중복 방지 키 | 보낼 내용이 정해질 때 새 UUID. 같은 내용의 재전송은 같은 키, 내용이 바뀌면 새 키 |
+| 성공 | `base_revision`·`content_hash` 갱신, 그 hash의 복구 버퍼 기록 삭제, 상태 "임시 저장 완료" |
+| 네트워크 오류·5xx·429 | 상태 "저장 실패, 다시 시도 중". 5·15·30·60초(이후 60초) 간격과 `online` 이벤트에 재시도(429는 `Retry-After` 우선). 내용은 메모리와 복구 버퍼에 남는다 |
+| 409 `REVISION_CONFLICT` | `details.current_content_hash`가 내 hash와 같으면 `current_revision`을 받아들이고 계속. 다르면 자동 저장을 멈추고 16.6의 충돌 화면 |
+| 409 `A03_POST_TRASHED` | 읽기 전용으로 바꾸고 안내. 422 `A04_DOCUMENT_INVALID`·`A06_ASSET_NOT_USABLE`, 413 `A04_INPUT_TOO_LARGE`는 자동 저장을 멈추고 위치·사유를 보인다(재시도하지 않음) |
+| 401 | A01의 세션 만료 흐름(이탈 경고 포함). 복구 버퍼가 남아 다시 로그인하면 16.5로 복구 |
+| 수동 저장(Ctrl/Cmd+S, "지금 저장") | 임시 저장을 즉시 보내고, ACK 뒤 Drive가 연결돼 있으면 `POST /jobs`(`DRIVE_SYNC`, `post_id`, `revision`, `content_hash`). 연결이 없으면 임시 저장까지만 하고 그 사실을 표시 |
+| Drive 상태 표시 | `Post.synced_revision`과 `GET /storage/drive/status?post_id`. 미동기화인 동안 10초(탭이 숨겨지면 60초) 간격 조회. 60초 주기 동기화는 서버가 건다(13.5). 화면 타이머로 동기화를 걸지 않는다 |
+| 상태 문구 | 변경됨 → 저장 중 → 임시 저장 완료 → Drive 동기화 중 → 원본 저장 완료. 실패·확인 필요는 실제 상태와 다음 행동을 적는다. GitHub 발행 상태는 따로 표시한다 |
+
+- 이탈 경고(`NavigationGuard`, A01-C04): `dirty`는 미저장 변경·미적용 Markdown·진행 중 요청 중 하나라도 있으면 true. `saveDraft()`는 (MARKDOWN 모드면 자동 적용을 시도하고) 임시 저장 ACK를 받은 뒤 `{ok: true, revision}`으로 끝난다. 확인이 필요한 미적용 Markdown이 있거나 저장이 실패하면 `{ok: false}`다. `discard()`는 동기 함수이며 메모리의 변경을 버리고 복구 버퍼 삭제를 시작한다(삭제가 끝나기 전에 탭이 닫히면 다음에 복구 제안이 한 번 더 나온다. 잃는 쪽이 아니라 묻는 쪽으로 실패한다).
+- 중요 버전 지정은 임시 저장이 끝난 현재 revision에만 한다(`POST /posts/{id}/versions`). "보존하지 않은 중간 상태는 복원할 수 없다"는 안내를 함께 보인다.
+- Markdown 내보내기: `convert(JSON → MARKDOWN, DEFAULT)` 결과를 `<slug>.md` 파일로 내려받는다(`asset://` 주소가 그대로 남는다는 안내).
+
+### 16.5 복구 버퍼와 여러 탭 (AUD-P2-10)
+
+- 저장소: IndexedDB 데이터베이스 `aibw-recovery-<env>`(버전 1), object store `drafts`, 키 `[user_id, post_key]`. `post_key`는 글 UUID, 아직 만들어지지 않은 새 글은 `new:<POST /posts에 쓸 idempotency_key>`다. LocalStorage에는 본문을 두지 않는다(4절).
+- 기록 필드: `schema`(1), `env`, `user_id`, `post_key`, `tab_id`, `base_revision`, `base_content_hash`, `mode`(RICH·MARKDOWN), `document`(Document), `content_hash`, `markdown`(미적용 원문 또는 null), `title`(미저장 제목 또는 null), `converter_version`, `updated_at`.
+- 기록 시점: 변경 0.5초 뒤, `visibilitychange`(hidden)·`pagehide` 때 즉시. 서버 ACK의 `content_hash`가 기록의 것과 같고 미적용 원문이 없으면 그 기록만 지운다(그 사이 더 쓴 내용의 기록은 hash가 달라 남는다).
+- 보존: 30일이 지난 기록과 사용자별 50개를 넘는 오래된 기록은 앱 시작 때 지운다. IndexedDB를 쓸 수 없으면(사생활 보호 모드 등) 버퍼 없이 동작하고 그 사실을 한 번 알린다. 브라우저 저장소 삭제·디스크 장애까지 보장하지 않는다.
+- 열 때의 복구 규칙(서버 문서 S를 받은 뒤 같은 키의 기록 R이 있을 때):
+
+| 조건 | 처리 |
+|---|---|
+| `R.content_hash == S.content_hash`이고 미적용 원문 없음 | 조용히 삭제 |
+| `R.base_revision == S.revision` | "저장되지 않은 변경이 있습니다"(기록 시각 표시) → 복구(편집기에 적재하고 미저장 상태로 둠, 기준은 S.revision) 또는 버리기 |
+| `R.base_revision != S.revision`(그 사이 서버본이 바뀜) | 자동 복구하지 않고 16.6의 비교 화면으로 보낸다 |
+| 새 글 기록(`new:`) | `/posts/new`에서 "저장되지 않은 새 글" 복구 제안. 복구하면 같은 `idempotency_key`로 `POST /posts`를 다시 보낸다 |
+
+- 여러 탭(사용자 결정 대상, 작성자 제안: **한 글은 한 탭에서만 편집**): 편집기는 Web Locks `navigator.locks.request("aibw:<env>:edit:<user_id>:<post_id>", {ifAvailable: true})`로 잠금을 얻은 탭만 편집한다. 얻지 못한 탭은 읽기 전용으로 열고 "다른 탭에서 편집 중"과 "이 탭에서 편집" 버튼을 보인다. 버튼은 `BroadcastChannel("aibw:<env>:edit")`로 넘겨 달라고 알리고, 상대 탭은 임시 저장을 마친 뒤 잠금을 놓고 읽기 전용이 된다(3초 안에 응답이 없으면 `steal: true`). Web Locks가 없는 브라우저에서는 잠금 없이 동작하고 서버의 `base_revision` 409가 마지막 방어선이다. 다른 기기·다른 브라우저 사이도 409로만 막는다.
+- 로그아웃: A01이 이탈 경고를 먼저 묻는다(저장 후 이동·폐기·취소). 세션 만료로 남은 기록은 `user_id`가 같은 사용자가 다시 로그인했을 때만 복구 대상이 된다. 다른 사용자에게는 보이지 않는다. 기록은 브라우저 프로필에 평문으로 남는다(개인 PC 전용 전제, 화면 설정에 "복구 기록 지우기" 버튼을 둔다).
+
+### 16.6 충돌 화면 (409, 낡은 복구 기록)
+
+- 서버 최신본(`GET /posts/{id}/document`)과 내 본문을 읽기 전용 미리보기로 나란히 보인다(390px에서는 탭 전환). 각각 revision·시각을 표시한다. 자동 병합은 하지 않는다.
+- 선택지: ① 서버본 사용(내 변경과 복구 기록 폐기, 확인 한 번 더) ② 내 본문으로 덮어쓰기(`base_revision`을 서버의 현재 값으로 바꿔 저장. 서버본은 새 revision 아래로 덮인다는 안내) ③ 내 본문을 새 글로 저장(`POST /posts` 뒤 임시 저장, 현재 글은 서버본으로 다시 연다). 고르기 전에는 자동 저장을 멈추고 내 본문은 복구 버퍼에 남긴다.
+
+### 16.7 미리보기와 CSP
+
+- 미리보기 HTML은 `convert(JSON → HTML)` 결과만 `innerHTML`로 넣는다(9.4). 그 뒤 DOM을 손본다: `.aibw-math`·`.aibw-math-block`의 `data-latex`를 KaTeX로, `pre.aibw-mermaid`를 Mermaid로, `code.language-*`를 lowlight 결과(요소를 DOM API로 생성, 문자열 삽입 없음)로 바꾼다. 실패하면 원문 글자를 그대로 둔다. 변경 0.3초 뒤 다시 그리고, KaTeX·Mermaid 묶음은 처음 필요할 때 동적 import로 불러온다.
+- KaTeX: 9.4의 옵션(`trust: false` 등)에 `output: "htmlAndMathml"`. CSS와 글꼴은 번들의 `katex/dist/katex.min.css`를 같은 origin에서 준다. KaTeX가 만든 요소는 `style` 속성(높이·간격)을 쓴다.
+- Mermaid: 9.4의 옵션에 `maxTextSize: 20000`, `maxEdges: 500`. `mermaid.render()`가 돌려준 SVG 문자열을 문서에 마크업으로 넣지 않고 `Blob`(`image/svg+xml`) 주소의 `<img>`로 보인다(스크립트·링크·이벤트가 동작하지 않는 정적 그림). Mermaid는 그리는 동안 글자 크기를 재려고 임시 SVG와 `<style>` 요소를 문서에 넣는다.
+- **필요한 CSP 변경(공통 영역, 통합자에게 보고)**: 현재 `frontend/nginx.conf`의 `style-src 'self'`에서는 KaTeX의 `style` 속성과 Mermaid의 `<style>` 요소가 막혀 수식이 어긋나고 도식의 글자 크기가 틀어진다. 9.4절이 이미 요청한 값을 그대로 쓴다: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`. 근거와 남는 위험: `script-src 'self'`는 그대로여서 인라인 스크립트는 계속 막힌다. 스타일 인라인 허용의 위험은 "공격자가 HTML을 넣을 수 있을 때 CSS로 화면을 바꾸거나 값을 빼내는 것"인데, 화면에 넣는 HTML은 변환기 출력뿐이고 변환기는 `style` 속성·`<style>` 요소를 만들지 않는다(9.4). nonce 방식은 정적 nginx 응답과 두 라이브러리가 지원하지 않아 쓰지 못한다.
+- 미검증: Mermaid 12.x가 `script-src 'self'`(`unsafe-eval` 없음)에서 모든 도식을 그리는지. nginx CSP 아래의 E2E로 확인하고, 그리지 못하는 도식은 원문 표시로 둔다(`unsafe-eval`은 허용하지 않는다).
+- GitHub 보기 호환 경고: 미리보기 옆에 `convert(JSON → MARKDOWN, GITHUB_REPOSITORY_VIEW, asset_paths = 모든 asset_id에 자리 표시 경로)`의 경고 목록을 보인다. 실제 발행 미리보기는 A07 화면이다.
+- 외부 이미지(`src`가 http/https)가 있으면 "이미지를 표시하면 그 서버에 접속 기록이 남습니다" 안내를 보인다(9.4).
+
+### 16.8 이미지·첨부 넣기와 단축키
+
+- 넣는 길: 도구 모음·슬래시 메뉴의 "이미지"·"첨부"(파일 선택), 끌어 놓기, 붙여넣기(이미지 파일), 보관함에서 고르기(`GET /assets?kind=IMAGE`). 파일은 `POST /assets`로 올리고 200·202 응답의 `id`로 `image{asset_id, alt: 제목}` 또는 `attachment{asset_id, name: file_name}` 노드를 넣는다. 올리는 동안은 문서 노드가 아닌 자리 표시(decoration)만 보이고, 실패하면 노드를 넣지 않고 사유(413·422의 `message`)를 알린다. `state`가 `READY`가 아니어도 넣는다(15.3).
+- 표시 주소는 `/api/v1/assets/<id>/download`다. 없는 자산(404)은 깨진 자리와 "자산을 찾을 수 없음"으로 보인다.
+- 최소 단축키(Mod = Ctrl 또는 Cmd): Mod+S 지금 저장, Mod+Z·Mod+Shift+Z(Mod+Y) 실행 취소·다시 실행, Mod+B·I·U 굵게·기울임·밑줄, Mod+Shift+S 취소선, Mod+E 코드 서식, Mod+K 링크, Mod+Alt+1~6 제목, Mod+Shift+7·8·9 번호·글머리·작업 목록, Mod+Shift+B 인용, Mod+Alt+C 코드 블록, Tab·Shift+Tab 목록 들여쓰기와 표 칸 이동, `/` 슬래시 메뉴, Esc 메뉴 닫기, Mod+Alt+M RICH↔MARKDOWN, Mod+Alt+P 미리보기. Markdown식 입력(`# `, `- `, `> `, ` ``` ` 등)은 Tiptap 기본 입력 규칙을 쓴다.
+- 시험 추적: A02-R01(블록별 입력·삭제·실행 취소·붙여넣기 거름·단축키), A02-R02(RICH↔MARKDOWN 왕복 hash 동일, WARNING 전환 승인·취소, 미적용 Markdown이 저장 완료로 보이지 않음, 자동 적용), A02-R03(가짜 타이머 2초·10초, 같은 hash 생략, 한 번에 한 요청, 응답 역전 없음, 409 두 갈래, 자동 버전 사본 요청 없음), A02-R04(복구 표의 네 경우, 버퍼 기록·삭제 시점, 이탈 경고의 `saveDraft`·`discard`, 오프라인 재시도, 두 탭 잠금), A02-R05(없는 자산·거부된 업로드, 미리보기에 스크립트·이벤트 속성 없음, KaTeX·Mermaid 실패 시 원문), A02-R06(캐시로 연 문서의 확인 시각·재확인, 중요 버전 지정).
+
+## 17. A07 GitHub 발행 계약 (AUD-P1-01, AUD-P2-25, AUD-P2-28, S4 계약 보강, 작성자 제안)
+
+2026-12-12, 계약 v0.6. A07에 관해 이 절이 3·4절의 요약과 다르면 이 절을 따른다(예: 발행 실행기는 A09가 준비한 파일을 받는 것이 아니라 A07이 저장해 둔 미리보기를 쓴다). 스키마는 `PublishDestination`·`PublishSettings`·`PublishSettingsWrite`·`Repository`·`RepositoryPage`·`PublishPreviewRequest`·`PublishPreview`·`PublishStatus`·`PublishRefresh`·`PublishSummary`·`PublishEvent`·`PublishEventPage`·`PublishRemoteFile`이다. 폴더는 `backend/apps/publish/`, `frontend/src/modules/a07/`다. 실제 GitHub 계정으로 확인하지 못한 항목은 17.10에 모았다.
+
+### 17.1 소유 데이터와 의존 방향
+
+| 테이블(이름은 제안) | 내용 |
+|---|---|
+| `PublishDestination` | `id`(UUID, `destination_id`), `owner`(사용자), `gh_owner`, `repo`, `branch`, `posts_dir`, `assets_dir`, `mode`, `profile`, `active`, `private`, `verified_at`, 생성 시각. `(owner, gh_owner, repo, branch, posts_dir, assets_dir)` unique(저장소 이름은 소문자 비교), 사용자마다 `active` 하나 |
+| `PublishPreview` | `PublishPreview` 스키마의 필드와 저장된 Markdown 바이트, `expires_at`, 묶인 `job_id` |
+| `Publication` | `(post_id, destination)` unique. `path`, `state`, `operation`, `revision`, `published_revision`, `content_hash`, `blob_sha`(마지막으로 쓴 글 파일의 git blob), `commit_sha`, `assets`(`[{asset_id, path, blob_sha}]`), `pr_number`·`pr_branch`·`pr_state`, `remote_state`, `last_checked_at`, `last_job_id`, `version_preserved`, `title`(마지막 발행 때 제목). `post_id`는 UUID 열(FK 아님)이라 글의 영구 삭제 뒤에도 남는다(4절의 tombstone) |
+| `PublishEvent` | 이력 한 줄(`PublishEvent` 스키마). 지우지 않는다 |
+
+- 의존 방향은 `A07 → A03·A04·A05·A06·A09-Core·A10`이다. 이 모듈들은 A07을 import하지 않는다. 3절의 "A09가 A04/A06 준비 결과 전달"은 이렇게 바뀐다: 발행 준비(변환·자산 목록)는 A07의 미리보기 operation이 하고, 실행은 A07이 등록한 실행기가 한다. A09-Orchestration(S5)은 영구 삭제 절차에서 A07의 상태를 읽을 뿐이다.
+- 발행 화면과 서버의 소유는 모두 A07이다(AUD-P1-01의 소유 질문). A02는 발행 버튼에서 `/publish/github?post_id=<id>`로 보낸다.
+
+### 17.2 발행 대상과 설정 (AUD-P2-28)
+
+- `destination_id`는 `PublishDestination.id`다. `PUT /publish/settings`(`PublishSettingsWrite`)가 만든다. 같은 `(owner, repo, branch, posts_dir, assets_dir)`가 이미 있으면 그 행을 다시 활성으로 하고 `mode`만 바꾼다(id 유지). 아니면 새 행을 활성으로 하고 이전 활성 행은 `active=false`로 남긴다. 대상을 바꿔도 이미 발행한 글의 파일·기록은 옮기거나 지우지 않는다.
+- 저장 전 검증(GitHub 호출): 연결 `CONNECTED`(아니면 409 `A10_CONNECTION_NOT_CONNECTED`·`A10_CONNECTION_REAUTH_REQUIRED`) → `get_repository`(없거나 보이지 않으면 422 `A07_REPO_NOT_FOUND`, `permissions.push`가 false면 422 `A07_REPO_NOT_WRITABLE`) → `get_branch`(없으면 422 `A07_BRANCH_NOT_FOUND`). 성공하면 `private`·`verified_at`을 적는다.
+- 경로 제약: 스키마 패턴(저장소 이름·branch·폴더: 선행·후행 `/` 금지, `.`·`..` 구간과 점으로 시작하는 구간 금지, 영문·숫자·`._-/`만)에 더해 서버가 본다. ① `assets_dir`는 `posts_dir`와 같거나 그 아래여야 한다(예: `posts`와 `posts/assets`. `posts_dir`가 빈 값이면 제한 없음). A04 `asset_paths`가 `../`와 `/`로 시작하는 경로를 받지 않으므로 글 파일에서 자산까지의 상대 경로가 아래 방향이어야 하기 때문이다. ② 두 폴더가 같으면 안 된다(빈 값끼리는 허용하지 않음: `assets_dir`는 빈 값일 수 없다). 위반은 422 `VALIDATION_FAILED`(`details.fields`).
+- 쓰기 범위 제한(12.3의 보완책): A07의 모든 쓰기 호출은 `RepoClient(destination)`(어댑터를 감싼 객체) 하나를 지나며, 이 객체는 자기 대상의 `(gh_owner, repo)`가 아닌 저장소에 대한 호출을 예외로 막는다. 발행은 활성 대상에만, 철회는 기록이 있는 대상에만 한다. 저장소 목록 조회(`list_repositories`)는 읽기 전용이다. `force` 갱신을 보내는 코드 경로는 없다.
+- 대상을 바꾼 뒤 옛 글을 다시 발행하면 **활성 대상에 새로 발행**된다(새 `Publication`). 옛 대상의 발행물은 그대로 남고 `PublishStatus.other_destination_ids`와 미리보기의 `A07_OTHER_DESTINATION` 안내로 알린다. 옛 발행물은 `destination_id`를 지정한 `GITHUB_UNPUBLISH`로만 지운다.
+- `GET /publish/repositories`: `list_repositories`의 한 쪽(50개)을 그대로 준다. cursor는 다음 쪽 번호다.
+
+### 17.3 경로와 front matter
+
+- 글 파일 경로: `<posts_dir>/<slug>.md`(`posts_dir`가 비면 `<slug>.md`). 그 글을 그 대상에 **처음 발행할 때 정하고 `Publication.path`에 고정**한다. 이후 제목·slug를 바꿔도 같은 경로를 갱신한다(AUD-08). 경로를 바꾸려면 철회 뒤 다시 발행한다.
+- 자산 경로: `<assets_dir>/<PublishAsset.publish_name>`(15.7). 내용 주소 이름이라 여러 글이 같은 파일을 함께 쓴다. Markdown 안의 주소는 글 파일 위치 기준 상대 경로이며 A07이 `asset_paths[asset_id]`로 넘긴다(예: 글 `posts/a.md`, 자산 `posts/assets/1a2b-x.png` → `assets/1a2b-x.png`).
+- `file_url`: `https://github.com/<owner>/<repo>/blob/<branch>/<구간별 percent-encoding한 path>`.
+- 파일 내용: front matter + 빈 줄 + A04 `convert({source: "JSON", target: "MARKDOWN", profile: "GITHUB_REPOSITORY_VIEW", document, asset_paths})`의 `content`. UTF-8, LF, 끝 개행 하나. front matter는 아래 키를 이 순서로, 값은 JSON 문자열 표기(큰따옴표, `json.dumps(ensure_ascii=False)`)로 쓴다. 발행 시각처럼 요청마다 달라지는 값은 넣지 않는다(같은 revision·같은 대상이면 같은 바이트).
+
+```yaml
+---
+title: "글 제목"            # 비어 있으면 "제목 없음"
+slug: "geul-jemok"
+post_id: "<uuid>"
+revision: 12
+category: "대분류/소분류"   # 분류가 없으면 줄 자체를 생략
+tags: ["태그1", "태그2"]    # 정규화 이름 오름차순, 없으면 []
+created_at: "2026-12-01T03:00:00Z"
+updated_at: "2026-12-12T01:23:45Z"
+---
+```
+
+- 값의 원천은 A03 `read_post_meta`(13.10의 "S4 추가")다. 미리보기는 현재 revision에만 만들므로 현재 메타가 곧 그 revision의 메타다.
+
+### 17.4 발행 미리보기와 승인 hash (AUD-P1-01)
+
+`POST /publish/previews`(`PublishPreviewRequest`)가 발행 전 단계 전체를 맡는다. 처리 순서: 활성 대상 확인(없으면 409 `A07_NOT_CONFIGURED`) → `authorized_post(allow_trashed=False)`(휴지통 글은 발행할 수 없다, 409 `A03_POST_TRASHED`) → `revision == Post.revision`이고 1 이상(아니면 409 `REVISION_CONFLICT`. Drive 동기화 여부는 보지 않는다) → `read_document` → 경로 결정 → `prepare_publish_assets(문서의 asset_ids 전부)` → A04 변환 → 파일 목록과 hash 계산 → GitHub에서 branch head와 각 경로의 현재 blob 조회 → issue 판정 → `PublishPreview` 저장(Markdown 바이트 포함) → 201.
+
+- 본문에 쓰인 자산은 **전부** 파일 목록에 들어간다(하나라도 빠지면 A04가 BLOCKING `A04_ASSET_PATH_MISSING`을 낸다). 사용자의 "자료 선택"은 이 목록을 보고 승인하는 것이다. 연결된 참고 자료와 본문에 없는 자산은 발행되지 않는다.
+- `preview_hash`는 서버(A07)만 계산한다. 입력은 다음 객체의 RFC 8785 canonical JSON이고 SHA-256 hex다.
+
+```json
+{"v": 1, "post_id": "…", "revision": 12, "content_hash": "…", "destination_id": "…", "mode": "DIRECT",
+ "converter_version": "1.0.0+schema.1",
+ "files": [{"path": "posts/a.md", "sha256": "…", "size": 1234}, {"path": "posts/assets/1a2b-x.png", "sha256": "…", "size": 999}]}
+```
+
+  `files`는 `path` 오름차순이다. 경고·issue·기준 commit은 입력이 아니다(경고는 같은 입력에서 항상 같고, branch는 계속 움직인다).
+- 발행 요청은 `POST /jobs`(`kind=GITHUB_PUBLISH`, `post_id`, `revision`, `destination_id`, `approved_preview_hash`, `approved_asset_ids`, `idempotency_key`)다. `approved_preview_hash`는 미리보기 응답의 `preview_hash`, `approved_asset_ids`는 `asset_ids`를 그대로 보낸다. WARNING 경고·issue의 승인은 이 hash를 보내는 것으로 한다(화면은 경고 목록, 파일 목록, 저장소 공개 여부를 보이고 확인 표시를 받은 뒤에만 보낸다).
+- 접수 조건(`validate_github_publish`, 접수 트랜잭션 안, 외부 호출 없음): 그 사용자·글·revision·대상·hash의 미리보기가 있고 만료되지 않음, `blocked=false`(아니면 422 `A07_PREVIEW_BLOCKED`), `Post.revision == revision`이고 휴지통 아님, 대상이 지금도 활성, 서버의 `converter_version`이 미리보기와 같음, `approved_asset_ids` 집합이 미리보기와 같음, 연결 `CONNECTED`. 어긋나면 409 `A07_PREVIEW_STALE`(`details.reason`: `NOT_FOUND`·`EXPIRED`·`REVISION_CHANGED`·`DESTINATION_CHANGED`·`CONVERTER_CHANGED`·`ASSETS_CHANGED`)이고 화면은 미리보기를 다시 만든다. 통과하면 미리보기에 작업을 묶고 `Publication`을 `PUBLISHING`으로 둔다.
+- 접수 뒤에는 글이 더 바뀌어도 승인한 내용이 그대로 발행된다. 실행기는 본문을 다시 읽거나 다시 변환하지 않고 저장된 미리보기의 바이트를 쓴다(승인한 것과 올라가는 것이 같음을 보장하고, snapshot 정리와 무관해진다).
+- 미리보기 보관: 쓰이지 않은 것은 24시간(`AIBW_PUBLISH_PREVIEW_TTL_SECONDS`) 뒤 삭제. 작업에 묶인 것은 작업이 SUCCESS·CANCELLED가 되면 Markdown 바이트를 지우고, FAILED·REVIEW_REQUIRED인 동안은 재시도를 위해 둔다. 정리는 미리보기 생성 요청 때 함께 한다(별도 주기 작업 없음).
+- issue 코드(`PublishPreview.issues`, 등급은 9.3과 같은 뜻):
+
+| 코드 | 등급 | 조건 |
+|---|---|---|
+| `A07_PATH_OCCUPIED` | BLOCKING | 처음 발행인데 그 경로에 이미 파일이 있음(slug를 바꿔야 함) |
+| `A07_ASSET_TOO_LARGE` | BLOCKING | 자산 하나가 25 MiB 초과(`AIBW_PUBLISH_ASSET_MAX_BYTES`) 또는 합계 50 MiB 초과(`AIBW_PUBLISH_TOTAL_MAX_BYTES`) |
+| `A07_TOO_MANY_ASSETS` | BLOCKING | 자산 40개 초과 |
+| `A07_ASSET_UNAVAILABLE` | BLOCKING | 자산 바이트를 읽을 수 없음(15.4의 503) |
+| `A07_REMOTE_MODIFIED` | WARNING | 발행된 파일이 밖에서 바뀌었거나 없어짐(실행 때 확인 절차로 이어짐, 17.6) |
+| `A07_REPO_PUBLIC` | WARNING | 공개 저장소다. 누구나 글과 자산을 볼 수 있다 |
+| `A07_OPEN_PR_EXISTS` | WARNING | 이 글의 열린 PR이 있다. 새로 발행하면 PR이 하나 더 생긴다 |
+| `A07_IMAGE_METADATA` | INFO | 이미지의 촬영 정보(EXIF)는 지워지지 않는다 |
+| `A07_REPO_PRIVATE`, `A07_OTHER_DESTINATION`, `A07_VERSION_NOT_PRESERVED` | INFO | 비공개 저장소 안내, 다른 대상에도 발행물이 있음, Drive 미연결로 발행 버전이 보존되지 않음 |
+
+### 17.5 GitHub 어댑터 (`apps/publish/adapters/`)
+
+```python
+@dataclass(frozen=True)
+class RepoInfo:
+    owner: str
+    name: str
+    private: bool
+    default_branch: str
+    can_push: bool
+    html_url: str
+
+@dataclass(frozen=True)
+class BranchHead:
+    name: str
+    commit_sha: str
+    tree_sha: str
+    protected: bool
+
+@dataclass(frozen=True)
+class TreeChange:
+    path: str
+    blob_sha: str | None               # None = 삭제
+
+@dataclass(frozen=True)
+class PullRequest:
+    number: int
+    state: Literal["OPEN", "CLOSED"]
+    merged: bool
+    merge_commit_sha: str | None
+    head_branch: str
+    base_branch: str
+    html_url: str
+
+class GitHubAdapter(Protocol):         # 소유자 한 명에 묶인 객체. 토큰은 A10 get_access_token(owner_id, "GITHUB")
+    def viewer(self) -> str: ...                                                        # login
+    def list_repositories(self, *, page: int = 1, per_page: int = 50) -> tuple[list[RepoInfo], bool]: ...   # (목록, 다음 쪽 있음)
+    def get_repository(self, owner: str, repo: str) -> RepoInfo: ...
+    def get_branch(self, owner: str, repo: str, branch: str) -> BranchHead: ...
+    def get_blob_sha(self, owner: str, repo: str, ref: str, path: str) -> str | None: ...                   # 없으면 None
+    def get_blob(self, owner: str, repo: str, blob_sha: str, *, max_bytes: int = 3 * 1024 * 1024) -> bytes: ...
+    def create_blob(self, owner: str, repo: str, content: bytes) -> str: ...
+    def create_tree(self, owner: str, repo: str, *, base_tree_sha: str, changes: Sequence[TreeChange]) -> str: ...
+    def create_commit(self, owner: str, repo: str, *, message: str, tree_sha: str, parent_sha: str) -> str: ...
+    def update_branch(self, owner: str, repo: str, branch: str, commit_sha: str) -> None: ...               # 항상 force=false
+    def create_branch(self, owner: str, repo: str, branch: str, commit_sha: str) -> None: ...
+    def get_branch_sha(self, owner: str, repo: str, branch: str) -> str | None: ...
+    def find_pull_request(self, owner: str, repo: str, *, head_branch: str, base_branch: str) -> PullRequest | None: ...
+    def create_pull_request(self, owner: str, repo: str, *, title: str, body: str, head_branch: str, base_branch: str) -> PullRequest: ...
+    def get_pull_request(self, owner: str, repo: str, number: int) -> PullRequest: ...
+
+def get_adapter(owner_id: UUID) -> GitHubAdapter: ...   # AIBW_EXTERNAL_MODE에 따라 github_api 또는 fake_github
+```
+
+어댑터 예외: `GitHubNotFound`, `GitHubAuthError`(401), `GitHubForbidden(reason)`(한도 초과가 아닌 403), `GitHubRateLimited(retry_after_seconds)`, `GitHubConflict`(fast-forward 아님, 이미 있는 branch), `GitHubProtected`(보호된 branch에 대한 쓰기 거부), `GitHubInvalid`(그 밖의 422), `GitHubUnavailable`(5xx·네트워크), `GitHubTimeout`.
+
+- `github_api.py`(실제): 표준 라이브러리 `urllib`로 GitHub REST API(`https://api.github.com`, `AIBW_GITHUB_API_BASE`로 바꿀 수 있음)를 부른다. 새 의존성 없음. 헤더 `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `User-Agent: ai-blog-workspace`, `Authorization: Bearer <token>`. 대응: `viewer` = `GET /user`, 목록 = `GET /user/repos?affiliation=owner,collaborator,organization_member&sort=full_name&per_page=50&page=n`(`permissions.push`), `GET /repos/{o}/{r}`, `GET /repos/{o}/{r}/branches/{b}`, blob 조회 = `GET /repos/{o}/{r}/contents/{path}?ref=`(`sha`만 씀, 404 → None), 내용 = `GET /repos/{o}/{r}/git/blobs/{sha}`, `POST …/git/blobs`(base64), `POST …/git/trees`(`base_tree`, 삭제는 `sha: null`), `POST …/git/commits`, `PATCH …/git/refs/heads/{b}`(`force: false`), `POST …/git/refs`, `GET …/git/ref/heads/{b}`, `GET …/pulls?head={o}:{b}&base=&state=all`, `POST …/pulls`, `GET …/pulls/{n}`. 연결 5초·응답 30초 제한, 요청 하나에 재시도 없음(재시도는 A09), 다른 host로의 redirect를 따르지 않는다. 한도 판정: 429, 또는 403이면서 `x-ratelimit-remaining: 0`이거나 `retry-after`가 있음(대기는 `retry-after`, 없으면 `x-ratelimit-reset - now`, 상한 3600초). 토큰·응답 원문을 로그에 쓰지 않는다.
+- `fake_github.py`(TEST 전용, 7절 규칙): `settings.AIBW_DATA_DIR / "fake_github" / <owner_id> /` 아래에 저장소별 `repo.json`, `refs.json`, `pulls.json`, `objects/{blobs,trees,commits}/<sha>`를 둔다. blob SHA는 실제 git 방식(`sha1("blob <길이>\0" + 바이트)`)으로 계산하고, `update_branch`는 새 commit의 조상에 현재 head가 없으면 `GitHubConflict`를 낸다. 같은 Protocol과 같은 계약 시험을 통과한다. 시험 조작 함수: `seed_repository(owner_id, owner, repo, *, private, default_branch, can_push=True, files=None)`, `inject_fault(owner_id, op, error, times=1)`(`TIMEOUT`·`AUTH`·`RATE_LIMIT`·`FORBIDDEN`·`NOT_FOUND`·`UNAVAILABLE`·`CONFLICT`·`PROTECTED`·`LOST_RESPONSE`), `external_commit(owner_id, owner, repo, branch, changes)`, `merge_pull_request(…, number)`, `close_pull_request(…, number)`, `protect_branch(…)`.
+
+| GitHub 응답 | 작업 안에서 | HTTP operation에서(설정 저장, 저장소 목록, 미리보기, refresh, 원격 조회) |
+|---|---|---|
+| 401 | `report_connection_result(AUTH_FAILED)` 뒤 `A10_CONNECTION_REAUTH_REQUIRED`(FAILED) | 같은 보고 뒤 409 `A10_CONNECTION_REAUTH_REQUIRED` |
+| 한도 초과(위 판정) | `RATE_LIMITED`(`details.retry_after_seconds`), `report_connection_result(ERROR, "RATE_LIMITED")` | 429 `RATE_LIMITED`(`Retry-After`) |
+| 403 그 밖 | `NeedsReview(PERMISSION_CHANGED, options=(RETRY,))` | 502 `A07_GITHUB_PERMISSION_DENIED` |
+| 보호된 branch 쓰기 거부 | `A07_BRANCH_PROTECTED`(FAILED, PR 방식 안내) | 해당 없음 |
+| 404(저장소·branch) | `A07_DESTINATION_UNAVAILABLE`(FAILED) | 설정 저장은 422 `A07_REPO_NOT_FOUND`·`A07_BRANCH_NOT_FOUND`, 그 밖(미리보기·재확인·원격 조회)은 409 `A07_NOT_CONFIGURED`(`details.reason=DESTINATION_UNAVAILABLE`) |
+| fast-forward 아님 | 실행기 안에서 3회까지 다시 읽고 다시 만든 뒤 `A07_BRANCH_MOVED`(재시도 대상) | 해당 없음 |
+| 5xx, 네트워크 | `EXTERNAL_SERVICE_ERROR`(재시도), 마지막 시도면 `report_connection_result(ERROR)` | 502 `EXTERNAL_SERVICE_ERROR` |
+| 시간 초과 | `A07_GITHUB_API_TIMEOUT`(재시도. 다음 실행이 원격을 먼저 조회) | 504 `A07_GITHUB_API_TIMEOUT` |
+
+성공한 작업·요청은 `report_connection_result(OK)`를 부른다.
+
+### 17.6 작업과 실행기 (C09-JOB 사용)
+
+`PublishConfig.ready()`에서 둘을 등록한다(`apps/publish/handlers.py`). 둘 다 `client_requestable=True`, `supersede_pending=False`, `max_attempts=5`, `concurrency_key = "post:<post_id>:publish:<destination_id>"`(10.2).
+
+`GITHUB_PUBLISH` 단계(체크포인트 이름):
+
+1. `load_preview`: 묶인 미리보기를 읽고 Markdown 바이트의 SHA-256을 확인한다. 없으면 `A07_PREVIEW_STALE`로 FAILED.
+2. `check_remote`: `get_branch`(head)와 글 경로·자산 경로의 `get_blob_sha`. 글 파일의 원격 blob을 `R`, 기록된 `Publication.blob_sha`를 `P`, 이번에 쓸 blob을 `N`이라 할 때: `R == N`이고 자산도 모두 있으면 이미 반영된 것이므로 4를 건너뛰고 5로 간다(응답을 잃은 자기 쓰기, 또는 변화 없음). `R`이 없고 `P`도 없으면 새 파일. `R == P`면 정상 갱신. 그 밖에는 확인을 낸다: 기록이 없는데 파일이 있음 → `NeedsReview(CONFLICT)`, 기록과 다르게 바뀜 → `EXTERNAL_MODIFIED`, 기록은 있는데 파일이 없음 → `EXTERNAL_DELETED`. 선택지는 모두 `KEEP_MINE`(승인한 내용으로 쓴다. 새 commit을 head 위에 쌓을 뿐 덮어쓰기 push가 아니다)·`ABORT`다. `ACCEPT_REMOTE`는 없다(GitHub의 Markdown을 본문으로 되가져오지 않는다).
+3. `upload_blobs`: branch에 같은 blob이 없는 파일마다 `create_blob`. 자산 바이트는 A06 `read_asset_bytes`로 읽고 미리보기의 `sha256`과 다르면 `A07_PREVIEW_STALE`. blob은 내용 주소라 다시 만들어도 같다.
+4. `commit`: `create_tree(base_tree=head.tree_sha, 바뀌는 파일만)` → `create_commit(parent=head)` → DIRECT면 `update_branch`, PR이면 `create_branch(pr_branch)` 뒤 `find_pull_request` 또는 `create_pull_request`. `ctx.check_cancelled()`는 이 단계 직전에만 부른다. DIRECT에서 fast-forward가 아니면 2부터 다시 한다(3회). 체크포인트 결과: `{commit_sha, base_commit_sha}` 또는 `{commit_sha, pr_branch, pr_number}`.
+5. `verify`: DIRECT는 branch에서 각 경로의 `get_blob_sha`가 기대값과 같은지 본다(다르면 `A07_VERIFY_MISMATCH`, 재시도 대상). PR은 PR이 열려 있고 head가 우리 commit인지 본다.
+6. `record`: 한 DB 트랜잭션에서 `Publication`과 `PublishEvent`를 갱신한다. DIRECT: `state=PUBLISHED`, `published_revision`, `content_hash`, `blob_sha`, `commit_sha`(우리가 만든 commit, 2에서 건너뛴 경우는 그때의 branch head), `assets`, `remote_state=IN_SYNC`, 그리고 **A03 `set_published_revision`**(17.7). PR: `state=PR_OPEN`, `pr_*`(`published_revision`은 그대로). `Done({"post_id", "revision", "destination_id", "path", "state", "commit_sha", "pr_number"})`.
+
+- PR branch 이름: `aibw/publish/<post_id 앞 8자>-r<revision>-<preview_hash 앞 8자>`(철회는 `aibw/unpublish/<post_id 앞 8자>-<approved_paths hash 앞 8자>`). 요청마다 정해지므로 재시도가 같은 branch·같은 PR을 다시 찾는다. branch가 이미 있고 다른 commit을 가리키면 그 branch의 tree에 우리 blob이 모두 있는지 확인해 그대로 쓰고, 아니면 FAILED다(지우거나 force 하지 않는다).
+- commit 메시지: `docs(post): publish "<제목 60자>" (r<revision>)` + 빈 줄 + `post_id: <uuid>`. 철회는 `docs(post): unpublish "<제목>"`. PR 제목은 첫 줄과 같고 본문에 경로와 파일 목록을 적는다. 본문·토큰은 넣지 않는다.
+- 발행 버전(PUBLISHED) 보존 시점(14.8에서 넘어온 항목): **접수 때** 한다. `validate_github_publish`가 같은 트랜잭션의 savepoint 안에서 A05 `request_preserve_version(owner, post, revision, label="PUBLISHED", note="발행 요청: <owner>/<repo>@<branch>", idempotency_key=uuid5(작업 키))`를 부른다. 접수 때는 `revision == Post.revision`이 보장되므로 A05가 받아 줄 수 있고, 발행을 기다리는 사이 글이 더 저장·동기화돼도 그 revision의 원본이 남는다. A05·A10 오류(Drive 미연결 등)면 savepoint만 되돌리고 발행 접수는 계속하며 `version_preserved=false`로 적는다(발행은 Drive 상태와 독립). 따라서 `Version.labels`의 `PUBLISHED`는 "발행이 **접수된** revision의 보존본"이고, 실제 발행 성공 여부와 commit은 A07 기록에서 revision으로 찾는다(4절). 발행이 끝내 실패하면 그 보존본은 남는다(지우는 operation 없음).
+
+`GITHUB_UNPUBLISH`: 요청은 `post_id`, `destination_id`, `approved_paths`, `idempotency_key`다(`revision` 없음). 글이 영구 삭제된 뒤에도 되므로 `authorized_post`를 쓰지 않고 `Publication`의 소유로 검사한다.
+
+- 접수 조건: 그 글·대상의 `Publication`이 있고 `path`가 있음(없으면 409 `A07_NOT_PUBLISHED`), `approved_paths` 집합이 지금 계산한 `removable_paths`와 같음(아니면 409 `A07_UNPUBLISH_PATHS_STALE`, `details.paths`), 연결 `CONNECTED`. `removable_paths`는 글 파일 경로와, 이 발행이 올린 자산 중 **같은 대상의 다른 `Publication`(branch에 발행물이 있는 것)이 쓰지 않는** 자산 경로다(AUD-11: 공유 자료 보호).
+- 단계: `check_remote`(모두 이미 없으면 5로. 글 파일이 기록과 다르게 바뀌었으면 `NeedsReview(EXTERNAL_MODIFIED)`, `KEEP_MINE` = 그래도 삭제) → `commit`(삭제 tree → commit → DIRECT는 `update_branch`, PR은 branch와 PR) → `verify`(DIRECT: 경로가 branch에 없음) → `record`(DIRECT: `state=UNPUBLISHED`, `published_revision=null`, `set_published_revision` 재계산. PR: `state=PR_OPEN`, `operation=UNPUBLISH`).
+- 과거 commit에 내용이 남는다는 점을 확인 화면에 적는다. 이력 재작성은 하지 않는다.
+
+`review.details`의 키(두 종류 공통, 본문·토큰 없음, 없는 값은 null):
+
+| 키 | 값 |
+|---|---|
+| `target` | `POST_FILE` |
+| `post_id`, `local_title`, `destination_id`, `destination_label` | 글과 대상(`owner/repo@branch`) |
+| `path`, `mode`, `operation` | 경로, `DIRECT`·`PR`, `PUBLISH`·`UNPUBLISH` |
+| `job_revision`, `published_revision` | 이 작업의 revision, 지금 branch에 있는 것으로 기록된 revision |
+| `preview_id` | 승인한 내용(`GET /publish/previews/{id}`의 `markdown`). 철회는 null |
+| `expected_blob_sha`, `new_blob_sha` | 기록된 blob, 이번에 쓸 blob |
+| `remote_state` | `MODIFIED`, `MISSING`, `OCCUPIED` |
+| `remote_blob_sha`, `remote_commit_sha`, `remote_size_bytes` | 확인 시점의 원격 파일과 branch head |
+
+- 비교 화면의 외부 본문 조회: `GET /publish/remote?post_id=&destination_id=`(`PublishRemoteFile`). 그때 GitHub에서 읽으며 아무것도 바꾸지 않는다. 내용은 글자로만 보인다(렌더링하지 않음).
+- 결정 실행(`ctx.resolution`): 다시 `get_blob_sha`를 해서 `remote_blob_sha`와 다르면 결정을 적용하지 않고 새 `details`로 다시 `NeedsReview`를 낸다. `OUTCOME_UNKNOWN`의 `RETRY`는 `check_remote`부터 다시 한다(자기 쓰기 판별로 중복 commit이 생기지 않는다).
+
+### 17.7 상태, 재확인, 이력 (AUD-P2-25)
+
+`PublishStatus.state`(글·대상 한 쌍의 마지막 작업 기준):
+
+| `state` | 뜻 | `published_revision` |
+|---|---|---|
+| `NOT_PUBLISHED` | 기록 없음 | null |
+| `PUBLISHING` | 발행 또는 철회 작업이 대기·실행·재시도 중(`operation`으로 구분) | 이전 값 |
+| `REVIEW_REQUIRED`, `FAILED` | 마지막 작업이 확인 대기·실패 | 이전 값 |
+| `PR_OPEN` | PR이 열려 있음. 발행 완료가 아니다 | 이전 값(처음이면 null) |
+| `PR_CLOSED` | PR이 병합 없이 닫힘. 다시 발행하려면 새 미리보기부터 | 이전 값 |
+| `PUBLISHED` | 그 revision이 branch에 있음을 확인함 | 그 revision |
+| `UNPUBLISHED` | 철회했거나 밖에서 지워진 것을 확인함 | null |
+
+- `GET /publish/status`는 DB만 읽는다. 글 단위 조회 때 `last_job_id`의 실제 작업 상태(`jobs.interfaces.get_job`)와 맞춘다(취소·강제 종료 반영, 14.6과 같은 방식). `outdated`는 글이 있고 `Post.revision > published_revision`일 때 true다.
+- 재확인 `POST /publish/status/refresh`(동기, GitHub 호출): 활성 작업이 있으면 409 `A07_OPERATION_ACTIVE`. 그 밖에는 아래를 한 번에 본다.
+
+| 기록 상태 | GitHub에서 본 것 | 결과 |
+|---|---|---|
+| `PR_OPEN`(발행) | 병합됨, branch의 글 파일 blob이 승인한 것과 같음 | `PUBLISHED`, `published_revision`·`blob_sha`·`commit_sha`(병합 commit) 기록, `set_published_revision`, 이력 `PR_MERGED` |
+| `PR_OPEN`(발행) | 병합됐는데 branch의 내용이 다름(병합 뒤 수정 등) | `PUBLISHED`로 하되 `remote_state=MODIFIED`, 이력 `PR_MERGED`·`EXTERNAL_MODIFIED` |
+| `PR_OPEN`(철회) | 병합됨, 경로가 branch에 없음 | `UNPUBLISHED`, 이력 `PR_MERGED` |
+| `PR_OPEN` | 닫힘, 병합 안 됨 | `PR_CLOSED`, 이력 `PR_CLOSED`. `published_revision`은 그대로 |
+| `PR_OPEN` | 아직 열림 | 변화 없음 |
+| `PUBLISHED` | 글 파일이 없음 | `UNPUBLISHED`, `remote_state=MISSING`, `published_revision=null`, 이력 `EXTERNAL_REMOVED`(GitHub에서 직접 지운 경우의 상태 맞춤, AUD-P2-28) |
+| `PUBLISHED` | blob이 기록과 다름 | `PUBLISHED` 유지, `remote_state=MODIFIED`, 이력 `EXTERNAL_MODIFIED`(다음 발행 때 17.6의 확인으로 이어짐) |
+
+- 재확인의 계기: 주기 작업은 두지 않는다(새 서비스 없음). ① 사용자의 "새로고침" 버튼 ② A07 화면과 편집기의 발행 정보가 `PR_OPEN` 글을 보일 때 `last_checked_at`이 10분보다 오래됐으면 화면이 한 번 부른다(글마다 60초에 한 번 이하). 홈의 집계는 마지막 확인 기준이며 `PublishSummary`는 외부를 부르지 않는다.
+- **`set_published_revision` 호출 지점**(13.9에서 넘어온 항목): A07만 부른다. ① `GITHUB_PUBLISH`의 `record`(DIRECT) ② `GITHUB_UNPUBLISH`의 `record`(DIRECT) ③ 재확인이 `PUBLISHED`·`UNPUBLISHED`로 바꿀 때. 넘기는 값은 그 글의 모든 `Publication` 중 `published_revision`의 최댓값(없으면 None)이다. 글이 이미 영구 삭제됐으면(`NOT_FOUND`) 건너뛴다. 같은 DB 트랜잭션에서 부른다.
+- 홈과 이력(11.2에서 넘어온 항목): 홈의 발행 상태는 `GET /publish/summary`(`PublishSummary`: 연결 상태, 활성 대상, 상태별 수, 최근 이력 5개), "발행 이력" 화면은 `GET /publish/history`(`PublishEvent`, `(created_at desc, id desc)`, `limit` 기본 50·최대 100, `post_id`·`destination_id` 필터)다. `Dashboard.published_current`(A03)와 `counts.published_current`는 같은 원천(`published_revision`)에서 나오지만 후자는 활성 대상만 센다.
+- 영구 삭제된 글(4절): `Publication`·`PublishEvent`는 남고 `PublishStatus.post_exists=false`, `title`은 기록된 제목이다. `GITHUB_UNPUBLISH`와 재확인은 계속 된다.
+
+### 17.8 공개 인터페이스 (`apps/publish/interfaces.py`, C07-PUBLISH)
+
+```python
+def publish_status(owner_id: UUID, post_id: UUID, destination_id: UUID | None = None) -> PublishStatusView: ...   # DB만
+def post_publications(owner_id: UUID, post_id: UUID) -> list[PublishStatusView]: ...     # S5 POST_DELETE 확인 화면: 대상·경로 안내
+def publish_summary(owner_id: UUID) -> PublishSummaryView: ...                           # A11
+def has_active_publish_job(owner_id: UUID, post_id: UUID) -> bool: ...                   # S5: 영구 삭제 전 검사
+```
+
+발행·철회의 실행은 인터페이스 함수가 아니라 `POST /jobs`와 등록된 실행기로만 한다. 3절 C07-PUBLISH의 `publish(prepared files, …)`·`unpublish(…)`·`list_repositories()`는 이 절의 operation과 실행기로 대체한다.
+
+### 17.9 시험 추적
+
+A07-R01(저장소 목록·직접 입력, 없는 저장소·push 불가·없는 branch, 경로 제약, 대상 변경 뒤 id 재사용과 과거 대상 보존, 다른 저장소 쓰기 차단), A07-R02(DIRECT: 글+자산 한 commit, 상대 경로, 같은 경로 갱신, 제목을 바꿔도 같은 경로, 밖에서 바뀐 파일 확인과 두 결정, fast-forward 아님 재시도), A07-R03(PR: 재시도에 PR 하나, `PR_OPEN`은 `published_revision`을 올리지 않음, 병합·닫힘 재확인), A07-R04(승인 뒤 글이 바뀌어도 승인한 바이트가 올라감, 낡은 미리보기 409, BLOCKING 422, 응답 유실 뒤 중복 commit 없음, 401 → 재인증 상태, 한도 재시도, 실패 시 기존 발행물 그대로), A07-R06(재발행, 미발행 수정 비노출, 철회 경로 승인, 공유 자산 보존, 영구 삭제 뒤 철회, 수동 삭제 뒤 재확인). A07-R05(실제 저장소)는 STAGING에서 하며 미검증으로 기록한다.
+
+### 17.10 미검증 항목 (실계정 필요, STAGING에서 확인)
+
+OAuth App 토큰(`repo` scope)으로 위 호출이 모두 되는지, 보호된 branch에 대한 `PATCH git/refs`의 실제 응답 코드와 문구, 한도 초과 응답의 헤더 조합, base64 blob 생성의 실제 크기 한도(25 MiB 자산이 통과하는지), 한글 경로의 `contents` 조회와 `file_url` 표시, 조직 저장소의 OAuth App 접근 제한, front matter·수식·Mermaid·alert·표의 GitHub 저장소 화면 표시(AUD-01, A04-R05).
+
+## 18. A08 지식 그래프 계약 (AUD-P2-27, S4 계약 보강, 작성자 제안)
+
+2026-12-12, 계약 v0.6. A08에 관해 이 절이 4절의 요약과 다르면 이 절을 따른다. 스키마는 `Relation`·`RelationWrite`·`RelationPatch`·`RelationPage`·`Graph`·`GraphNode`다. 폴더는 `backend/apps/graph/`, `frontend/src/modules/a08/`다.
+
+### 18.1 관계
+
+테이블 `Relation`: `id`, `owner`, `type`, `source_id`, `target_id`(둘 다 글 UUID 열, FK 아님), `label`, `note`, 생성·수정 시각. `(owner, type, source_id, target_id)` unique.
+
+| 종류 | 방향 | 읽는 법(source → target) |
+|---|---|---|
+| `PRE_REQUISITE` | 있음 | source는 target의 선행 지식이다(source를 먼저 읽는다) |
+| `SUBCONCEPT` | 있음 | source는 target의 하위 개념이다 |
+| `TOOL` | 있음 | source는 target을 구현·실습할 때 쓰는 도구다 |
+| `RELATED` | 없음 | 두 글이 관련 있다 |
+
+- `RELATED` 정규화: 저장 전에 두 UUID를 소문자 문자열로 비교해 작은 쪽을 `source_id`로 둔다. 응답도 정규화된 순서이고 `directed=false`다.
+- 자기 연결(`source_id == target_id`)은 422 `A08_SELF_RELATION`.
+- 중복: 정규화한 `(type, source, target)`이 이미 있으면 409 `A08_RELATION_DUPLICATE`(`details.existing_id`). DB unique 제약으로 동시 요청도 하나만 성공한다. 같은 두 글 사이에 종류가 다른 관계는 함께 둘 수 있고, 방향 있는 종류의 역방향 한 쌍(A→B와 B→A)도 허용한다(순환 허용. 선행 관계의 순환 경고는 화면이 받은 간선으로 판단하며 서버는 막지 않는다).
+- 만들 때: 두 글 모두 `authorized_post(allow_trashed=False)`(남의 글·없는 글 404, 휴지통 글 409 `A03_POST_TRASHED`). 한도는 소유자별 20,000개, 글 하나에 200개(422 `A08_LIMIT_EXCEEDED`). `label` 50자·`note` 500자, 앞뒤 공백 제거 후 빈 값은 null. 중복 방지 키는 없다(unique 제약으로 충분).
+- 변경(`RelationPatch`): `type`, `label`, `note`, `reverse`(방향 있는 종류의 방향 뒤집기, `RELATED`에는 422) 중 하나 이상. `type`을 `RELATED`로 바꾸면 다시 정규화한다. 결과가 다른 관계와 겹치면 409. 끝점 교체는 삭제 후 생성으로 한다.
+- 응답의 `source_title`·`target_title`은 조회 시점의 제목이다(A03 `list_post_summaries`). 제목이 바뀌어도 관계는 UUID로 이어진다.
+
+### 18.2 삭제·보관된 글
+
+- 휴지통 글과 그 글이 끝점인 관계는 그래프·목록에서 숨긴다(행은 그대로 둔다). 글을 복원하면 다시 보인다. 휴지통 글에 대한 새 관계는 만들 수 없고, 숨겨진 관계의 변경·삭제는 ID를 알면 된다.
+- 보관 글은 기본으로 보이고(`GraphNode.archived`로 표시) `include_archived=false`로 뺄 수 있다.
+- 영구 삭제(S5 `POST_DELETE`)는 `delete_post_relations`로 그 글이 끝점인 관계만 지운다. 상대 글은 그대로다(AUD-11). 끝점 글이 더는 없는 관계가 남아 있으면 조회에서 건너뛴다.
+
+### 18.3 그래프 조회 (`GET /graph`)
+
+| 방식 | 매개변수 | 범위 |
+|---|---|---|
+| 전체 | `post_id`·`category_id` 없음 | 관계가 있는 글 전부(`include_isolated=true`면 관계 없는 글도) |
+| 분류 | `category_id` | 그 분류와 소분류의 글(A03 `category_scope`). 간선은 양 끝이 모두 범위 안인 것 |
+| 중심 | `post_id` + `depth`(1~3, 기본 1) | 중심 글에서 방향을 무시한 너비 우선으로 `depth` 걸음 안의 글 |
+
+- `post_id`와 `category_id`를 함께 주거나 `post_id` 없이 `depth`를 주면 422 `VALIDATION_FAILED`. `types`(쉼표 구분)는 그 종류의 관계만 남긴다(중심 방식의 탐색도 그 종류만 따라간다). 글 검색은 서버 매개변수로 두지 않는다: 화면이 `GET /posts?q=`로 글을 찾아 중심 방식으로 연다.
+- 한도: 노드 `limit` 기본 300·최대 500, 간선 2,000. 넘으면 `truncated=true`이고 `total_nodes`·`total_edges`가 범위 전체의 수다. 자르는 순서는 결정적이다. 중심 방식은 깊이 오름차순, 같은 깊이 안에서는 `(updated_at desc, id)`. 전체·분류 방식은 `(범위 안 관계 수 desc, updated_at desc, id)`. 간선은 남은 노드 사이의 것만 `(updated_at desc, id)` 순으로 2,000개까지다. 화면은 잘렸음을 알리고 중심 방식이나 종류 필터로 좁히도록 안내한다. 중심 글이 휴지통이거나 남의 글이면 404·409(위와 같음).
+- `GraphNode`는 글 전체가 아니라 그리기에 필요한 필드만 준다. `degree`는 종류 필터를 적용한 그 글의 보이는 관계 수(잘린 상대 포함), `depth`는 중심 방식에서만 값이 있다.
+- 목록 대체 조회: `GET /graph/relations`(`RelationPage`, `(updated_at desc, id desc)`, `limit` 기본 50·최대 100, `post_id`·`type` 필터). 그래프 화면의 "목록으로 보기"와 키보드·화면 낭독기 사용의 기준이다.
+
+### 18.4 화면
+
+- 배치는 브라우저가 한다. 라이브러리는 `@xyflow/react` 13.x(2026-12-12 npm 조회 기준)이고 배치용 의존성은 더하지 않는다. 중심 방식은 깊이별 동심원, 전체·분류 방식은 분류별 묶음 격자로 놓는 결정적 함수를 A08이 가진다. 사용자가 옮긴 위치는 LocalStorage `aibw:<env>:<user_id>:a08:positions:v1`에 조회 범위별로 둔다(UI 배치이므로 4절에 맞음).
+- 방향 있는 관계는 화살표(source → target)와 종류별 선 모양·글자 표기로 구분하고 색만으로 구분하지 않는다. `RELATED`는 화살표가 없다. 범례에 18.1의 읽는 법을 적는다.
+- 노드를 누르면 우측 패널(등록된 `a08.graph`의 패널)에 제목·분류·상태, 그 글의 관계 목록, "글 열기"(`/posts/:postId/edit`), "이 글 중심으로 보기"를 보인다. 관계 추가·변경·삭제는 확인을 거쳐 요청하고 409·422의 `message`를 그대로 보인다.
+- 390px에서는 목록 보기를 기본으로 하고 그래프는 선택해서 연다. 빈 상태(관계 없음)·잘림·오류·로딩 상태를 가진다.
+
+### 18.5 공개 인터페이스 (`apps/graph/interfaces.py`)
+
+```python
+def delete_post_relations(owner_id: UUID, post_id: UUID) -> int: ...     # S5 POST_DELETE. 지운 수
+def post_relation_count(owner_id: UUID, post_id: UUID) -> int: ...       # S5 삭제 확인 화면
+```
+
+A08이 쓰는 A03 함수: `authorized_post`, `list_post_summaries`, `category_scope`(13.10의 "S4 추가"). 시험 추적: A08-R01(네 종류, `RELATED` 정규화, 자기 연결 422, 중복 409와 동시 요청, 남의 글 404, 뒤집기), A08-R02(세 방식, 깊이 1~3, 종류 필터, 한도와 `truncated`·전체 수, 결정적 순서), A08-R03(목록 대체 조회, 우측 패널, 키보드 조작, 390px), A08-R04(휴지통 숨김·복원 뒤 재표시, 제목 변경 뒤 같은 ID, 보관 글 표시, `delete_post_relations`).

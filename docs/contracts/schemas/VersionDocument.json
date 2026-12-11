@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/VersionDocument.json",
+  "title": "VersionDocument",
+  "type": "object",
+  "description": "Body of one preserved version, downloaded from Drive and verified against content_hash in this request.",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Document content hash: SHA-256 of the RFC 8785 canonical JSON of the normalized Document (same value as ConversionResult.output_hash of a JSON to JSON conversion). Never a hash of file bytes."
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "IMPORTANT",
+          "PUBLISHED"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 250
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "converter_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "document": {
+      "$ref": "Document.json"
+    },
+    "fetched_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "post_id",
+    "revision",
+    "content_hash",
+    "labels",
+    "title",
+    "created_at",
+    "converter_version",
+    "document",
+    "fetched_at"
+  ],
+  "additionalProperties": false
+}

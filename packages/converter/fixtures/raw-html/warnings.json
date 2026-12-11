@@ -1,0 +1,14 @@
+[
+  {
+    "severity": "WARNING",
+    "code": "A04_RAW_HTML_PRESERVED",
+    "path": "L1",
+    "message": "원시 HTML은 렌더링하지 않고 원문 그대로 보존했습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_INLINE_HTML_AS_TEXT",
+    "path": "L3",
+    "message": "문장 안의 HTML 태그는 글자 그대로 두었습니다."
+  }
+]

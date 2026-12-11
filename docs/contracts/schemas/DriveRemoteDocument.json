@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/DriveRemoteDocument.json",
+  "title": "DriveRemoteDocument",
+  "type": "object",
+  "description": "Current Drive original of a post, read live from Drive for the sync review comparison (MODULE_CONTRACTS.md section 14.7). revision, content_hash, title and document come from the remote file and are set only when it parses as PostOriginal and its document is valid.",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "NOT_CREATED",
+        "PRESENT",
+        "TRASHED",
+        "MISSING",
+        "UNREADABLE"
+      ],
+      "description": "NOT_CREATED = never uploaded; MISSING = the recorded file ID is gone or no longer accessible; UNREADABLE = present but not a valid PostOriginal."
+    },
+    "file_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "modified_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "size_bytes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "matches_synced": {
+      "type": "boolean",
+      "description": "True when the remote file is byte-identical to the last verified upload."
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "content_hash": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 250
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "document": {
+      "$ref": "Document.json"
+    },
+    "drive_revisions": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Newest first. Drive's own revision history, informational only: not application versions and not restorable through this API.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "modified_at",
+          "size_bytes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "fetched_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "post_id",
+    "state",
+    "file_id",
+    "modified_at",
+    "size_bytes",
+    "matches_synced",
+    "revision",
+    "content_hash",
+    "title",
+    "drive_revisions",
+    "fetched_at"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "PRESENT"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "document"
+        ]
+      },
+      "else": {
+        "properties": {
+          "document": false
+        }
+      }
+    }
+  ]
+}

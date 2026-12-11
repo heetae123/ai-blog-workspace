@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run every local check. Usage: scripts/check.sh [--audit]
 # Needs: backend/.venv (pip install -r backend/requirements-dev.txt), frontend/node_modules,
+# packages/converter/node_modules (npm ci),
 # and a TEST PostgreSQL reachable with the POSTGRES_* variables (backend/conftest.py defaults).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,6 +27,12 @@ step "contract: static checks"
 step "stub markers (TEST mode lists only)"
 "$PY" "$ROOT/scripts/check_stubs.py" --mode test
 
+step "converter (A04): typecheck, test, build (backend CLI and frontend alias use dist/)"
+cd "$ROOT/packages/converter"
+npm run typecheck
+npm run test
+npm run build
+
 step "backend: ruff, mypy, migrations, pytest"
 cd "$ROOT/backend"
 "$PY" -m ruff check .
@@ -45,6 +52,7 @@ if [ "$AUDIT" = 1 ]; then
   step "dependency audit (high+ blocks release)"
   "$PY" -m pip_audit -r "$ROOT/backend/requirements.txt" -r "$ROOT/tests/contract/requirements.txt"
   npm audit --audit-level=high
+  (cd "$ROOT/packages/converter" && npm audit --audit-level=high)
 fi
 
 printf '\nALL CHECKS PASSED\n'

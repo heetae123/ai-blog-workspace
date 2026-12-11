@@ -14,6 +14,8 @@ export class ApiError extends Error {
   readonly traceId: string | null
   readonly retryable: boolean
   readonly details: Record<string, unknown> | null
+  /** Parsed Retry-After header (seconds) when the server sent one, otherwise null. */
+  readonly retryAfterSeconds: number | null
 
   constructor(init: {
     status: number
@@ -22,6 +24,7 @@ export class ApiError extends Error {
     traceId?: string | null
     retryable?: boolean
     details?: Record<string, unknown> | null
+    retryAfterSeconds?: number | null
   }) {
     super(init.message)
     this.name = 'ApiError'
@@ -30,6 +33,7 @@ export class ApiError extends Error {
     this.traceId = init.traceId ?? null
     this.retryable = init.retryable ?? false
     this.details = init.details ?? null
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null
   }
 }
 
@@ -45,6 +49,12 @@ function isErrorBody(v: unknown): v is ApiErrorBody {
     typeof v.trace_id === 'string' &&
     typeof v.retryable === 'boolean'
   )
+}
+
+function parseRetryAfter(value: string | null): number | null {
+  if (value === null) return null
+  const n = Number(value.trim())
+  return Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null
 }
 
 export interface ApiFetchOptions extends Omit<RequestInit, 'body' | 'credentials'> {
@@ -151,6 +161,7 @@ export async function apiFetch<T = unknown>(
   }
 
   const headerTrace = response.headers.get('X-Trace-Id')
+  const retryAfterSeconds = parseRetryAfter(response.headers.get('Retry-After'))
   if (parsed && isErrorBody(json)) {
     throw new ApiError({
       status: response.status,
@@ -159,6 +170,7 @@ export async function apiFetch<T = unknown>(
       traceId: json.trace_id || headerTrace,
       retryable: json.retryable,
       details: isRecord(json.details) ? json.details : null,
+      retryAfterSeconds,
     })
   }
   if (PROXY_GATEWAY_STATUSES.has(response.status)) {

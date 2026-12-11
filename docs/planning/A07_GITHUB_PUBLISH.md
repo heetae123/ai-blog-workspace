@@ -45,3 +45,19 @@ A07-01 C 직접 커밋·PR 둘 다 / A07-02 B 단일 활성 저장소 설정 변
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S3·S4 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P1-01·AUD-P2-25·AUD-P2-28과 앞 단계에서 넘어온 항목(발행 이력·홈 집계, `set_published_revision` 호출 지점, 발행 버전 보존 시점, 확인 화면의 `review.details` 키와 외부 본문 조회)을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드)·17절, HTTP는 `../contracts/openapi.yaml`(v0.6.0)이 기준이며 이 절이나 위 1·2절과 다르면 계약을 따른다. 폴더는 `backend/apps/publish/`, `frontend/src/modules/a07/`다(위 1절의 `github_publish` 경로는 쓰지 않는다).
+
+- 대상(AUD-P1-01): `PublishDestination.id`가 `destination_id`다. `PUT /publish/settings`가 저장소 접근·push 권한·branch를 GitHub에서 확인한 뒤 만든다. 대상을 바꾸면 이전 것은 과거 대상으로 남고 기존 발행물은 옮기지 않는다. 경로는 스키마 패턴으로 제한하고 `assets_dir`는 `posts_dir` 아래여야 한다(17.2).
+- 미리보기(AUD-P1-01): `POST /publish/previews`가 현재 revision의 front matter + GitHub용 Markdown, 파일 목록(경로·hash), 경고, issue, `preview_hash`를 만들어 **서버에 저장**한다. 발행 요청(`POST /jobs`, `GITHUB_PUBLISH`)은 그 hash와 자산 목록을 그대로 보내고, 실행기는 저장된 바이트를 올린다(승인한 것과 올라가는 것이 같다). 조건이 달라지면 409 `A07_PREVIEW_STALE`(17.4).
+- 경로와 front matter: `<posts_dir>/<slug>.md`를 첫 발행 때 고정. 자산은 `<assets_dir>/<hash 16자>-<이름>.<확장자>`. front matter 키는 title·slug·post_id·revision·category·tags·created_at·updated_at(17.3).
+- 어댑터: `GitHubAdapter` Protocol을 `github_api.py`(`urllib`, Git Data API로 blob → tree → commit → ref, `force` 없음)와 `fake_github.py`(TEST, `settings.AIBW_DATA_DIR/fake_github/<owner_id>/`, 실패 주입·외부 commit·PR 병합/닫기 조작)가 구현한다. 쓰기는 `RepoClient(destination)`을 지나 대상 저장소로만 간다(17.2, 17.5).
+- 실행기: `GITHUB_PUBLISH` = `load_preview` → `check_remote` → `upload_blobs` → `commit` → `verify` → `record`. `GITHUB_UNPUBLISH` = `check_remote` → `commit` → `verify` → `record`, 승인한 경로(`removable_paths`)만 지우고 다른 글이 쓰는 자산은 남긴다. 밖에서 바뀐 파일은 `REVIEW_REQUIRED`(KEEP_MINE·ABORT)이고 비교용 본문은 `GET /publish/remote`(17.6).
+- 상태(AUD-P2-25): `PR_CLOSED`를 더했다. PR 병합·닫힘과 GitHub에서 직접 지운 경우는 `POST /publish/status/refresh`가 맞춘다(주기 작업 없음, 화면이 필요할 때 호출). `PR_OPEN`은 발행 완료가 아니다(17.7).
+- `set_published_revision`은 A07만 부른다(직접 발행·철회의 `record`, 재확인). 발행 버전(PUBLISHED) 보존은 발행 **접수 때** A05에 요청한다(17.6, 17.7).
+- 홈·이력: `GET /publish/summary`, `GET /publish/history`. 글의 영구 삭제 뒤에도 기록과 철회가 남는다(17.7).
+- 401 → `report_connection_result(AUTH_FAILED)`, 한도 초과 → `RATE_LIMITED` 재시도, 보호된 branch → `A07_BRANCH_PROTECTED`(17.5 표).
+- 시험 추적: A07-R01~R04·R06은 17.9. A07-R05(실제 저장소)와 17.10의 항목은 STAGING에서 하며 미검증으로 기록한다.
+- 남긴 것: `assets_dir`를 `posts_dir` 밖에 두기(A04 `asset_paths` 계약 변경 필요), 경로 직접 지정·이동, 열린 PR 자동 닫기, PR 상태 주기 확인, 발행 실패 시 PUBLISHED 보존본 정리.

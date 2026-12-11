@@ -10,7 +10,8 @@
     },
     "source_id": {
       "type": "string",
-      "format": "uuid"
+      "format": "uuid",
+      "description": "For RELATED the pair is stored normalized: source_id is the smaller UUID (lowercase string order)."
     },
     "target_id": {
       "type": "string",
@@ -23,17 +24,62 @@
         "SUBCONCEPT",
         "RELATED",
         "TOOL"
+      ],
+      "description": "Read as 'source is a <type> of target': PRE_REQUISITE = source is prerequisite knowledge for target, SUBCONCEPT = source is a sub-concept of target, TOOL = source is a tool used to build/practice target, RELATED = undirected."
+    },
+    "directed": {
+      "type": "boolean",
+      "description": "False exactly for RELATED."
+    },
+    "label": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 50
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "note": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 500
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source_title": {
       "type": "string"
+    },
+    "target_title": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
     }
   },
   "required": [
     "id",
     "source_id",
     "target_id",
-    "type"
+    "type",
+    "directed",
+    "label",
+    "note",
+    "source_title",
+    "target_title",
+    "created_at",
+    "updated_at"
   ],
   "additionalProperties": false
 }

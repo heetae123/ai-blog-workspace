@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "unsupportedBlock",
+        "attrs": {
+          "format": "markdown",
+          "raw": "---\ntitle: 제목\ntags: [a, b]\n---",
+          "reason": "A04_FRONT_MATTER_PRESERVED"
+        }
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 1
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "본문"
+          }
+        ]
+      }
+    ]
+  },
+  "asset_ids": []
+}

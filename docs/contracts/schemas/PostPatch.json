@@ -6,8 +6,13 @@
   "properties": {
     "title": {
       "type": "string",
-      "minLength": 1,
       "maxLength": 250
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\s/\\\\?#%]+$"
     },
     "category_id": {
       "anyOf": [
@@ -25,7 +30,9 @@
       "items": {
         "type": "string",
         "format": "uuid"
-      }
+      },
+      "maxItems": 20,
+      "uniqueItems": true
     },
     "editing_state": {
       "type": "string",
@@ -42,11 +49,61 @@
     },
     "base_revision": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Required when title, slug, category_id or tag_ids is present (these raise the revision). Ignored for flag-only changes."
     }
   },
-  "required": [
-    "base_revision"
-  ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "minProperties": 1,
+  "dependentRequired": {
+    "title": [
+      "base_revision"
+    ],
+    "slug": [
+      "base_revision"
+    ],
+    "category_id": [
+      "base_revision"
+    ],
+    "tag_ids": [
+      "base_revision"
+    ]
+  },
+  "anyOf": [
+    {
+      "required": [
+        "title"
+      ]
+    },
+    {
+      "required": [
+        "slug"
+      ]
+    },
+    {
+      "required": [
+        "category_id"
+      ]
+    },
+    {
+      "required": [
+        "tag_ids"
+      ]
+    },
+    {
+      "required": [
+        "editing_state"
+      ]
+    },
+    {
+      "required": [
+        "favorite"
+      ]
+    },
+    {
+      "required": [
+        "archived"
+      ]
+    }
+  ]
 }

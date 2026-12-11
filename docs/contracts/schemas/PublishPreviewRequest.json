@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishPreviewRequest.json",
+  "title": "PublishPreviewRequest",
+  "type": "object",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Must be the post's current revision (409 REVISION_CONFLICT otherwise)."
+    }
+  },
+  "required": [
+    "post_id",
+    "revision"
+  ],
+  "additionalProperties": false
+}

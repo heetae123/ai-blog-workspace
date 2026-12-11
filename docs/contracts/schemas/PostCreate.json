@@ -6,8 +6,9 @@
   "properties": {
     "title": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 250
+      "maxLength": 250,
+      "default": "",
+      "description": "Optional; a post may start without a title (AUD-P2-11)."
     },
     "category_id": {
       "anyOf": [
@@ -25,11 +26,18 @@
       "items": {
         "type": "string",
         "format": "uuid"
-      }
+      },
+      "maxItems": 20,
+      "uniqueItems": true
+    },
+    "idempotency_key": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Client-generated key. Same key + same request returns the first result; same key + different request is 409 DUPLICATE_REQUEST. Kept 24 hours."
     }
   },
   "required": [
-    "title"
+    "idempotency_key"
   ],
   "additionalProperties": false
 }

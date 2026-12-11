@@ -5,11 +5,176 @@
   "type": "object",
   "properties": {
     "connected": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "True exactly when connection_status is CONNECTED."
+    },
+    "connection_status": {
+      "type": "string",
+      "enum": [
+        "CONNECTED",
+        "REAUTH_REQUIRED",
+        "ERROR",
+        "NOT_CONNECTED"
+      ],
+      "description": "Connection.status of GOOGLE_DRIVE (A10)."
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Connection.error_code, or the last Drive failure code of this post when post_id is given."
+    },
+    "account_label": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 254
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "folder": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "NOT_CREATED",
+            "OK",
+            "MISSING",
+            "TRASHED",
+            "ACCOUNT_MISMATCH"
+          ],
+          "description": "Last known state of the app-created root folder."
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "web_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "id",
+        "name",
+        "web_url"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "NOT_SYNCED",
+        "SYNCING",
+        "SYNCED",
+        "FAILED",
+        "REVIEW_REQUIRED"
+      ],
+      "description": "Post level: section 14.6. Overall: REVIEW_REQUIRED, else FAILED, else SYNCING, else NOT_SYNCED, else SYNCED."
+    },
+    "last_checked_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last successful Drive call for this owner (or this post)."
+    },
+    "last_synced_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "description": "Overall only. posts and unsynced come from A03 (trashed posts included, never-saved empty posts excluded).",
+      "properties": {
+        "posts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "synced": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unsynced": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "syncing": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "review_required": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "posts",
+        "synced",
+        "unsynced",
+        "syncing",
+        "failed",
+        "review_required"
+      ],
+      "additionalProperties": false
     },
     "post_id": {
       "type": "string",
       "format": "uuid"
+    },
+    "current_revision": {
+      "type": "integer",
+      "minimum": 0
     },
     "synced_revision": {
       "anyOf": [
@@ -22,32 +187,58 @@
         }
       ]
     },
-    "state": {
-      "type": "string",
-      "enum": [
-        "NOT_SYNCED",
-        "SYNCING",
-        "SYNCED",
-        "FAILED",
-        "REVIEW_REQUIRED"
-      ]
-    },
-    "last_checked_at": {
+    "job_id": {
       "anyOf": [
         {
           "type": "string",
-          "format": "date-time"
+          "format": "uuid"
         },
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "Latest Drive job of this post (open /jobs/<id> for retry or review)."
     }
   },
   "required": [
     "connected",
+    "connection_status",
+    "error_code",
+    "account_label",
+    "folder",
     "state",
-    "last_checked_at"
+    "last_checked_at",
+    "last_synced_at"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "Without post_id: connection, folder and counts for the caller. With post_id: the same connection and folder plus the sync state of that post. Read from the database; Drive is contacted only when probe=true.",
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "post_id"
+        ]
+      },
+      "then": {
+        "required": [
+          "current_revision",
+          "synced_revision",
+          "job_id"
+        ],
+        "properties": {
+          "counts": false
+        }
+      },
+      "else": {
+        "required": [
+          "counts"
+        ],
+        "properties": {
+          "current_revision": false,
+          "synced_revision": false,
+          "job_id": false
+        }
+      }
+    }
+  ]
 }

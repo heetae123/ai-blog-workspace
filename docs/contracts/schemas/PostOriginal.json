@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PostOriginal.json",
+  "title": "PostOriginal",
+  "type": "object",
+  "description": "Content of the Drive original posts/<post_id>/document.json and of preserved versions posts/<post_id>/versions/<revision>.json (AUD-P1-05). Not an HTTP body. Assembled by A03, stored by A05. Bytes are UTF-8 JSON with sorted keys and no insignificant whitespace.",
+  "properties": {
+    "format": {
+      "const": "aibw.post-original"
+    },
+    "format_version": {
+      "const": 1,
+      "description": "Raised only for incompatible changes of this file layout."
+    },
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Document content hash: SHA-256 of the RFC 8785 canonical JSON of the normalized Document (same value as ConversionResult.output_hash of a JSON to JSON conversion). Never a hash of file bytes. Hash of `document` only; the file-byte hash (file_sha256) is never stored inside the file."
+    },
+    "converter_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+\\+schema\\.[0-9]+$",
+      "description": "Converter that normalized and hashed the document."
+    },
+    "saved_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the revision was saved in the service (not the upload time), so the bytes for a revision are reproducible."
+    },
+    "document": {
+      "$ref": "Document.json"
+    },
+    "meta": {
+      "type": "object",
+      "description": "Metadata snapshot at this revision, enough to rebuild the post record without the database. Flags are the values at save time and informational.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^\\s/\\\\?#%]+$"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "parent": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "parent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 20
+        },
+        "editing_state": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "ACTIVE"
+          ]
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "slug",
+        "category",
+        "tags",
+        "editing_state",
+        "favorite",
+        "archived",
+        "created_at",
+        "updated_at"
+      ],
+      "additionalProperties": false
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "env": {
+          "type": "string",
+          "enum": [
+            "TEST",
+            "STAGING",
+            "PROD"
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "env",
+        "version"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format",
+    "format_version",
+    "post_id",
+    "revision",
+    "content_hash",
+    "converter_version",
+    "saved_at",
+    "document",
+    "meta",
+    "app"
+  ],
+  "additionalProperties": false
+}

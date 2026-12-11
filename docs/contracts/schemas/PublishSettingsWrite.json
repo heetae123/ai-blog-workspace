@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishSettingsWrite.json",
+  "title": "PublishSettingsWrite",
+  "type": "object",
+  "description": "Sets the active publish destination. The server verifies repository access, push permission and the branch before saving. profile defaults to GITHUB_REPOSITORY_VIEW.",
+  "properties": {
+    "owner": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$",
+      "description": "GitHub user or organization login."
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$"
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^(?![/.-])(?!.*(\\.\\.|//|@\\{|\\.lock(/|$)))[A-Za-z0-9._/-]+(?<![/.])$",
+      "description": "Existing branch that receives publications. Never force-updated."
+    },
+    "posts_dir": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^$|^(?![/.])(?!.*(//|/\\.))[A-Za-z0-9._/-]+(?<!/)$",
+      "description": "Repository-relative directory for post Markdown files; empty string = repository root. No leading/trailing slash, no '.' or '..' segments, no segment starting with a dot."
+    },
+    "assets_dir": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^$|^(?![/.])(?!.*(//|/\\.))[A-Za-z0-9._/-]+(?<!/)$",
+      "description": "Repository-relative directory for published assets; same rules as posts_dir."
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "DIRECT",
+        "PR"
+      ],
+      "description": "DIRECT = commit to branch. PR = commit to a work branch and open a pull request."
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "GITHUB_REPOSITORY_VIEW"
+      ]
+    }
+  },
+  "required": [
+    "owner",
+    "repo",
+    "branch",
+    "posts_dir",
+    "assets_dir",
+    "mode"
+  ],
+  "additionalProperties": false
+}

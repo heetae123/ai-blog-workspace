@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishRemoteFile.json",
+  "title": "PublishRemoteFile",
+  "type": "object",
+  "description": "Current GitHub file of a publication, read on request for the review screen. Changes nothing.",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "destination_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\\\s]+$"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "PRESENT",
+        "MISSING",
+        "UNREADABLE"
+      ],
+      "description": "UNREADABLE = larger than 3 MiB or not UTF-8."
+    },
+    "blob_sha": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "size_bytes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "content": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Current file text on the destination branch. Shown as plain text only."
+    },
+    "matches_published": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "True when blob_sha equals the blob the service last wrote."
+    },
+    "branch_commit_sha": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "file_url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fetched_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "post_id",
+    "destination_id",
+    "path",
+    "state",
+    "blob_sha",
+    "size_bytes",
+    "content",
+    "matches_published",
+    "branch_commit_sha",
+    "file_url",
+    "fetched_at"
+  ],
+  "additionalProperties": false
+}

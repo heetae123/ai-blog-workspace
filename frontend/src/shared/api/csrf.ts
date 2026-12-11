@@ -13,7 +13,17 @@ export function csrfCookieName(): string {
   throw new Error('VITE_CSRF_COOKIE_NAME was not set at build time.')
 }
 
-/** Read the CSRF token from document.cookie (never from localStorage). */
+/**
+ * Token returned by GET /auth/csrf, kept in memory only as a fallback for when the cookie cannot be read
+ * (never persisted). The cookie always wins because the server rotates it at login.
+ */
+let memoryToken: string | null = null
+
+export function rememberCsrfToken(token: string | null): void {
+  memoryToken = token
+}
+
+/** Read the CSRF token from document.cookie (never from localStorage), falling back to the last GET /auth/csrf body. */
 export function readCsrfToken(): string | null {
   const name = csrfCookieName()
   for (const part of document.cookie.split(';')) {
@@ -27,5 +37,5 @@ export function readCsrfToken(): string | null {
       }
     }
   }
-  return null
+  return memoryToken
 }

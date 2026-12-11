@@ -43,3 +43,19 @@ A06-01 C 파일·URL·Drive 기존 파일 선택 / A06-02 C 공통 보관함과 
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S3·S4 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P2-07·AUD-P2-24와 AUD-P2-28의 자산 부분, 앞 단계에서 넘어온 항목(자산 삭제를 작업 종류로 둘지, 자산 사용 기록, Drive 기존 파일 선택 방식)을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드)·15절, HTTP는 `../contracts/openapi.yaml`(v0.6.0)이 기준이며 이 절이나 위 2절과 다르면 계약을 따른다. 폴더는 `backend/apps/assets/`, `frontend/src/modules/a06/`다.
+
+- 업로드: `POST /assets`(multipart `file`). 50 MiB(이미지 20 MiB, 한 변 10,000 px·4,000만 화소), 형식은 앞부분 바이트와 확장자로 판정한 허용 목록만(png·jpeg·gif·webp, pdf·zip·docx·xlsx·pptx·txt·md·csv·json). SVG·HTML은 거부한다. 요청의 Content-Type은 쓰지 않는다(15.2).
+- 저장: `<AIBW_DATA_DIR>/assets/blobs/<owner>/<hash 앞 2자>/<sha256>`에 먼저 두고 바로 쓸 수 있다. 같은 소유자의 같은 바이트는 기존 자산을 200으로 돌려준다. Drive 사본은 `ASSET_UPLOAD` 작업이 A05 `put_verified`로 만든다(연결돼 있으면 즉시, 아니면 `run_asset_scheduler`가 연결 뒤 접수). `Asset.state`는 Drive 사본의 상태다(15.3).
+- 로컬 사본은 Drive 검증 뒤에도 지우지 않는다(위 2절의 "검증 후 정리"와 다른 작성자 제안, 사용자 확인 대상). 로컬 파일이 없으면 Drive에서 받아 복구한다.
+- 내려받기: `GET /assets/{id}/download`, `disposition=attachment`(기본)·`inline`(이미지만). `nosniff`, `Content-Disposition`, `Content-Security-Policy: default-src 'none'; sandbox`, 변하지 않는 내용에 대한 캐시·ETag(15.4).
+- 사용 기록(AUD-P2-07): 소유는 A06. A03이 본문 revision을 올리는 트랜잭션에서 `AssetUsageSink`(`check_assets`, `record_usage`)를 부른다. 저장 요청의 없는 자산·남의 자산·휴지통 자산은 422 `A06_ASSET_NOT_USABLE`. 본문 속 자산과 게시글-참고 자료 연결은 별개다(15.5).
+- 삭제: `DELETE /assets/{id}`는 휴지통 이동이고 사용 중이면 409 `A06_ASSET_IN_USE`. 영구 삭제는 `?permanent=true`(휴지통 자산만, Drive 사본은 Drive 휴지통으로). 새 작업 종류는 두지 않는다. 글의 영구 삭제는 자산을 지우지 않고 `release_post_usage`로 기록만 정리한다(15.6).
+- 참고 자료: FILE(`asset_id`)·URL(`url`, http/https만, 서버는 접속하지 않음)·DRIVE_FILE(`drive_file_id`). 같은 대상 중복은 409, 연결된 글이 있으면 삭제 409. 글 연결은 `POST`·`DELETE /posts/{id}/references…`이며 revision을 바꾸지 않는다(15.6).
+- Drive 기존 파일: Google Picker를 쓰지 않는다. 사용자가 링크나 ID를 붙여 넣으면 ID만 저장하고 서버는 접근하지 않는다(브라우저 토큰과 외부 스크립트가 필요해 보안 예외가 되므로). Picker 도입은 사용자 결정 대상이다(15.6).
+- 다른 모듈용 함수: `authorized_asset`, `list_assets`, `read_asset_bytes`, `prepare_publish_assets`, `post_references`, `release_post_usage`, `enqueue_due_uploads`(15.7). 발행 파일 이름은 `<sha256 앞 16자>-<안전한 이름>.<확장자>`, 발행 가능 크기는 25 MiB다.
+- 시험 추적: A06-R01~R05의 사례는 15.7 끝에 있다.
+- 남긴 것: EXIF 제거, 썸네일, 자료 태그, DB를 잃었을 때 Drive에서 자산 기록 재구축, Google Picker, 로컬 사본 정리 정책.
