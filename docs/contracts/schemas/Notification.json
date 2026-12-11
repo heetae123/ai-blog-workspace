@@ -21,11 +21,34 @@
     "created_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "INFO",
+        "WARNING",
+        "ERROR"
+      ]
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^/(?!/)",
+          "maxLength": 512
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Same-origin UI path to open (for example /jobs/<id>), or null."
     }
   },
   "required": [
     "id",
     "message",
+    "severity",
+    "target",
     "read",
     "created_at"
   ],

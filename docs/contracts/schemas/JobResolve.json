@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/JobResolve.json",
+  "title": "JobResolve",
+  "type": "object",
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": [
+        "KEEP_MINE",
+        "ACCEPT_REMOTE",
+        "RETRY",
+        "ABORT"
+      ]
+    },
+    "review_token": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128
+    },
+    "idempotency_key": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "decision",
+    "review_token",
+    "idempotency_key"
+  ],
+  "additionalProperties": false
+}

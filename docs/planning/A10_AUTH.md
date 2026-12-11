@@ -44,3 +44,16 @@ A10-01 B 개인 우선·확장 가능 / A10-02 C 이메일+Google / A10-03 B 관
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S1 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P1-02·AUD-P1-20·AUD-P2-29를 닫는 구현 기준이다. 상세와 값 표는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드)·12절, HTTP는 `../contracts/openapi.yaml`(v0.4.0)이 기준이며 이 절과 다르면 계약을 따른다.
+
+- CSRF: `GET /auth/csrf`로 토큰을 받고 모든 POST·PUT·PATCH·DELETE에 `X-CSRFToken`을 보낸다. 로그인 요청도 CSRF를 검사한다(view에서 직접).
+- 로그인: `POST /auth/login` → `Account`. 실패는 구분 없이 401 `A10_INVALID_CREDENTIALS`, 이메일별 연속 실패 5회면 15분간 429 `RATE_LIMITED`. 세션은 로그인부터 14일, 로그인 때 세션 키와 CSRF 토큰 교체. 쿠키는 HttpOnly·SameSite=Lax, Secure 없음(loopback HTTP 전용).
+- 비밀번호: 12~128자. 변경은 `POST /auth/password`, 분실 시 `manage.py reset_password`. 최초 관리자는 `manage.py create_admin`으로만 만든다(공개 가입 없음, AUD-06).
+- OAuth: Google 로그인 시작만 GET(비로그인, `google_login` 전용). Google 로그인 연결과 Drive·GitHub 연결 시작은 `POST /auth/connections/{provider}/start`(세션 + CSRF, 인증 주소를 응답으로 반환). state는 필수·1회용·10분·세션에 묶음, PKCE S256, Google 로그인은 nonce와 ID token 검증. callback은 항상 화면 경로로 302 하고 오류는 `?error=<code>`로 전달한다. 연결되지 않은 Google 계정은 로그인 거부(계정 자동 생성 없음).
+- GitHub: OAuth App(`repo` scope) 방식. scope로는 저장소를 제한하지 못하는 점은 사용자 확인 필요(12.3절).
+- 연결 상태: `Connection.status` 네 값의 생성 조건은 12.4절. 다른 모듈은 `apps/accounts/interfaces.py`의 `get_access_token`·`report_connection_result`만 쓴다.
+- 토큰 암호화: Fernet, 키는 `AIBW_TOKEN_ENC_KEYS` 또는 `AIBW_TOKEN_ENC_KEYS_FILE`, 교체는 `manage.py rotate_token_keys`.
+- 시험 추적: A10-R01(로그인·로그아웃·CSRF·시도 제한·미연결 Google 거부·연결 재인증), A10-R02(타 계정 접근·`A10_LAST_ADMIN`), A10-R03(암호화·갱신·해제·REAUTH_REQUIRED·로그에 토큰 없음), A10-R04(설정 기본값·잘못된 값 422), A10-R05(실제 provider 등록은 STAGING, 미검증으로 기록). 음성 케이스: state 재사용, 다른 세션의 state, 만료 state, cross-site 시작, CSRF 없는 연결 시작.

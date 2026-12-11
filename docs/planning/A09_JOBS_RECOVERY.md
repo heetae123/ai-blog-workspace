@@ -47,3 +47,16 @@ A09-01 C 일시적 오류만 자동 재시도 / A09-02 C 개별 상태 및 통�
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S1 계약 보강, 작성자 제안)
+
+2026-12-12. A09-Core 범위에서 AUD-P1-07·AUD-P1-19·AUD-P2-26을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드)·10절, 스키마는 `Job`·`JobRequest`·`JobResolve`·`JobSummary`가 기준이며 이 절과 다르면 계약을 따른다.
+
+- 포트: `apps/jobs/interfaces.py`의 `enqueue`·`register_handler`·`get_job`·`retry`·`cancel`·`resolve`(10.1절). Core는 A00 외 모듈을 import하지 않고, 실행기는 각 모듈이 `AppConfig.ready()`에서 등록한다.
+- 접수 진입점은 종류마다 하나다(10.2절). `POST /jobs`는 DRIVE_SYNC·GITHUB_PUBLISH·POST_DELETE·GITHUB_UNPUBLISH만 받고 나머지는 422 `A09_KIND_NOT_CLIENT_REQUESTABLE`. 실행기가 없으면 422 `A09_KIND_NOT_AVAILABLE`.
+- 상태 전이는 10.3절 표만 허용한다. 금지된 retry·cancel·resolve는 409 `A09_INVALID_STATE`.
+- lease 60초·heartbeat 15초·`lease_token` 확인, 재시도 최대 4회(2·4·8·16초 + jitter, `retry_after_seconds` 우선), `(owner_id, idempotency_key)` unique, concurrency_key 직렬화, 단계 체크포인트(10.4절).
+- 사용자 확인: `Job.review`(이유·선택지·토큰)와 `POST /jobs/{id}/resolve`(decision + review_token + idempotency_key). 확인 대기 작업 뒤의 같은 대상 작업은 PENDING으로 기다리며 `blocked_by`를 보여 준다(10.5절).
+- `Job` 응답에 `created_at`·`started_at`·`finished_at`·`next_attempt_at`·`max_attempts`·`steps`·`allowed_actions`·`cancel_requested`·`owner_id`·`asset_id`·`destination_id`를 더했다. `GET /jobs`는 `kind`·`post_id`·`scope` 필터, `GET /jobs/summary`는 배지용 집계.
+- 보관: SUCCESS·CANCELLED 30일, FAILED 90일.
+- 시험 추적: A09-R01(허용·금지 전이 전부, 시험용 실행기로 Core 단독), A09-R02(lease 만료·worker 강제 종료·두 worker 경합·같은 키 재전송·낡은 worker의 기록 거부), A09-R03(retryable 분류·`retry_after_seconds`·소진), A09-R04(retry·cancel·resolve 권한과 상태, 타 계정 접근 404), A09-R05(체크포인트 재사용). A09-R06과 실제 워크플로는 A09-Orchestration(S5).

@@ -13,6 +13,9 @@ export DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-test-only-not-a-secret}"
 export POSTGRES_HOST="${POSTGRES_HOST:-127.0.0.1}" POSTGRES_PORT="${POSTGRES_PORT:-55480}"
 export POSTGRES_DB="${POSTGRES_DB:-aibw_test}" POSTGRES_USER="${POSTGRES_USER:-aibw_test}"
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-aibw-test-only}"
+# Test-only Fernet key (base64 of a fixed 32-byte string; not a secret).
+export AIBW_TOKEN_ENC_KEYS="${AIBW_TOKEN_ENC_KEYS:-YWlidy10ZXN0LW9ubHktZmVybmV0LWtleS0wMDAwMDA=}"
+export AIBW_EXTERNAL_MODE="${AIBW_EXTERNAL_MODE:-fake}"
 
 step() { printf '\n== %s\n' "$1"; }
 

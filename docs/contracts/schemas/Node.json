@@ -5,7 +5,33 @@
   "type": "object",
   "properties": {
     "type": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "doc",
+        "paragraph",
+        "text",
+        "heading",
+        "bulletList",
+        "orderedList",
+        "listItem",
+        "taskList",
+        "taskItem",
+        "blockquote",
+        "callout",
+        "codeBlock",
+        "horizontalRule",
+        "hardBreak",
+        "image",
+        "attachment",
+        "table",
+        "tableRow",
+        "tableHeader",
+        "tableCell",
+        "mathInline",
+        "mathBlock",
+        "mermaid",
+        "unsupportedBlock"
+      ]
     },
     "attrs": {
       "type": "object"
@@ -17,7 +43,8 @@
       }
     },
     "text": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "marks": {
       "type": "array",
@@ -25,7 +52,15 @@
         "type": "object",
         "properties": {
           "type": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "bold",
+              "italic",
+              "strike",
+              "code",
+              "link",
+              "underline"
+            ]
           },
           "attrs": {
             "type": "object"
@@ -41,5 +76,35 @@
   "required": [
     "type"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "Tiptap/ProseMirror JSON node. Node and mark names are limited to the catalog in MODULE_CONTRACTS.md section 9; per-type attrs and allowed children are validated by the shared converter (validateDocument), not by this schema.",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "text"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "content": false,
+          "attrs": false
+        }
+      },
+      "else": {
+        "properties": {
+          "text": false,
+          "marks": false
+        }
+      }
+    }
+  ]
 }

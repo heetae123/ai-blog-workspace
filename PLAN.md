@@ -9,7 +9,7 @@
 
 A01~A12를 모두 구현하고 A00의 남은 범위(STAGING·PROD 구성, 공통 화면 틀)를 채운다. 완료 기준:
 
-1. OpenAPI 66개 operation 전부가 실제로 구현되고, 응답이 JSON Schema로 검증된다(계약 시험).
+1. OpenAPI 71개 operation(S1 계약 보강 후, 이후 단계에서 늘 수 있음) 전부가 실제로 구현되고, 응답이 JSON Schema로 검증된다(계약 시험).
 2. 각 모듈 기획서 §4의 `Axx-Rxx` 시험이 자동 시험으로 존재하고 통과한다(외부 실환경이 필요한 항목은 6절 규칙).
 3. Docker TEST에서 핵심 사용자 여정이 실제 상태 전이로 통과한다(E2E, MASTER_TEST_PLAN INT-xx 중 TEST에서 가능한 항목).
 4. `scripts/check.sh --audit` 전부 통과, 독립 검토 지적 반영.

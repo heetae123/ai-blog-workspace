@@ -3,7 +3,15 @@
 import os
 from pathlib import Path
 
-from config.env import parse_csv, require, require_app_env, validate_debug, validate_secret_key
+from config.env import (
+    load_token_keys,
+    parse_csv,
+    require,
+    require_app_env,
+    validate_debug,
+    validate_external_mode,
+    validate_secret_key,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -136,3 +144,20 @@ LOGGING = {
         "shared": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
     },
 }
+
+# --- AI Blog Workspace runtime settings. Modules read these via django.conf.settings,
+# never os.environ directly. (PLAN.md section 3, MODULE_CONTRACTS 7 and 12)
+AIBW_PUBLIC_ORIGIN = os.environ.get("AIBW_PUBLIC_ORIGIN", "http://127.0.0.1:18580").rstrip("/")
+AIBW_EXTERNAL_MODE = validate_external_mode(APP_ENV, os.environ.get("AIBW_EXTERNAL_MODE"))
+AIBW_TOKEN_ENC_KEYS = load_token_keys(os.environ)
+AIBW_GOOGLE_CLIENT_ID = os.environ.get("AIBW_GOOGLE_CLIENT_ID", "")
+AIBW_GOOGLE_CLIENT_SECRET = os.environ.get("AIBW_GOOGLE_CLIENT_SECRET", "")
+AIBW_GITHUB_CLIENT_ID = os.environ.get("AIBW_GITHUB_CLIENT_ID", "")
+AIBW_GITHUB_CLIENT_SECRET = os.environ.get("AIBW_GITHUB_CLIENT_SECRET", "")
+# Local file storage root: uploaded assets, fake external stores (TEST), temp files.
+AIBW_DATA_DIR = Path(os.environ.get("AIBW_DATA_DIR", str(BASE_DIR / "var")))
+# Shared TypeScript converter (A04), run as a Node subprocess (AUD-02).
+AIBW_NODE_BIN = os.environ.get("AIBW_NODE_BIN", "node")
+AIBW_CONVERTER_CLI = os.environ.get(
+    "AIBW_CONVERTER_CLI", str(BASE_DIR.parent / "packages" / "converter" / "dist" / "cli.mjs")
+)

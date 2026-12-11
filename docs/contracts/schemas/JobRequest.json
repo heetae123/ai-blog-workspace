@@ -54,11 +54,17 @@
       },
       "minItems": 1,
       "uniqueItems": true
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Optional hash of the document at `revision` (Document canonical hash). When given, the server rejects the request with REVISION_CONFLICT if it differs from the stored revision."
     }
   },
   "required": [
     "kind",
     "idempotency_key"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "Client request for POST /jobs and the HTTP form of the internal enqueue input. Kinds a client may request and required field combinations: MODULE_CONTRACTS.md sections 4 and 10.2."
 }

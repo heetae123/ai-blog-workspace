@@ -1,12 +1,14 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.3.0
+  version: 0.4.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
     verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
     new paths and fields are author proposals pending review. v0.3.0 (2026-12-12) adds A00 GET /health, environment-prefixed
-    cookie names and the common error code table (MODULE_CONTRACTS.md section 6).
+    cookie names and the common error code table (MODULE_CONTRACTS.md section 6). v0.4.0 (2026-12-12) tightens the
+    S1 contracts (A10 auth/CSRF/OAuth, A04 converter, A09-Core jobs, A01 read contracts) as author proposals; details
+    in MODULE_CONTRACTS.md sections 8-12.
 servers:
 - url: /api/v1
 security:
@@ -18,8 +20,8 @@ paths:
       tags:
       - A00
       summary: GET /health
-      description: Service liveness and DB reachability for the local service (A00). No authentication; returns no
-        secrets or host metrics. 503 with the same body when the DB check fails. Admin detail stays in A11 /admin/health.
+      description: Service liveness and DB reachability for the local service (A00). No authentication; returns
+        no secrets or host metrics. 503 with the same body when the DB check fails. Admin detail stays in A11 /admin/health.
       security: []
       responses:
         '200':
@@ -99,6 +101,14 @@ paths:
         in: query
         required: false
         schema: *id003
+      - name: editing_state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - DRAFT
+          - ACTIVE
     post:
       operationId: A03_post_posts
       tags:
@@ -123,6 +133,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PostCreate'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}:
     get:
       operationId: A03_get_posts_id
@@ -176,6 +189,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PostPatch'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
     delete:
       operationId: A03_delete_posts_id
       tags:
@@ -198,6 +214,9 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/restore:
     post:
       operationId: A03_post_posts_id_restore
@@ -222,6 +241,9 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/duplicate:
     post:
       operationId: A03_post_posts_id_duplicate
@@ -246,6 +268,9 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /imports/markdown:
     post:
       operationId: A03_post_imports_markdown
@@ -275,6 +300,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MarkdownImport'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/draft:
     put:
       operationId: A03_put_posts_id_draft
@@ -305,6 +333,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/DraftWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/document:
     get:
       operationId: A03_get_posts_id_document
@@ -335,6 +366,8 @@ paths:
       tags:
       - A03
       summary: GET /dashboard
+      description: 'Home summary for the caller: counts plus at most 5 recent posts and 5 drafts (see Dashboard).
+        Job, Drive and publish cards use GET /jobs/summary, /storage/drive/status and /publish/status separately.'
       responses:
         '200':
           description: Success; actual state only
@@ -400,6 +433,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CategoryWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /categories/{id}:
     patch:
       operationId: A03_patch_categories_id
@@ -430,6 +466,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CategoryWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
     delete:
       operationId: A03_delete_categories_id
       tags:
@@ -449,6 +488,9 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /tags:
     get:
       operationId: A03_get_tags
@@ -501,6 +543,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TagWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /tags/{id}:
     patch:
       operationId: A03_patch_tags_id
@@ -531,6 +576,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TagWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
     delete:
       operationId: A03_delete_tags_id
       tags:
@@ -550,12 +598,23 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /convert:
     post:
       operationId: A04_post_convert
       tags:
       - A04
       summary: POST /convert
+      description: 'Runs the shared TypeScript converter on the server (same code and converter_version as the browser,
+        AUD-02). Pure: reads and writes no post, Drive or GitHub data. Request structure errors are 422 VALIDATION_FAILED;
+        a Document that breaks the node/mark catalog is 422 A04_DOCUMENT_INVALID (details.violations); loss is reported
+        as warnings in a 200 result, and when any warning is BLOCKING the output is omitted (blocked=true). Limits:
+        request body 4 MiB (413 A04_INPUT_TOO_LARGE), Markdown 1 MiB, canonical Document 2 MiB, depth 32, 20000
+        nodes, 10 s (504 A04_CONVERTER_TIMEOUT). HTML output is built from an allow list and is safe to insert as-is;
+        math and Mermaid are emitted as source placeholders and rendered in the browser. Node/mark catalog, Markdown
+        dialect, loss levels and sanitization rules: MODULE_CONTRACTS.md section 9.'
       responses:
         '200':
           description: Success; actual state only
@@ -575,6 +634,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ConversionRequest'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /storage/drive/status:
     get:
       operationId: A05_get_storage_drive_status
@@ -636,9 +698,9 @@ paths:
       tags:
       - A05
       summary: POST /posts/{id}/versions
-      description: Marks a saved revision (current document or an already preserved version) as an IMPORTANT
-        version (AUD-08). Accepted as a VERSION_PRESERVE job that stores an immutable snapshot under versions/.
-        No automatic version copies are created by autosave or Drive sync.
+      description: Marks a saved revision (current document or an already preserved version) as an IMPORTANT version
+        (AUD-08). Accepted as a VERSION_PRESERVE job that stores an immutable snapshot under versions/. No automatic
+        version copies are created by autosave or Drive sync.
       responses:
         '202':
           description: Success; actual state only
@@ -663,6 +725,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VersionMark'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/versions/{revision}/restore:
     post:
       operationId: A05_post_posts_id_versions_revision_restore
@@ -693,6 +758,9 @@ paths:
         schema:
           type: integer
           minimum: 0
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /assets:
     get:
       operationId: A06_get_assets
@@ -753,6 +821,9 @@ paths:
               required:
               - file
               additionalProperties: false
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /assets/{id}:
     get:
       operationId: A06_get_assets_id
@@ -796,6 +867,9 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /assets/{id}/download:
     get:
       operationId: A06_get_assets_id_download
@@ -873,6 +947,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReferenceWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /references/{id}:
     patch:
       operationId: A06_patch_references_id
@@ -903,6 +980,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReferenceWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
     delete:
       operationId: A06_delete_references_id
       tags:
@@ -922,6 +1002,9 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/references:
     get:
       operationId: A06_get_posts_id_references
@@ -979,6 +1062,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReferenceLink'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /posts/{id}/references/{reference_id}:
     delete:
       operationId: A06_delete_posts_id_references_reference_id
@@ -1003,6 +1089,9 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /publish/settings:
     get:
       operationId: A07_get_publish_settings
@@ -1046,6 +1135,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PublishSettings'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /publish/repositories:
     get:
       operationId: A07_get_publish_repositories
@@ -1161,6 +1253,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RelationWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /graph/relations/{id}:
     patch:
       operationId: A08_patch_graph_relations_id
@@ -1191,6 +1286,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RelationWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
     delete:
       operationId: A08_delete_graph_relations_id
       tags:
@@ -1210,12 +1308,18 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /jobs:
     get:
       operationId: A09_get_jobs
       tags:
       - A09
       summary: GET /jobs
+      description: Jobs newest first (created_at desc, id desc). scope=mine (default) lists the caller's jobs; scope=all
+        is ADMIN only (403 otherwise) and exposes no document content. Finished jobs are kept 30 days (SUCCESS,
+        CANCELLED) or 90 days (FAILED); REVIEW_REQUIRED jobs are never purged.
       responses:
         '200':
           description: Success; actual state only
@@ -1251,11 +1355,43 @@ paths:
           - RETRYING
           - CANCELLED
           - REVIEW_REQUIRED
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - DRIVE_SYNC
+          - ASSET_UPLOAD
+          - GITHUB_PUBLISH
+          - VERSION_RESTORE
+          - POST_DELETE
+          - VERSION_PRESERVE
+          - GITHUB_UNPUBLISH
+      - name: post_id
+        in: query
+        required: false
+        schema: *id002
+      - name: scope
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - mine
+          - all
+          default: mine
     post:
       operationId: A09_post_jobs
       tags:
       - A09
       summary: POST /jobs
+      description: 'Accepts a job (202, not completion). Client-requestable kinds: DRIVE_SYNC, GITHUB_PUBLISH, POST_DELETE,
+        GITHUB_UNPUBLISH. ASSET_UPLOAD, VERSION_RESTORE and VERSION_PRESERVE are created only by their domain operations
+        and are rejected here with 422 A09_KIND_NOT_CLIENT_REQUESTABLE. A kind whose handler is not registered yet
+        returns 422 A09_KIND_NOT_AVAILABLE. Same idempotency_key + same body returns the existing Job; same key
+        + different body is 409 DUPLICATE_REQUEST. Field combinations per kind are validated by the owning module''s
+        registered validator.'
       responses:
         '202':
           description: Success; actual state only
@@ -1275,12 +1411,36 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JobRequest'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /jobs/summary:
+    get:
+      operationId: A09_get_jobs_summary
+      tags:
+      - A09
+      summary: GET /jobs/summary
+      description: Counts of the caller's jobs for the header badge and the home 'failed jobs' card.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobSummary'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /jobs/{id}:
     get:
       operationId: A09_get_jobs_id
       tags:
       - A09
       summary: GET /jobs/{id}
+      description: One job of the caller (ADMIN may read any). Poll every 3 s while active.
       responses:
         '200':
           description: Success; actual state only
@@ -1305,6 +1465,9 @@ paths:
       tags:
       - A09
       summary: POST /jobs/{id}/retry
+      description: 'Manual retry of a FAILED job with the original input: FAILED -> PENDING, attempt budget reset,
+        completed checkpoints reused. Any other state is 409 A09_INVALID_STATE. A changed revision needs a new job.
+        REVIEW_REQUIRED jobs are continued with POST /jobs/{id}/resolve instead.'
       responses:
         '202':
           description: Success; actual state only
@@ -1323,12 +1486,18 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /jobs/{id}/cancel:
     post:
       operationId: A09_post_jobs_id_cancel
       tags:
       - A09
       summary: POST /jobs/{id}/cancel
+      description: PENDING, RETRYING and REVIEW_REQUIRED become CANCELLED at once. For RUNNING the response still
+        shows RUNNING with cancel_requested=true and the handler stops at its next safe step; external effects already
+        made are not rolled back. SUCCESS, FAILED and CANCELLED return 409 A09_INVALID_STATE.
       responses:
         '200':
           description: Success; actual state only
@@ -1347,19 +1516,78 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /jobs/{id}/resolve:
+    post:
+      operationId: A09_post_jobs_id_resolve
+      tags:
+      - A09
+      summary: POST /jobs/{id}/resolve
+      description: Delivers the user's decision for a REVIEW_REQUIRED job. decision must be one of Job.review.options
+        and review_token must equal Job.review.token (409 A09_REVIEW_STALE otherwise; 422 A09_DECISION_NOT_ALLOWED;
+        409 A09_INVALID_STATE when the job is not REVIEW_REQUIRED). ABORT -> CANCELLED. KEEP_MINE, ACCEPT_REMOTE
+        and RETRY -> PENDING with the decision recorded for the handler and the attempt budget reset. Same idempotency_key
+        + same body returns the current Job.
+      responses:
+        '202':
+          description: Decision accepted; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobResolve'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /auth/login:
     post:
       operationId: A10_post_auth_login
       tags:
       - A10
       summary: POST /auth/login
+      description: 'Email + password login for an existing local account (no signup, AUD-06). No session is required
+        but the X-CSRFToken header is: call GET /auth/csrf first. The view enforces CSRF explicitly because DRF
+        session authentication only checks CSRF for authenticated requests. On success the session key is rotated,
+        the session lasts 14 days (absolute) and the CSRF token changes, so re-read the cookie or call GET /auth/csrf
+        again.'
       responses:
         '200':
-          description: Success; actual state only
+          description: Logged in. Sets the session cookie (new session key) and a rotated CSRF cookie.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Account'
+        '401':
+          description: A10_INVALID_CREDENTIALS (unknown email, wrong password and inactive account are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED with Retry-After (5 consecutive failures per email / 15 min; 30 failures overall
+            / 15 min)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           description: Error (400/401/403/404/409/422/429/5xx as applicable)
           content:
@@ -1372,13 +1600,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Login'
-      security: []
+      security:
+      - csrfHeader: []
   /auth/logout:
     post:
       operationId: A10_post_auth_logout
       tags:
       - A10
       summary: POST /auth/logout
+      description: Flushes the server session and expires the session cookie. Requires session + CSRF. 401 AUTH_REQUIRED
+        when there is no session.
       responses:
         '204':
           description: Success; actual state only
@@ -1388,12 +1619,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /auth/me:
     get:
       operationId: A10_get_auth_me
       tags:
       - A10
       summary: GET /auth/me
+      description: Current account. 401 AUTH_REQUIRED when not logged in (the UI then shows /login). Does not set
+        the CSRF cookie; use GET /auth/csrf.
       responses:
         '200':
           description: Success; actual state only
@@ -1407,12 +1643,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /auth/csrf:
+    get:
+      operationId: A10_get_auth_csrf
+      tags:
+      - A10
+      summary: GET /auth/csrf
+      description: 'CSRF bootstrap. Sets the aibw_<env>_csrftoken cookie (SameSite=Lax, not HttpOnly) and returns
+        the token to echo in the X-CSRFToken header of every unsafe request, including POST /auth/login. No authentication.
+        The SPA calls it once at start and again after login. Response is Cache-Control: no-store.'
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsrfToken'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+  /auth/password:
+    post:
+      operationId: A10_post_auth_password
+      tags:
+      - A10
+      summary: POST /auth/password
+      description: 'Changes the caller''s password after checking current_password (wrong value: 401 A10_INVALID_CREDENTIALS,
+        counted by the login rate limit). The new password must pass the password policy (422 A10_PASSWORD_POLICY).
+        All other sessions of the user become invalid; the current session is kept with a rotated key. A forgotten
+        password is reset only with the local management command `manage.py reset_password`.'
+      responses:
+        '204':
+          description: Password changed
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /auth/preferences:
     get:
       operationId: A10_get_auth_preferences
       tags:
       - A10
       summary: GET /auth/preferences
+      description: Account-wide UI preferences. A row is created lazily with defaults theme=system, language=ko,
+        font_scale=1.0, notifications=true. UI text is Korean only in MVP-A; language=en is stored but has no translation
+        yet.
       responses:
         '200':
           description: Success; actual state only
@@ -1431,6 +1721,8 @@ paths:
       tags:
       - A10
       summary: PATCH /auth/preferences
+      description: Partial update of allowed fields only; unknown fields are 422. Reset = PATCH with the default
+        values. Returns the full stored Preferences.
       responses:
         '200':
           description: Success; actual state only
@@ -1450,12 +1742,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PreferencesPatch'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /auth/connections:
     get:
       operationId: A10_get_auth_connections
       tags:
       - A10
       summary: GET /auth/connections
+      description: Always returns exactly three items in the order GOOGLE_LOGIN, GOOGLE_DRIVE, GITHUB with next_cursor
+        null. Status is the last recorded state; this call makes no provider request. Tokens are never returned.
       responses:
         '200':
           description: Success; actual state only
@@ -1469,15 +1766,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /auth/oauth/{provider}/start:
-    get:
-      operationId: A10_get_auth_oauth_provider_start
+  /auth/connections/{provider}/start:
+    post:
+      operationId: A10_post_auth_connections_provider_start
       tags:
       - A10
-      summary: GET /auth/oauth/{provider}/start
+      summary: POST /auth/connections/{provider}/start
+      description: 'Starts linking Google login or connecting Google Drive / GitHub for the logged-in user. Requires
+        session + X-CSRFToken (never a GET). Stores a single-use state (10 min) bound to the user, session and provider
+        with a PKCE S256 verifier (and OIDC nonce for google_login) and returns the provider authorization URL;
+        the browser then navigates to it. Scopes: google_login `openid email`; google_drive `https://www.googleapis.com/auth/drive.file`
+        (offline access); github `repo` (GitHub OAuth App, author proposal for the undecided B-02). google_login
+        additionally requires current_password (re-authentication, AUD-06). 422 A10_OAUTH_ORIGIN_MISMATCH when the
+        request origin is not AIBW_PUBLIC_ORIGIN; 503 A10_OAUTH_NOT_CONFIGURED when the provider client is not configured.'
       responses:
-        '302':
+        '200':
           description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthStart'
         default:
           description: Error (400/401/403/404/409/422/429/5xx as applicable)
           content:
@@ -1488,7 +1796,63 @@ paths:
       - name: provider
         in: path
         required: true
-        schema: *id001
+        schema:
+          type: string
+          enum:
+          - google_login
+          - google_drive
+          - github
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionStart'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /auth/oauth/{provider}/start:
+    get:
+      operationId: A10_get_auth_oauth_provider_start
+      tags:
+      - A10
+      summary: GET /auth/oauth/{provider}/start
+      description: 'LOGIN flow only (unauthenticated, top-level navigation from /login). Allowed provider: google_login.
+        It never links or creates credentials: it stores a single-use state (10 min), OIDC nonce and PKCE S256 verifier
+        bound to the browser''s pre-login session, then redirects to Google with scope `openid email`. Requests
+        with Sec-Fetch-Site: cross-site are rejected with 403. Linking Google login or connecting Google Drive/GitHub
+        uses POST /auth/connections/{provider}/start (session + CSRF). An already authenticated caller is redirected
+        (302) to return_to or / without contacting Google. Uses AIBW_PUBLIC_ORIGIN as the only valid origin: a request
+        on another host (for example localhost instead of 127.0.0.1) is redirected to /login?error=A10_OAUTH_ORIGIN_MISMATCH.'
+      responses:
+        '302':
+          description: Redirect to the Google authorization endpoint (or to a same-origin UI path, see description)
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Redirect target (see operation description)
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - google_login
+      - name: return_to
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^/(?!/)[A-Za-z0-9\-._~/%?=&]*$
+          maxLength: 512
       security: []
   /auth/oauth/{provider}/callback:
     get:
@@ -1496,11 +1860,27 @@ paths:
       tags:
       - A10
       summary: GET /auth/oauth/{provider}/callback
+      description: 'Provider redirect target (registered as <AIBW_PUBLIC_ORIGIN>/api/v1/auth/oauth/<provider>/callback).
+        The state is required, single use (consumed atomically before the code exchange), expires after 10 minutes
+        and must belong to the same browser session and provider that started the flow; exactly one of code or error
+        is expected. LOGIN flow: verifies the ID token (issuer, audience, nonce, email_verified) and logs in only
+        an account whose linked Google subject matches; no user is ever created (AUD-06). Success redirects to return_to
+        or /, failure to /login?error=<code>. LINK/CONNECT flow (started by POST /auth/connections/{provider}/start):
+        requires the same logged-in user, stores the encrypted credential or the Google subject, sets Connection.status
+        CONNECTED and redirects to return_to or /settings/connections with ?connected=<provider> or ?error=<code>&provider=<provider>.
+        Error codes: A10_OAUTH_STATE_INVALID, A10_OAUTH_PROVIDER_DENIED, A10_OAUTH_EXCHANGE_FAILED, A10_OAUTH_SCOPE_INSUFFICIENT,
+        A10_GOOGLE_ACCOUNT_NOT_LINKED, A10_GOOGLE_EMAIL_UNVERIFIED, A10_IDENTITY_ALREADY_LINKED. Provider raw responses
+        never reach the browser.'
       responses:
         '302':
-          description: Success; actual state only
+          description: Always a redirect to a same-origin UI path; errors are carried as ?error=<code>
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Redirect target (see operation description)
         default:
-          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          description: Only when the request cannot be tied to any flow (unknown provider 404, missing state 400)
           content:
             application/json:
               schema:
@@ -1509,15 +1889,23 @@ paths:
       - name: provider
         in: path
         required: true
-        schema: *id001
+        schema:
+          type: string
+          enum:
+          - google_login
+          - google_drive
+          - github
       - name: code
         in: query
         required: false
         schema: *id001
       - name: state
         in: query
-        required: false
-        schema: *id001
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 128
       - name: error
         in: query
         required: false
@@ -1529,6 +1917,11 @@ paths:
       tags:
       - A10
       summary: DELETE /auth/connections/{provider}
+      description: 'Disconnects the provider: revokes the token at the provider (best effort), deletes the stored
+        credential or linked Google subject and sets status NOT_CONNECTED. Idempotent (204 when already NOT_CONNECTED).
+        Originals in Drive and published files in GitHub are not touched; jobs needing the credential later fail
+        with A10_CONNECTION_NOT_CONNECTED. Unlinking google_login is refused with 409 A10_LAST_LOGIN_METHOD when
+        the account has no usable password.'
       responses:
         '204':
           description: Success; actual state only
@@ -1542,7 +1935,15 @@ paths:
       - name: provider
         in: path
         required: true
-        schema: *id001
+        schema:
+          type: string
+          enum:
+          - google_login
+          - google_drive
+          - github
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /admin/health:
     get:
       operationId: A11_get_admin_health
@@ -1689,12 +2090,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserPatch'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /notifications:
     get:
       operationId: A11_get_notifications
       tags:
       - A11
       summary: GET /notifications
+      description: Caller's notifications, newest first (created_at desc, id desc). unread=true lists unread only.
+        unread_count is always the caller's total unread count.
       responses:
         '200':
           description: Success; actual state only
@@ -1717,6 +2123,10 @@ paths:
         in: query
         required: false
         schema: *id004
+      - name: unread
+        in: query
+        required: false
+        schema: *id003
   /notifications/{id}/read:
     post:
       operationId: A11_post_notifications_id_read
@@ -1737,15 +2147,25 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
 components:
   securitySchemes:
     sessionCookie:
       type: apiKey
       in: cookie
       name: aibw_test_sessionid
-      description: Session cookie name is prefixed per environment (aibw_test_ / aibw_staging_ / aibw_prod_) so the
-        three local environments on 127.0.0.1 never share a session (AUD-P1-03). CSRF cookie follows the same rule
-        (aibw_<env>_csrftoken) and unsafe methods send it back in the X-CSRFToken header.
+      description: Session cookie (HttpOnly, SameSite=Lax, host-only, not Secure because the service is loopback
+        HTTP only). The name is prefixed per environment (aibw_test_ / aibw_staging_ / aibw_prod_) so the three
+        local environments on 127.0.0.1 never share a session (AUD-P1-03); `aibw_test_sessionid` here stands for
+        aibw_<env>_sessionid.
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRFToken
+      description: Required on every POST/PUT/PATCH/DELETE (403 CSRF_FAILED otherwise). Value comes from GET /auth/csrf
+        or the aibw_<env>_csrftoken cookie (double submit; Origin/Host must be an allowed loopback origin).
   schemas:
     Error:
       $ref: ./schemas/Error.json
@@ -1859,3 +2279,15 @@ components:
       $ref: ./schemas/MarkdownImport.json
     ImportResult:
       $ref: ./schemas/ImportResult.json
+    PasswordChange:
+      $ref: ./schemas/PasswordChange.json
+    CsrfToken:
+      $ref: ./schemas/CsrfToken.json
+    ConnectionStart:
+      $ref: ./schemas/ConnectionStart.json
+    OAuthStart:
+      $ref: ./schemas/OAuthStart.json
+    JobResolve:
+      $ref: ./schemas/JobResolve.json
+    JobSummary:
+      $ref: ./schemas/JobSummary.json

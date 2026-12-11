@@ -32,6 +32,16 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AIBW_PUBLIC_ORIGIN: ${AIBW_PUBLIC_ORIGIN:?set AIBW_PUBLIC_ORIGIN}
+      AIBW_EXTERNAL_MODE: ${AIBW_EXTERNAL_MODE:?set AIBW_EXTERNAL_MODE}
+      AIBW_TOKEN_ENC_KEYS: ${AIBW_TOKEN_ENC_KEYS:?set AIBW_TOKEN_ENC_KEYS}
+      AIBW_GOOGLE_CLIENT_ID: ${AIBW_GOOGLE_CLIENT_ID:-}
+      AIBW_GOOGLE_CLIENT_SECRET: ${AIBW_GOOGLE_CLIENT_SECRET:-}
+      AIBW_GITHUB_CLIENT_ID: ${AIBW_GITHUB_CLIENT_ID:-}
+      AIBW_GITHUB_CLIENT_SECRET: ${AIBW_GITHUB_CLIENT_SECRET:-}
+      AIBW_DATA_DIR: /data
+    volumes:
+      - app-data:/data
     depends_on:
       db:
         condition: service_healthy
@@ -49,3 +59,4 @@ services:
 
 volumes:
   db-data:
+  app-data:

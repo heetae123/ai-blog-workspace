@@ -23,15 +23,88 @@
       "$ref": "Document.json"
     },
     "markdown": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 1048576
     },
     "profile": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "DEFAULT",
+        "GITHUB_REPOSITORY_VIEW"
+      ],
+      "default": "DEFAULT",
+      "description": "DEFAULT = round-trip dialect (Markdown mode, export, import, preview HTML). GITHUB_REPOSITORY_VIEW = publish derivative for the GitHub repository Markdown view (AUD-01); only valid with target MARKDOWN."
+    },
+    "asset_paths": {
+      "type": "object",
+      "propertyNames": {
+        "format": "uuid"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\\\s]+$",
+        "maxLength": 512
+      },
+      "description": "asset_id -> repository-relative path, used only by profile GITHUB_REPOSITORY_VIEW to rewrite asset:// references. An asset without a path produces BLOCKING A04_ASSET_PATH_MISSING."
     }
   },
   "required": [
     "source",
     "target"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "const": "JSON"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "then": {
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "markdown": false
+        }
+      },
+      "else": {
+        "required": [
+          "markdown"
+        ],
+        "properties": {
+          "document": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "GITHUB_REPOSITORY_VIEW"
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "const": "MARKDOWN"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "asset_paths": false
+        }
+      }
+    }
+  ]
 }

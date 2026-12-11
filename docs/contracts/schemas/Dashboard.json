@@ -20,13 +20,17 @@
       "type": "array",
       "items": {
         "$ref": "Post.json"
-      }
+      },
+      "maxItems": 5,
+      "description": "Not trashed, newest updated_at first (then id), at most 5."
     },
     "drafts": {
       "type": "array",
       "items": {
         "$ref": "Post.json"
-      }
+      },
+      "maxItems": 5,
+      "description": "editing_state DRAFT, not trashed/archived, newest updated_at first, at most 5."
     }
   },
   "required": [
