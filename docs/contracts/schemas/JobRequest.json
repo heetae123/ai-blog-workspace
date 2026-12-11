@@ -59,6 +59,12 @@
       "type": "string",
       "pattern": "^[a-f0-9]{64}$",
       "description": "Optional hash of the document at `revision` (Document canonical hash). When given, the server rejects the request with REVISION_CONFLICT if it differs from the stored revision."
+    },
+    "confirm_token": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 128,
+      "description": "S5 addition. POST_DELETE only: one-time token from POST /posts/{id}/deletion-plan (MODULE_CONTRACTS.md section 19.4). Rejected with 422 for other kinds. Never stored or returned."
     }
   },
   "required": [

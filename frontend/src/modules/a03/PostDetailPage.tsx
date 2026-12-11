@@ -21,6 +21,8 @@ export default function PostDetailPage() {
   const hasEditor = useHasRoute('a02.editor')
   const hasVersions = useHasRoute('a05.versions')
   const hasDrive = useHasRoute('a05.post-drive')
+  const hasReferences = useHasRoute('a06.post-references')
+  const hasPublish = useHasRoute('a07.github')
   const categories = useCategories()
   const tags = useTags()
   const postQuery = useQuery({ queryKey: [...a03Keys.root, 'post', postId], queryFn: ({ signal }) => getPost(postId, signal) })
@@ -178,6 +180,16 @@ export default function PostDetailPage() {
         {hasDrive && (
           <Link className="btn btn-quiet" to={`/posts/${post.id}/drive`}>
             Drive 저장 상태
+          </Link>
+        )}
+        {hasReferences && (
+          <Link className="btn btn-quiet" to={`/posts/${post.id}/references`}>
+            참고 자료
+          </Link>
+        )}
+        {hasPublish && (
+          <Link className="btn btn-quiet" to={`/publish/github?post_id=${post.id}`}>
+            발행
           </Link>
         )}
       </div>

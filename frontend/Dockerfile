@@ -13,9 +13,8 @@ RUN npm ci
 COPY frontend/ ./
 COPY --from=converter /src/packages/converter/dist /src/packages/converter/dist
 COPY --from=converter /src/packages/converter/package.json /src/packages/converter/package.json
-ARG VITE_CSRF_COOKIE_NAME
-RUN test -n "$VITE_CSRF_COOKIE_NAME" || (echo "ERROR: build arg VITE_CSRF_COOKIE_NAME is required (per-environment CSRF cookie name)" >&2; exit 1)
-RUN VITE_CSRF_COOKIE_NAME="$VITE_CSRF_COOKIE_NAME" npm run build
+# Environment-neutral build: the CSRF token comes from GET /auth/csrf at runtime (MODULE_CONTRACTS 21).
+RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.28-alpine
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf

@@ -65,15 +65,8 @@ export default function LoginPage() {
     setSubmitting(true)
     setFormError(null)
     try {
-      let account
-      try {
-        account = await postLogin(email.trim(), password)
-      } catch (err) {
-        if (!(err instanceof ApiError && err.code === 'CSRF_FAILED')) throw err
-        // The token may be missing or stale: fetch a fresh one and send the same request once more.
-        await fetchCsrf()
-        account = await postLogin(email.trim(), password)
-      }
+      // A missing or stale CSRF token is refreshed and the request retried once by apiFetch.
+      const account = await postLogin(email.trim(), password)
       queryClient.setQueryData(queryKeys.me, account)
       await fetchCsrf().catch(() => undefined) // the token is rotated at login
       void navigate(next, { replace: true })

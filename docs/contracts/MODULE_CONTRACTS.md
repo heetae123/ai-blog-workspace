@@ -121,6 +121,9 @@ OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixt
 | `A09_DECISION_NOT_ALLOWED` | 422 | false | `decision`이 `Job.review.options`에 없음 |
 | `A09_SUPERSEDED` | - | false | 같은 대상의 더 새 작업으로 대체되어 취소됨 |
 | `A09_LEASE_EXPIRED` | - | true | 실행 중 worker가 사라져 lease가 만료됨 |
+| `A09_POST_NOT_TRASHED` | 409 | false | S5 추가. 휴지통에 없는 글의 영구 삭제 요청(19.4) |
+| `A09_DELETE_CONFIRM_INVALID` | 409 | false | S5 추가. `confirm_token`이 없는 값이거나 만료·사용됨, 또는 다른 글·revision·사용자의 것. 삭제 계획을 다시 받아야 함 |
+| `A09_DELETE_BLOCKED` | 409 | false | S5 추가. 그 글의 활성 발행 또는 영구 삭제 작업이 있어 삭제할 수 없음. `details.reason`(`PUBLISH_ACTIVE`·`DELETE_ACTIVE`), `details.job_id` |
 | `A03_POST_TRASHED` | 409 | false | 휴지통에 있는 글에 대한 변경(메타 변경·임시 저장·복제·버전 지정·복원). 13.2 |
 | `A03_NAME_CONFLICT` | 409 | false | 분류(같은 부모 안)·태그의 정규화 이름이 이미 있음. `details.existing_id` |
 | `A03_SLUG_CONFLICT` | 409 | false | 직접 지정한 slug가 다른 글과 겹침 |
@@ -1587,3 +1590,462 @@ def post_relation_count(owner_id: UUID, post_id: UUID) -> int: ...       # S5 �
 ```
 
 A08이 쓰는 A03 함수: `authorized_post`, `list_post_summaries`, `category_scope`(13.10의 "S4 추가"). 시험 추적: A08-R01(네 종류, `RELATED` 정규화, 자기 연결 422, 중복 409와 동시 요청, 남의 글 404, 뒤집기), A08-R02(세 방식, 깊이 1~3, 종류 필터, 한도와 `truncated`·전체 수, 결정적 순서), A08-R03(목록 대체 조회, 우측 패널, 키보드 조작, 390px), A08-R04(휴지통 숨김·복원 뒤 재표시, 제목 변경 뒤 같은 ID, 보관 글 표시, `delete_post_relations`).
+
+## 19. A09-Orchestration 워크플로 계약 (AUD-P1-08 나머지, AUD-11, AUD-P2-31 일부, S5 계약 보강, 작성자 제안)
+
+2026-12-12. 저장·발행·삭제가 여러 모듈을 지나는 흐름의 순서, 체크포인트, 복구를 정한다. 작업 종류는 늘리지 않는다(10.2의 일곱 종류 그대로). 스키마는 `PostDeletionPlan`, `JobRequest.confirm_token`이다. 앞 절(1~18절)의 문장은 바꾸지 않았고, 앞 단계 모듈에 더해야 하는 함수는 19.7에 "S5 추가"로 모았다.
+
+### 19.1 범위, 코드 위치, 의존 방향
+
+| 구분 | 위치 | import 할 수 있는 것 |
+|---|---|---|
+| A09-Core | `backend/apps/jobs/`의 기존 파일(`interfaces.py`, `engine.py`, `services.py`, `worker.py`, `views.py` 등) | A00(`shared`, `config`)과 사용자 모델 FK뿐(10.1 그대로) |
+| A09-Orchestration | `backend/apps/jobs/orchestration/`(`registration.py`, `post_delete.py`, `plan.py`, `views.py`, `urls.py`, `models.py`) | `apps.jobs.interfaces`와 A03·A05·A06·A07·A08·A10의 `interfaces.py` |
+| A09 화면 | `frontend/src/modules/a09/`(`registration.ts` 하나로 등록) | A01 레지스트리 타입, 공통 API client |
+
+- Core 파일은 `orchestration` 패키지를 import하지 않는다. 예외는 조립 지점 둘뿐이다: `JobsConfig.ready()`가 `apps.jobs.orchestration.registration.register()`를 부르고, `apps/jobs/urls.py`가 `orchestration.urls`를 include한다. `orchestration/models.py`의 모델은 `app_label = "jobs"`이고 다른 앱의 모델을 FK로 가리키지 않는다(글은 UUID 열).
+- 의존성 검사(구현 시험): `apps/jobs/` 아래에서 `orchestration/` 밖의 파일이 `apps.<다른 앱>`을 import하면 실패한다. A03·A05·A06·A07·A08은 `apps.jobs.orchestration`을 import하지 않는다.
+- 오케스트레이션이 실행기를 등록하는 종류는 `POST_DELETE` 하나다. 나머지는 소유 모듈이 등록한 실행기를 그대로 쓴다.
+
+### 19.2 워크플로 표
+
+| 워크플로 | 접수 | 실행기 소유 | 단계(체크포인트) | 오케스트레이션(S5)이 더하는 것 |
+|---|---|---|---|---|
+| 저장 → Drive 동기화 → 읽기 캐시 교체 | A03 `enqueue_due_syncs`(13.5) 또는 `POST /jobs` `DRIVE_SYNC` | A05 | 14.5: `load_snapshot` → `ensure_folders` → `check_remote` → `upload` → `verify` → `record`(A03 `reconcile_verified`) | 코드 없음. 통합 시험(INT-09·10·12·23)과 작업 화면 |
+| 발행 | `POST /publish/previews` → `POST /jobs` `GITHUB_PUBLISH` | A07 | 17.6: `load_preview` → `check_remote` → `upload_blobs` → `commit` → `verify` → `record`(A03 `set_published_revision`). 접수 때 A05 `request_preserve_version(PUBLISHED)`가 별도 `VERSION_PRESERVE` 작업으로 들어간다 | 코드 없음. 통합 시험(INT-11·22) |
+| 철회 | `POST /jobs` `GITHUB_UNPUBLISH` | A07 | 17.6: `check_remote` → `commit` → `verify` → `record` | 코드 없음. 영구 삭제 뒤 철회 시험(INT-25) |
+| 버전 보존·복원 | `POST /posts/{id}/versions`, `…/restore` | A05 | 14.5 | 코드 없음 |
+| 자산 업로드 | `POST /assets`, `run_asset_scheduler` | A06 | 15.3 | 코드 없음 |
+| **글 영구 삭제** | `POST /posts/{id}/deletion-plan` → `POST /jobs` `POST_DELETE` | **A09-Orchestration** | 19.5 | 실행기·검증 함수·삭제 계획·확인 토큰 |
+| 자산 영구 삭제 | `DELETE /assets/{id}?permanent=true` | 작업 아님(A06 동기 처리, 15.6) | — | 없음 |
+| 계정 단위 정리 | 없음 | — | — | 사용자 삭제 operation이 없으므로(12.1) 두지 않는다. 비활성화된 계정의 작업 처리는 Core의 현행 동작을 따른다 |
+
+- 저장과 발행은 서로 다른 작업이고 concurrency_key도 다르다(`post:<id>:drive`, `post:<id>:publish:<destination_id>`). 그래서 Drive 동기화가 성공한 뒤 발행이 실패하면 발행 작업만 다시 실행되고 Drive에는 다시 쓰지 않는다(A09-R05, INT-11). 발행은 Drive 동기화 성공을 전제로 하지 않는다(17.6).
+- 한 작업 안의 부분 실패는 체크포인트로 이어 간다. 모든 실행기는 "외부 결과를 먼저 조회하고 판단"하는 `check_remote`류 단계를 가지므로 응답을 잃은 쓰기가 중복되지 않는다. 오케스트레이션은 다른 모듈의 실행기를 감싸거나 다시 부르지 않는다.
+- 작업 사이의 순서가 필요한 곳은 영구 삭제 하나이고 19.5의 차단 규칙으로 정한다.
+
+### 19.3 절전 복귀와 worker 수 (AUD-P2-31)
+
+- 환경마다 worker 프로세스는 하나다(Compose `worker` 서비스의 replica 1, 21.2). worker는 한 번에 작업 하나를 실행하므로, 절전에서 돌아와 lease 만료와 `next_attempt_at`이 한꺼번에 도래해도 외부 호출은 한 줄로 나간다.
+- 절전 중에는 heartbeat도 멈추므로 복귀 직후 첫 순회가 자기 작업의 lease 만료를 볼 수 있다. 이때의 처리는 10.4의 lease 만료 규칙 그대로이고(`A09_LEASE_EXPIRED`, `lease_token` 불일치로 옛 실행의 기록 거부), 다시 실행된 실행기는 `check_remote`로 외부 결과를 먼저 본다. 별도의 "복귀 감지" 장치는 두지 않는다.
+- 수치(60초 lease, 재시도 간격)는 실제 PC에서 절전 복귀 시험을 한 뒤 조정한다(21.10 미검증 항목).
+
+### 19.4 영구 삭제의 확인 절차 (AUD-P1-08)
+
+`DELETE /posts/{id}`는 휴지통 이동이고(13.2), 영구 삭제는 `POST_DELETE` 작업으로만 한다. 접수 전에 서버가 만든 일회성 확인 값이 필요하다.
+
+1. 화면이 `POST /posts/{id}/deletion-plan`을 부른다(세션 + CSRF, 외부 호출 없음). 응답은 `PostDeletionPlan`이다.
+   - 내용: 글 제목·revision·휴지통 여부, `unsynced`(Drive에서 검증되지 않은 본문이 있어 로컬에만 있는 내용이 사라짐), Drive 파일 유무와 보존 버전 수(A05 `list_versions`, `post_drive_files`), 발행 기록(A07 `post_publications`: 대상·경로·`removable_paths`), 관계 수(A08 `post_relation_count`), 자산 사용·이 글만 쓰는 자산·자료 연결 수(A06 `post_usage_summary`), 차단 사유(`blockers`).
+   - `blockers`: `NOT_TRASHED`(휴지통에 없음), `PUBLISH_ACTIVE`(이 글의 활성 `GITHUB_PUBLISH`가 있음. 확인 대기 포함), `DELETE_ACTIVE`(이 글의 활성 `POST_DELETE`가 있음). 하나라도 있으면 `confirm_token`·`expires_at`은 null이다. 활성 `DRIVE_SYNC`·`VERSION_*`는 차단하지 않는다(같은 concurrency_key라서 먼저 끝난 뒤 삭제가 실행된다). 활성 `GITHUB_UNPUBLISH`도 차단하지 않는다(글 없이 동작한다, 17.6).
+   - 토큰: 32바이트 난수(URL-safe). 서버는 `PostDeletionConfirm`(소유자, `post_id`, `revision`, 토큰의 SHA-256, `expires_at` = 10분 뒤, `used_at`)에 적는다. 같은 글의 새 계획 요청은 이전 토큰을 무효로 한다.
+   - `resume=true`: 이전 삭제 작업이 확정 지점(19.5의 3단계)을 지난 뒤 끝나지 못한 글이다. 새 작업이 이어서 끝낸다.
+2. 화면은 계획을 보여 주고 사용자의 입력 확인(19.8)을 받은 뒤 `POST /jobs`에 `{kind: "POST_DELETE", post_id, revision, confirm_token, idempotency_key}`를 보낸다.
+3. 검증 함수 `validate_post_delete`(접수 트랜잭션 안, 외부 호출 없음)의 순서와 오류:
+
+| 검사 | 실패 |
+|---|---|
+| `post_id`·`revision`·`confirm_token` 있음, 다른 종류 전용 필드 없음 | 422 `VALIDATION_FAILED` |
+| A03 `authorized_post(allow_trashed=True)` | 404 `NOT_FOUND` |
+| 휴지통에 있음 | 409 `A09_POST_NOT_TRASHED` |
+| `revision == Post.revision` | 409 `REVISION_CONFLICT` |
+| 이 글의 활성 `GITHUB_PUBLISH`·`POST_DELETE` 없음(`list_active_jobs`) | 409 `A09_DELETE_BLOCKED`(`details.reason` = `PUBLISH_ACTIVE`·`DELETE_ACTIVE`, `details.job_id`) |
+| 토큰이 그 소유자·글·revision의 것이고 만료·사용 전(`UPDATE … WHERE used_at IS NULL`로 한 번만 소비) | 409 `A09_DELETE_CONFIRM_INVALID` |
+
+- `confirm_token`은 `POST_DELETE` 외의 종류에 오면 422다. Core는 이 값을 작업 행과 `Job` 응답에 남기지 않고, 중복 방지용 요청 hash에는 값의 SHA-256을 넣는다(같은 `idempotency_key`의 재전송은 기존 Job 반환). Core는 `idempotency_key` 조회를 검증 함수보다 먼저 해야 한다(재전송이 이미 소비된 토큰 때문에 409가 되지 않도록. Core의 현재 순서가 다르면 S5 추가로 맞춘다).
+- 등록 값: `client_requestable=True`, `supersede_pending=False`, `max_attempts=5`, `concurrency_key = "post:<post_id>:drive"`(10.2 그대로).
+- FAILED 작업의 `POST /jobs/{id}/retry`는 새 토큰 없이 된다(같은 입력의 재개). 그 사이 글이 복원됐거나 revision이 달라졌으면 1단계에서 다시 FAILED가 되고 아무것도 지우지 않는다.
+
+### 19.5 `POST_DELETE` 단계
+
+| # | 체크포인트 | 하는 일 | 다시 실행될 때 |
+|---|---|---|---|
+| 1 | `mark` | A03 `begin_post_purge(owner, post, revision=…, job_id=ctx.job_id)`: 휴지통·revision을 다시 확인하고 글에 "삭제 진행 중" 표시와 작업 ID를 적는다. 결과가 `NOT_TRASHED`면 `A09_POST_NOT_TRASHED`, `REVISION_CHANGED`면 `REVISION_CONFLICT`로 FAILED(지운 것 없음). 이때부터 A03은 복원을 거부하고(409 `A03_POST_TRASHED`, `details.reason="PURGING"`, `details.job_id`) 동기화 예약 대상에서 뺀다 | **매 실행마다 다시 부른다**(건너뛰지 않음). 결과가 `GONE`(글이 이미 없음)이면 6으로 간다 |
+| 2 | `precheck` | 활성 `GITHUB_PUBLISH`가 생겼는지 다시 본다(있으면 `A09_DELETE_BLOCKED`로 FAILED). `ctx.check_cancelled()`는 이 단계 끝에서만 부른다 | 다시 실행 |
+| 3 | `commit_point` | 체크포인트만 기록한다(`{"at": …}`). **확정 지점**: 이 뒤로는 취소 요청을 보지 않고, 표시를 되돌리지 않는다 | 건너뜀 |
+| 4 | `drive_trash` | A05 `trash_post_files(owner, post)`: 글 폴더(`document.json`, `versions/`)를 Drive 휴지통으로 보내고 A05의 대응 행(`DrivePostFile`, `DriveVersion`, 그 글의 `DriveJobIntent`)을 지운다. 대응 행이 없으면(한 번도 동기화하지 않음) 아무것도 하지 않는다. Drive의 404·이미 휴지통은 성공이다. 결과 `{"drive": "TRASHED"｜"NONE"｜"LEFT_IN_DRIVE", "versions": n}` | 건너뜀(끝나지 않았으면 다시 실행해도 같은 결과) |
+| 5 | `purge_local` | **한 DB 트랜잭션**에서 순서대로: A07 `purge_post_previews`(저장된 미리보기 Markdown 삭제. `Publication`·`PublishEvent`는 남김) → A06 `release_post_usage`(사용 기록·자료 연결 삭제. 자산과 참고 자료는 남김) → A08 `delete_post_relations` → A03 `purge_post`(글 행, snapshot, 읽기 캐시, 검색 평문, 태그 연결). 결과는 지운 수 | 건너뜀. 글이 이미 없으면 각 함수는 0을 돌려준다 |
+| 6 | `finalize` | 그 글의 `PostDeletionConfirm` 행 삭제 | 건너뜀 |
+| 7 | (끝) | `Done({"post_id", "drive", "versions_trashed", "previews_deleted", "asset_usages_released", "reference_links_released", "relations_deleted", "publications_kept"})` | |
+
+- **순서의 근거.** 표시 → 외부 정리 → 마지막에 DB 행 삭제 순이라, Drive 정리가 실패해도 재시도할 대상(글 행과 A05 대응 행)이 남는다. A06·A08의 행은 글을 FK(`PROTECT`)로 가리킬 수 있으므로 A03 `purge_post`보다 먼저 지우고, 넷을 한 트랜잭션에 묶어 "관계만 지워진 글" 같은 중간 상태를 만들지 않는다. 5단계의 네 함수는 외부 호출을 하지 않고 스스로 commit하지 않는다.
+- **GitHub 발행물은 건드리지 않는다**(AUD-11). 이 작업은 A07의 철회를 부르지 않는다. `Publication`·`PublishEvent`·`post_id`가 남으므로 삭제 뒤에도 `GITHUB_UNPUBLISH`를 요청·재시도할 수 있다(17.6·17.7). 사용자가 계획 화면에서 "GitHub 발행물도 삭제"를 고르면 화면이 `POST_DELETE`를 접수한 **다음에** 대상마다 `GITHUB_UNPUBLISH`(`approved_paths` = 계획의 `removable_paths`)를 따로 접수한다. 둘은 독립된 작업이고 상태도 따로 보인다(로컬 삭제 / 외부 삭제). 철회가 실패해도 로컬 삭제는 되돌리지 않으며, 철회는 `/jobs`와 발행 이력 화면에서 다시 시도한다.
+- **공유 자료 보호.** 자산과 참고 자료 자체는 지우지 않는다. 이 글만 쓰던 자산은 보관함에 남고 사용자가 15.6으로 지운다.
+- **Drive에 닿지 못할 때**(4단계). A05·A10 오류를 다음처럼 바꾼다.
+
+| 상황 | 결과 |
+|---|---|
+| 한도·5xx·시간 초과(`retryable=True`) | 자동 재시도(10.4) |
+| 연결이 `CONNECTED`가 아님(`A10_CONNECTION_NOT_CONNECTED`·`A10_CONNECTION_REAUTH_REQUIRED`), 권한 거부(`A05_DRIVE_PERMISSION_DENIED`), 계정·환경 불일치(`A05_DRIVE_ACCOUNT_MISMATCH`), 최상위 폴더 없음(`A05_DRIVE_FOLDER_UNAVAILABLE`) | `NeedsReview(PERMISSION_CHANGED, options=(RETRY, ACCEPT_REMOTE))`. `ACCEPT_REMOTE` = "Drive의 파일은 그대로 두고 로컬 삭제를 끝낸다"(A05 `forget_post_files`로 대응 행만 지움, 결과 `LEFT_IN_DRIVE`). `RETRY` = 다시 연결한 뒤 4단계부터. `ABORT`는 Core가 더한다 |
+
+  `review.details`: `target="DRIVE_FILES"`, `post_id`, `local_title`, `cause`(`NOT_CONNECTED`·`REAUTH_REQUIRED`·`PERMISSION_DENIED`·`ACCOUNT_MISMATCH`·`FOLDER_UNAVAILABLE`), `version_count`, `account_label`. Drive에 남긴 파일은 앱이 다시 찾지 못한다는 점을 안내 문장에 적는다.
+- **확정 지점 전에 끝난 경우**(FAILED, CANCELLED, 확인 대기에서 `ABORT`). 오케스트레이션이 등록한 작업 listener(19.7 `register_job_listener`)가 `POST_DELETE`의 FAILED·CANCELLED 전이를 받아, `commit_point` 체크포인트가 없으면 A03 `cancel_post_purge(owner, post, job_id=…)`로 표시를 지운다(같은 트랜잭션). 글은 휴지통에 그대로 있고 복원할 수 있다.
+- **확정 지점 뒤에 끝나지 못한 경우**(재시도 소진으로 FAILED, `OUTCOME_UNKNOWN`에서 `ABORT`). 표시는 남는다. 글은 휴지통 목록에 "삭제 미완료"로 보이고 복원할 수 없다. FAILED면 `retry`, CANCELLED면 새 계획(`resume=true`) → 새 `POST_DELETE`로 끝낸다. 새 작업은 옛 체크포인트 없이 1단계부터 돌며 각 단계가 "이미 없으면 성공"이므로 같은 결과에 이른다.
+- **경합.** 접수와 1단계 사이에 글이 복원되면 1단계가 `A09_POST_NOT_TRASHED`로 FAILED다(지운 것 없음). 휴지통 글은 발행 미리보기를 만들 수 없으므로(17.4) 표시 뒤에 새 `GITHUB_PUBLISH`가 접수되지 않는다. 삭제 뒤에 도는 옛 `DRIVE_SYNC`는 `build_original`이 None이라 `ALREADY_SYNCED`로 끝난다(14.5).
+- **남는 것(의도된 것).** A07 발행 기록과 이력, 작업 행(보관 기간까지, 본문 없음), 감사·이벤트 로그, 알림(대상 화면이 404면 화면이 안내). 브라우저 복구 버퍼(A02, IndexedDB)는 서버가 지울 수 없다: A09 화면이 `POST_DELETE` SUCCESS를 본 기기에서 그 글의 버퍼를 지우고, 다른 기기의 버퍼는 A02가 글 404를 보면 버린다(16.5의 규칙에 맡김, 알려진 한계).
+
+### 19.6 시험 추적
+
+A09-R06: 기본 흐름(휴지통 글 → 계획 → 삭제 → 글 404, Drive 폴더 휴지통, 발행 기록 유지, 공유 자산 유지), 토큰(없음·만료·재사용·다른 글·다른 revision·남의 글), 차단(휴지통 아님, 활성 발행, 활성 삭제), 단계별 실패 주입과 재개(4단계 Drive 오류 뒤 재시도, 5단계 직전 worker 강제 종료, 4단계 응답 유실), 확정 지점 전 취소·실패 뒤 복원 가능, 확정 지점 뒤 `ABORT` → `resume` 계획 → 완료, Drive 미연결 확인의 세 결정, 삭제 뒤 `GITHUB_UNPUBLISH` 성공·실패·재시도, 같은 `idempotency_key` 재전송. 음성 사례(다른 사용자의 토큰·글, 재전송, 삭제 뒤 상태 변경)를 포함한다. 픽스처로 최종 상태를 넣지 않고 실제 API 호출로 상태를 만든다.
+
+### 19.7 S5 추가 (앞 단계 모듈이 더해야 하는 인터페이스)
+
+기존 함수의 모양과 동작은 바꾸지 않는다. 모두 외부 호출 없이 DB만 다루며(A05 `trash_post_files` 제외), 대상이 이미 없으면 오류 없이 0·False를 돌려준다.
+
+```python
+# A09-Core (apps/jobs/interfaces.py) — S5 추가
+@dataclass(frozen=True)
+class JobRequestData:                     # 필드 하나 추가
+    ...
+    confirm_token: str | None = None      # POST_DELETE 전용. 저장·응답하지 않음(19.4)
+
+@dataclass(frozen=True)
+class JobEvent:
+    job_id: UUID
+    owner_id: UUID
+    kind: JobKind
+    from_state: str | None
+    to_state: str
+    attempt: int
+    error_code: str | None
+    review_reason: str | None
+    post_id: UUID | None
+    asset_id: UUID | None
+    destination_id: str | None
+    completed_steps: tuple[str, ...]
+    trace_id: str | None
+    occurred_at: datetime
+
+def register_job_listener(listener: Callable[[JobEvent], None]) -> None: ...
+# 모든 상태 전이마다, 전이와 같은 트랜잭션의 savepoint 안에서 등록 순서대로 부른다. listener의 예외는 그 savepoint만
+# 되돌리고 로그(`job_listener_failed`)로 남기며 전이는 그대로 반영한다. listener는 DB만 쓰고 외부 호출을 하지 않는다.
+
+def list_active_jobs(owner_id: UUID, *, post_id: UUID, kinds: Sequence[JobKind] | None = None) -> list[JobView]: ...
+# PENDING·RUNNING·RETRYING·REVIEW_REQUIRED
+
+def beat(process: Literal["worker", "sync_scheduler", "asset_scheduler"], instance: str) -> None: ...
+def list_heartbeats() -> list[HeartbeatView]: ...       # process, instance, started_at, last_beat_at
+def queue_stats() -> QueueStats: ...                    # 상태별 수(전체 소유자), oldest_pending_seconds
+def register_periodic(name: str, fn: Callable[[], None], *, every_seconds: int) -> None: ...
+# worker가 작업 사이에 기한이 된 것을 하나씩 부른다. 마지막 실행 시각은 DB(`PeriodicRun`, name unique)에 두고
+# 조건부 UPDATE로 잡아 두 번 돌지 않게 한다. 예외는 로그로 남기고 worker를 끝내지 않는다.
+```
+
+- A09-Core: `ProcessHeartbeat`(`(process, instance)` unique) 테이블을 가진다. worker는 15초마다(대기 중에도) `beat("worker", <hostname>:<pid>)`를 부르고, 7일 넘은 행은 하루 한 번 정리에서 지운다. Core의 기존 하루 한 번 정리도 `register_periodic`으로 옮겨도 된다.
+- A03(`apps/posts/interfaces.py`): `begin_post_purge(owner_id, post_id, *, revision: int, job_id: UUID) -> Literal["MARKED", "GONE", "NOT_TRASHED", "REVISION_CHANGED"]`(오류를 내지 않고 결과를 돌려준다. 표시는 `MARKED`일 때만 적으며 다른 작업 ID가 적혀 있어도 덮어쓴다. 한 글의 `POST_DELETE`가 하나씩만 도는 것은 A09가 보장한다), `cancel_post_purge(owner_id, post_id, *, job_id: UUID) -> None`(표시의 작업 ID가 같을 때만 지움), `purge_post(owner_id, post_id, *, job_id: UUID) -> bool`(표시가 있고 작업 ID가 같을 때만 삭제), `post_purge_state(owner_id, post_id) -> UUID | None`(표시된 작업 ID). 표시는 `Post`의 내부 열(`purge_job_id`)이며 `Post` 스키마에는 넣지 않는다. 표시된 글: `POST /posts/{id}/restore`는 409 `A03_POST_TRASHED`(`details.reason="PURGING"`), `enqueue_due_syncs` 대상에서 제외. `run_sync_scheduler`는 15초에 한 번 `jobs.interfaces.beat("sync_scheduler", …)`를 부른다.
+- A05(`apps/drive/interfaces.py`): `trash_post_files`의 세부를 19.5의 4단계로 정한다(폴더를 Drive 휴지통으로, 404·이미 휴지통은 성공, 성공 뒤 대응 행 삭제, 반환은 `None` 그대로). 추가: `forget_post_files(*, owner_id, post_id) -> int`(외부 호출 없이 대응 행만 삭제), `post_drive_files(owner_id, post_id) -> PostDriveFiles(present: bool, version_count: int)`. 시험용 `manage.py fake_drive_fault`(TEST 전용, `inject_fault`를 부름. 21.8).
+- A06(`apps/assets/interfaces.py`): `post_usage_summary(owner_id, post_id) -> PostUsageSummary(asset_usages: int, exclusive_assets: int, reference_links: int)`. `run_asset_scheduler`는 15초에 한 번 `beat("asset_scheduler", …)`.
+- A07(`apps/publish/interfaces.py`): `purge_post_previews(owner_id, post_id) -> int`(그 글의 `PublishPreview`와 저장된 Markdown 바이트 삭제). 시험용 `manage.py fake_github_fault`(TEST 전용).
+- A09 view(Core): 관리자가 남의 작업에 retry·cancel·resolve를 하면 로그 기록 `action="job.admin_action"`(WARNING, `job_id`)을 남긴다(20.3).
+- A08: 추가 없음(`delete_post_relations`, `post_relation_count` 사용).
+- A10(`apps/accounts/interfaces.py`): `connection_summary() -> list[ConnectionSummary(provider, connected, reauth_required, error, not_connected)]`(활성 사용자 수, 20.2), `is_admin(user_id) -> bool`(없으면), `list_admin_ids() -> list[UUID]`(20.6 관리자 알림). 관리 명령 `manage.py quarantine_connections`(저장된 외부 자격 증명을 provider 호출 없이 모두 삭제. 복원 뒤 다른 환경이 운영 대상에 쓰지 못하게 함, 21.6).
+
+### 19.8 작업 화면 계약 (A09-R04, `frontend/src/modules/a09/`)
+
+UX 목표: 사용자는 블로그 글을 쓰는 한 사람이다. "무엇이 실패했고 지금 무엇을 누르면 되는지"를 작업 목록에서 두 번의 클릭 안에 알 수 있어야 한다(목록 → 상세 → 조치). 상태·종류·오류는 코드값이 아니라 아래 한국어 문구로 보인다. 터치 대상 44px 이상, 대비 AA, 텍스트 `word-break: keep-all`, 390px에서는 표를 카드로 세로 배치한다.
+
+| 경로 | route id | 접근 | 메뉴 | 내용 |
+|---|---|---|---|---|
+| `/jobs` | `a09.jobs` | 로그인 | system/20/jobs, 배지 `jobs.failed`(11.1 그대로) | 목록 |
+| `/jobs/:jobId` | `a09.job` | 로그인 | 없음 | 상세(알림의 `target`) |
+| `/posts/:postId/delete` | `a09.post-delete` | 로그인 | 없음 | 영구 삭제 확인(S5 추가 경로). A03 휴지통 목록의 "영구 삭제"가 이 경로로 보낸다 |
+
+- 목록: `GET /jobs`(`limit` 50, cursor로 더 보기). 필터는 상태(전체·진행 중·확인 필요·실패·완료), 종류, `post_id`(쿼리 문자열로 유지). ADMIN에게만 "전체 사용자"(`scope=all`) 전환을 보인다. 열: 종류, 대상(글이면 `/posts/:id/edit` 링크, 없으면 ID 앞 8자), 상태, 진행 단계, 시도(`attempt/max_attempts`), 접수·갱신 시각, 조치. 활성 작업이 있으면 3초, 탭이 숨겨지면 15초 간격으로 다시 읽는다(10.4).
+- 상세: `GET /jobs/{id}`. 단계 목록(`steps`의 이름·상태·시각과 현재 `step`), 오류(`error.message`, `error.code`, `trace_id` 복사), 다음 재시도 시각(`next_attempt_at`), `blocked_by`가 있으면 앞 작업 링크, 확인 대기면 `review` 영역.
+- 조치는 `allowed_actions`에 있는 것만 보이고 모두 확인 창을 거친다.
+
+| 조치 | 확인 입력 | 요청 |
+|---|---|---|
+| 다시 시도 | 확인 창("같은 입력으로 다시 실행합니다") | `POST /jobs/{id}/retry` |
+| 취소 | 확인 창. RUNNING이면 "이미 외부에 반영된 내용은 되돌리지 않습니다" 표시 | `POST /jobs/{id}/cancel`. RUNNING이면 `cancel_requested`를 "취소 요청됨"으로 표시 |
+| 확인(해소) | `review.message`와 `review.details` 표, 비교 링크(`DRIVE_SYNC`·`VERSION_RESTORE`: `GET /posts/{id}/drive/remote`, 발행·철회: `GET /publish/remote`), `review.options`를 라디오로. `ABORT` 외의 선택은 "이 선택은 되돌릴 수 없습니다" 확인란을 켜야 제출된다 | `POST /jobs/{id}/resolve`(`decision`, `review.token`, 새 `idempotency_key`). 409 `A09_REVIEW_STALE`이면 다시 읽고 안내 |
+
+- 선택지 문구는 종류별로 다르다(같은 `Decision` 값의 뜻이 종류마다 다르므로 화면이 표를 가진다): `DRIVE_SYNC`의 `KEEP_MINE` = "내 내용으로 덮어쓰기", `ACCEPT_REMOTE` = "Drive 내용 가져오기"; 발행·철회의 `KEEP_MINE` = "승인한 내용으로 진행"; `POST_DELETE`의 `ACCEPT_REMOTE` = "Drive 파일은 남기고 삭제 마치기", `RETRY` = "다시 시도"; 공통 `ABORT` = "그만두기".
+- 문구(마이크로카피 기준). 상태: PENDING "대기 중", RUNNING "진행 중", RETRYING "재시도 대기", SUCCESS "완료", FAILED "실패", CANCELLED "취소됨", REVIEW_REQUIRED "확인 필요". 종류: DRIVE_SYNC "Drive 저장", ASSET_UPLOAD "자료 업로드", GITHUB_PUBLISH "GitHub 발행", GITHUB_UNPUBLISH "GitHub 발행물 삭제", VERSION_PRESERVE "버전 보존", VERSION_RESTORE "버전 복원", POST_DELETE "글 영구 삭제". 단계 이름은 화면의 표로 한국어로 바꾸고 표에 없으면 이름 그대로 보인다.
+- 영구 삭제 화면(`/posts/:postId/delete`): 들어오면 `POST /posts/{id}/deletion-plan`. 보여 줄 것: 지워지는 것(본문·임시 저장·읽기 캐시, Drive 원본과 보존 버전 n개 → Drive 휴지통, 관계 n개, 자료 연결 n개), 남는 것(GitHub 발행물과 경로 목록, 이 글만 쓰던 자산 n개는 보관함에 남음), `unsynced` 경고, 차단 사유와 해당 작업 링크. 발행 기록이 있으면 대상마다 "GitHub 발행물도 삭제"(기본 꺼짐, 과거 commit에는 남는다는 안내). 제출 조건: 입력란에 `영구 삭제`를 그대로 입력. 제출하면 `POST /jobs`(`POST_DELETE`) → 고른 대상마다 `POST /jobs`(`GITHUB_UNPUBLISH`) → `/jobs/:jobId`로 이동. 토큰이 만료됐으면(409 `A09_DELETE_CONFIRM_INVALID`) 계획을 다시 받아 보여 준다.
+- 필수 상태: 로딩, 빈 목록("진행한 작업이 없습니다"), 오류(재시도 버튼), 긴 제목(한 줄 말줄임 + 전체는 상세), 다른 사용자의 작업(404 안내), 삭제된 글을 가리키는 작업(링크 없이 ID).
+- 화면 시험: 목록·필터·폴링, 조치별 요청과 409 처리, 확인 창의 입력 조건, 영구 삭제 흐름, desktop·390px 화면 확인.
+
+## 20. A11 관리·모니터링·알림 계약 (AUD-P2-21, AUD-P2-30 일부, S5 계약 보강, 작성자 제안)
+
+2026-12-12. A11(`backend/apps/adminops/`, `frontend/src/modules/a11/`)의 데이터 출처와 주인을 정한다. 스키마는 `Health`, `Log`, `LogPage`, `Backup`, `BackupPage`, `BackupManifest`, `Notification`, `NotificationPage`, `UserPatch`다. A11은 읽기 중심이고 서버 shell, Docker socket, 컨테이너 재시작, 백업·복원 실행은 하지 않는다(AUD-12, AUD-03).
+
+### 20.1 소유 데이터, 의존 방향, 역할
+
+| 테이블(이름은 제안) | 내용 |
+|---|---|
+| `EventLog` | `Log` 스키마의 필드(`kind` = `EVENT`·`AUDIT`). `(timestamp, id)` 색인, `trace_id`·`job_id` 색인 |
+| `Notification` | `owner`, `kind`, `severity`, `title`, `message`, `target`, `job_id`, `dedupe_key`(소유자 안에서 unique, null 허용), `read_at`, `created_at` |
+| `BackupRecord` | `Backup` 스키마의 필드. `id`(= `backup_id`) unique. 원본 manifest JSON(64 KiB 이하) |
+
+- 의존 방향은 `A11 → A09-Core·A10·A00`이다. A11은 A03·A05·A06·A07·A08을 import하지 않고, 다른 모듈도 A11을 import하지 않는다. 다른 모듈의 사건은 두 통로로만 들어온다: ① 애플리케이션 로그 기록(20.3의 로그 handler) ② A09-Core의 작업 listener(19.7).
+- 역할 규칙: `/admin/*`는 **ADMIN 전용**이다. 비로그인은 401 `AUTH_REQUIRED`, USER는 403 `PERMISSION_DENIED`(대상의 존재 여부와 무관하게 먼저 검사). 검사는 A11의 권한 클래스 하나(`IsAdmin`)가 A10의 principal로 하며 비활성 계정은 401이다. `/notifications*`는 로그인한 모든 역할이 자기 것만 본다(남의 것은 404).
+- 관리자가 남의 작업을 보는 것은 `GET /jobs?scope=all`·`GET /jobs/{id}`(S1 그대로)이고, 재시도·취소 가능 여부는 서버가 준 `allowed_actions`를 따른다. A11은 작업 변경 operation을 따로 두지 않는다.
+
+### 20.2 건강 상태 (`GET /admin/health`, A11-R03)
+
+| 항목 | 출처 | 값 |
+|---|---|---|
+| `db`, `db_latency_ms` | `SELECT 1`(2초 한도) | `OK`·`FAILED`, 걸린 시간 |
+| `processes`, `missing_processes`, `worker` | A09-Core `list_heartbeats()`(19.7) | `last_beat_at`이 45초 안이면 `OK`, 아니면 `STALE`. 기대 목록(`AIBW_EXPECTED_PROCESSES`, 기본 `worker,sync_scheduler,asset_scheduler`)에 있는데 행이 없으면 `missing_processes`. `worker`는 worker 행 중 하나라도 `OK`면 `OK`, 행은 있는데 모두 `STALE`이면 `FAILED`, 행이 없으면 `UNKNOWN` |
+| `queue` | A09-Core `queue_stats()` | 상태별 수(전체 소유자, 내용 없음), 가장 오래된 PENDING의 대기 초 |
+| `connections` | A10 `connection_summary()` | provider별 사용자 수. 외부 호출 없음 |
+| `scope`, `cpu_pct`, `memory_bytes`, `memory_limit_bytes` | 응답하는 backend 컨테이너의 cgroup v2 파일(`/sys/fs/cgroup/cpu.stat`의 1초 간격 차이, `memory.current`, `memory.max`) | `scope=CONTAINER`. 파일을 읽지 못하면(cgroup v1, 컨테이너 밖 실행) 프로세스 값으로 `scope=APP`, 그것도 안 되면 null. host 수치는 주지 않는다 |
+| `disk_total_bytes`, `disk_free_bytes`, `data_dir_bytes` | `shutil.disk_usage(AIBW_DATA_DIR)`, 디렉터리 합계(10분 캐시, 5초 안에 못 끝내면 null) | 관리 볼륨 기준 |
+| `backup` | `BackupRecord`(20.4) | `BackupPage.summary`와 같은 값 |
+| `log_sink` | 로그 handler의 계수기 | 방식과 버린 기록 수 |
+| `status` | 위 값 | `db=FAILED` → `FAILED`. `STALE`·없는 프로세스, 백업 `FAILED`·`stale`, `log_sink.dropped > 0` 중 하나 → `DEGRADED`. 아니면 `OK` |
+
+- 측정하지 못한 값은 null 또는 `UNKNOWN`이다. 0으로 채우지 않는다. 이 operation은 외부 서비스를 부르지 않고 Docker socket·host 경로를 쓰지 않는다.
+- worker·scheduler의 CPU·메모리는 주지 않는다(다른 컨테이너의 cgroup은 읽을 수 없다). 살아 있는지는 heartbeat로만 판단한다.
+- 화면은 30초마다 다시 읽는다(탭이 숨겨지면 멈춤).
+
+### 20.3 로그 (`GET /admin/logs`, A11-R02)
+
+**출처는 DB 테이블 `EventLog`다.** 컨테이너 stdout, 로그 파일, Docker API를 읽지 않는다. 웹 앱은 Docker socket 없이, 파일 경로 입력 없이 조회한다(경로 순회가 성립하지 않는다).
+
+- 쓰는 쪽 ①: 로그 handler `apps.adminops.logsink.DbLogHandler`. `shared.logging.JsonFormatter`가 stdout에 쓰는 것과 같은 기록(`timestamp`, `level`, `module`, `trace_id`, `message`, `action`, `job_id`, `post_id`, `error_code`, `duration_ms`, `retry_count`, `method`, `path`, `status`)을 받아 저장한다. backend·worker·scheduler·관리 명령 모두 같은 설정을 쓴다. stdout 출력은 그대로 유지한다(`docker compose logs`는 운영자의 2차 수단).
+- 저장 조건: `level >= WARNING`인 기록 전부, 그리고 `action`이 있는 INFO 기록. 단 `action == "http_request"`이고 `status < 400`인 요청 기록은 저장하지 않는다(화면 폴링으로 테이블이 차지 않게). DEBUG는 저장하지 않는다.
+- 저장 방식: 기록을 프로세스 안의 한도 있는 대기열(1,000건)에 넣고 전용 스레드가 **자기 DB 연결(autocommit)**로 1초마다 묶어 쓴다. 요청 트랜잭션의 rollback이나 깨진 트랜잭션 상태의 영향을 받지 않는다. 대기열이 차거나 DB에 쓰지 못하면 그 기록을 버리고 계수기(`log_sink.dropped`)를 올리며 handler는 예외를 내지 않는다. 프로세스가 끝날 때 남은 것을 5초까지 쓴다. 설정 `AIBW_LOG_DB_MODE` = `thread`(기본) · `sync`(바로 쓰기, 시험용) · `off`.
+- 쓰는 쪽 ②: A11의 작업 listener(19.7 `register_job_listener`)가 FAILED·REVIEW_REQUIRED·SUCCESS·CANCELLED 전이를 `module="a09"`, `action="job.<state 소문자>"`, `job_id`, `error_code`, `details={kind, attempt, review_reason}`으로 직접 적는다(전이와 같은 트랜잭션. 작업 실패가 handler 대기열 유실과 무관하게 남는다).
+- 쓰는 쪽 ③ 감사 기록(`kind=AUDIT`, 트랜잭션 안에서 직접 저장): `admin.logs.read`(cursor 없는 첫 조회마다, `details`에 필터 요약), `admin.users.update`(바뀐 필드의 이전·이후 값), `admin.backups.read`, `backup.recorded`(관리 명령). `actor_id`는 감사 기록에만 값이 있다. 관리자가 남의 작업에 한 retry·cancel·resolve는 A09 view의 로그 기록(`job.admin_action`, 19.7)이 ①의 경로로 `EVENT`에 남는다.
+- 가림 처리: 저장 전에 `shared.logging.redact_text`와 비밀 키 규칙을 다시 적용한다. 요청·응답 본문, 문서 내용, 토큰, 쿠키, 헤더는 저장하지 않는다. `message` 2,000자, `details` 8 KiB(예외 문자열은 4 KiB)에서 자른다. `path`는 쿼리 문자열을 뺀다.
+- 조회: `(timestamp desc, id desc)`, `limit` 기본 50·최대 100. 필터 `kind`, `module`(정확히 일치), `level`(그 이상), `trace_id`, `job_id`, `error_code`, `action`(앞부분 일치), `from`(포함)·`to`(제외). 필터가 다른 요청에 cursor를 쓰면 422. 상세 화면은 목록 항목을 그대로 펼쳐 보인다(별도 operation 없음). `trace_id`를 누르면 같은 trace의 기록으로 거른다.
+- 보관: `EVENT`는 30일 또는 200,000행(오래된 것부터), `AUDIT`는 180일. `register_periodic("a11.prune", …, every_seconds=86400)`로 지운다(19.7). 로그 테이블은 DB 백업에 들어간다.
+- A00 로그 계약과의 관계: 줄 형식은 `JsonFormatter`가 기준이고 이 절은 그 기록을 DB에 한 번 더 싣는 규칙만 더한다. 시각은 저장할 때 UTC로 바꾼다.
+
+### 20.4 백업 상태 (`GET /admin/backups`, A11-R04, AUD-P2-30)
+
+- 백업의 실행은 A12 스크립트이고(21.5), 실행 주체는 운영 OS 사용자의 예약 작업 또는 수동이다. 웹 앱·worker는 백업을 실행하지 않는다.
+- 결과가 A11로 들어오는 길은 하나다: 스크립트가 끝에 `docker compose … exec -T backend python manage.py record_backup`에 `manifest.json`을 표준 입력으로 넘긴다(A11 소유 명령). 명령은 `BackupManifest` 스키마로 검증하고, `environment`가 `APP_ENV`와 같아야 받으며, `backup_id`로 upsert한다(같은 내용 재전송은 무변화). 형식이 틀리면 exit 2와 사유를 출력한다. 백업 디렉터리를 컨테이너에 mount하지 않는다.
+- 복원 시험 결과: `restore.sh`가 백업 디렉터리에 `restore-test.json`을 쓰고(21.6), 그 환경의 다음 `backup.sh` 실행 또는 `manage.py record_backup --restore-test`가 해당 `BackupRecord.restore_test`를 갱신한다. 운영 백업의 복원 시험 결과를 운영 DB에 적는 일은 사용자가 한다(에이전트는 PROD에 접근하지 않는다).
+- 응답: `items`(실행별 기록, `(started_at desc, id desc)`, `limit` 기본 20·최대 100)와 `summary`. `summary.state`는 가장 최근 기록의 상태, 기록이 없으면 `UNKNOWN`. `stale`은 마지막 SUCCESS가 `stale_after_hours`(`AIBW_BACKUP_STALE_HOURS`, 기본 36)보다 오래됐을 때 true다.
+- 화면 문구: PC가 꺼져 있던 동안은 백업이 돌지 않는다는 안내, "기록 없음"과 "실패"를 구분, 복원 시험을 한 적이 없으면 "복원 시험 안 함"으로 표시. 실행·복원 버튼은 없다.
+- 응답과 기록에는 파일 경로·키·비밀이 없다(`location_label`은 운영자가 붙인 매체 이름).
+
+### 20.5 사용자 관리 (`GET /admin/users`, `PATCH /admin/users/{id}`, A11-R01)
+
+A10의 `list_users`·`update_user`를 그대로 부른다(12.1·12.4). A11은 사용자 테이블을 직접 읽거나 쓰지 않는다. 목록은 `limit` 기본 50. 변경은 `active`·`role`만이고 `A10_LAST_ADMIN` 규칙과 세션 무효화는 A10이 한다. 변경마다 감사 기록을 남긴다. 화면은 자기 자신의 비활성화 버튼을 숨기고, 서버 409의 `message`를 그대로 보인다. 사용자 생성·삭제는 없다.
+
+### 20.6 알림 (`/notifications*`, A11-R04)
+
+만드는 통로는 `apps/adminops/interfaces.py`다(C11-OBS).
+
+```python
+Severity = Literal["INFO", "WARNING", "ERROR"]
+NotificationKind = Literal["JOB_FAILED", "JOB_REVIEW", "JOB_DONE", "BACKUP", "SYSTEM"]
+
+def notify(owner_id: UUID, *, kind: NotificationKind, severity: Severity, title: str, body: str,
+           target: str | None = None, job_id: UUID | None = None, dedupe_key: str | None = None) -> UUID | None: ...
+# 같은 (owner, dedupe_key)가 있으면 만들지 않고 None. target은 "/"로 시작하는 같은 origin 경로만(아니면 ValueError).
+def notify_admins(*, kind: NotificationKind, severity: Severity, title: str, body: str,
+                  target: str | None = None, dedupe_key: str | None = None) -> int: ...   # 활성 ADMIN 모두에게
+def unread_count(owner_id: UUID) -> int: ...
+```
+
+- MVP-A에서 알림을 만드는 것은 A11 자신뿐이다(다른 모듈은 A11을 import하지 않는다).
+
+| 계기 | 받는 사람 | kind / severity | 제목 · 본문 · target |
+|---|---|---|---|
+| 작업이 FAILED로 전이(listener). `error.code = A09_SUPERSEDED`는 제외 | 작업 소유자 | `JOB_FAILED` / ERROR | "<종류 문구> 실패" · `error.message` · `/jobs/<id>`. 오류가 `A10_CONNECTION_*`이면 target은 `/settings/connections` |
+| 작업이 REVIEW_REQUIRED로 전이 | 작업 소유자 | `JOB_REVIEW` / WARNING | "<종류 문구> 확인 필요" · `review.message` · `/jobs/<id>` |
+| `GITHUB_PUBLISH`·`GITHUB_UNPUBLISH`·`VERSION_RESTORE`·`POST_DELETE`가 SUCCESS | 작업 소유자 | `JOB_DONE` / INFO | "<종류 문구> 완료" · 요약 한 줄 · `/jobs/<id>` |
+| `record_backup`이 FAILED 기록을 받음 | 활성 ADMIN | `BACKUP` / ERROR | "백업 실패" · 실패 단계 · `/admin/backups` |
+| 백업이 `stale`(주기 점검 `register_periodic("a11.backup_stale", …, 3600)`, `dedupe_key = backup-stale:<UTC 날짜>`) | 활성 ADMIN | `BACKUP` / WARNING | "최근 백업 없음" · 마지막 성공 시각 · `/admin/backups` |
+| 프로세스 heartbeat가 5분 넘게 `STALE`(같은 주기 점검이지만 worker가 죽으면 돌지 않으므로 **backend가 `GET /admin/health`·`GET /notifications`를 처리할 때 1분에 한 번 이하로 점검**, `dedupe_key = process-stale:<name>:<UTC 날짜>`) | 활성 ADMIN | `SYSTEM` / ERROR | "작업 처리기가 멈춤" · 프로세스 이름과 마지막 신호 시각 · `/admin/health` |
+
+- 종류 문구는 19.8의 표와 같다. 제목·본문에 글 제목과 본문 내용, 외부 응답 원문, 토큰을 넣지 않는다(A11은 A03을 읽지 않는다). `DRIVE_SYNC`·`ASSET_UPLOAD`·`VERSION_PRESERVE`의 성공은 알리지 않는다.
+- listener가 만드는 알림은 전이와 같은 트랜잭션에 들어가므로 전이마다 정확히 하나다.
+- 읽음: `POST /notifications/{id}/read`(멱등, 204), `POST /notifications/read-all`(204). `read`는 `read_at`이 있을 때 true다. `unread_count`는 필터·cursor와 무관한 그 사용자의 전체 수이고 `GET /notifications`의 `limit` 기본값은 20이다. A01 헤더는 60초마다(탭이 숨겨지면 멈춤) `GET /notifications?limit=10`을 읽는다.
+- `Preferences`의 알림 설정이 꺼져 있어도 알림은 저장한다. 끄는 것은 헤더의 표시(배지·목록 자동 열림)뿐이며 그 처리는 A01이 한다.
+- 보관: 읽은 뒤 30일, 읽지 않은 것은 90일, 사용자당 500개(넘으면 읽은 것 중 오래된 것부터). `a11.prune` 주기 작업이 지운다.
+- 별도 메시징 수단(메일, 푸시)은 없다.
+
+### 20.7 화면 (`frontend/src/modules/a11/`)
+
+UX 목표: 관리자(실제로는 사용자 본인)가 "시스템이 지금 정상인지, 아니면 무엇을 해야 하는지"를 `/admin/health` 한 화면에서 알고, 이상이 있으면 한 번의 클릭으로 관련 로그·작업·백업 화면에 닿는다. 상태는 색만으로 구분하지 않고 문구를 함께 쓴다. 터치 대상 44px, 대비 AA, `word-break: keep-all`, 390px에서 표는 카드로 세로 배치.
+
+| 경로 | route id | 접근 | 메뉴(그룹/순서/아이콘) | 조회 |
+|---|---|---|---|---|
+| `/admin/logs` | `a11.logs` | ADMIN | system/30/logs(11.1 그대로) | `GET /admin/logs` |
+| `/admin/health` | `a11.health` | ADMIN | system/32/health | `GET /admin/health`, 실패·확인 필요 작업은 `/jobs?scope=all`로 링크 |
+| `/admin/users` | `a11.users` | ADMIN | system/34/users | `GET /admin/users`, `PATCH /admin/users/{id}` |
+| `/admin/backups` | `a11.backups` | ADMIN | system/36/backup | `GET /admin/backups` |
+
+- 11.1 표에 대한 S5 추가다(route의 `roles`는 `["ADMIN"]`. USER에게는 메뉴가 보이지 않고 직접 URL은 A01의 권한 없음 화면).
+- 필수 상태: 로딩, 빈 목록(로그 없음, 백업 기록 없음 → "백업을 한 번도 기록하지 않았습니다"와 21.5 안내), 오류와 재시도, `UNKNOWN`·null은 "측정 불가"로 표시(0%로 보이지 않게), 아주 긴 메시지(접기), 403.
+- 로그 화면: 필터(종류, 수준, 모듈, 기간, trace ID, 작업 ID, 오류 코드), 항목 펼치기, `trace_id`·`job_id` 링크. 시각은 KST로 표시한다.
+
+### 20.8 시험 추적과 통합자에게 넘기는 공통 변경
+
+A11-R01(USER 403·비로그인 401·ADMIN 200을 모든 `/admin/*`에, 사용자 목록·변경·`A10_LAST_ADMIN`·감사 기록, 남의 알림 404), A11-R02(필터 각각, cursor 오용 422, handler의 저장 조건·가림·길이 제한, rollback된 요청의 로그가 남는지, 대기열 초과 시 `dropped`, 조회의 감사 기록), A11-R03(heartbeat OK·STALE·없음, DB 실패, cgroup 읽기 실패 시 null, 가짜 0 없음), A11-R04(`record_backup` 정상·형식 오류·환경 불일치·재전송, `stale` 계산, 실패·`stale` 알림과 중복 방지, 작업 전이별 알림, 읽음·모두 읽음·보관 정리). 알림은 실제 작업 전이(시험용 실행기)로 만든다.
+
+공통 영역 변경(A11이 직접 고치지 않고 통합자가 반영):
+
+- `backend/config/settings.py`의 `LOGGING`: handler `db`(`apps.adminops.logsink.DbLogHandler`)를 더하고 `root`·`django`·`django.request`·`apps`·`shared` logger에 붙인다. 설정 `AIBW_LOG_DB_MODE`, `AIBW_EXPECTED_PROCESSES`, `AIBW_BACKUP_STALE_HOURS`.
+- A11이 가진 관리 명령: `record_backup`(20.4), `verify_restore`(21.6), `check_runtime`(21.7). 모두 `apps/adminops/management/commands/`에 둔다.
+- 기획서의 소유 범위 초안(`backend/apps/monitoring/`, `frontend/src/modules/admin/`)은 PLAN의 실제 폴더(`backend/apps/adminops/`, `frontend/src/modules/a11/`)로 읽는다.
+- `docs/contracts/module-registry.ts`는 바꾸지 않는다(`IconKey`에 `users`·`health`·`backup`이 이미 있다).
+
+## 21. A12 통합 검증·환경·배포 계약 (AUD-03, AUD-12, AUD-P2-19, AUD-P2-30, AUD-P2-31, S5 계약 보강, 작성자 제안)
+
+2026-12-12. A12가 만드는 파일과 그 동작을 정한다. 에이전트는 TEST·STAGING에서만 스크립트를 실행하고, PROD의 배포·복원·OS 사용자 생성은 사용자가 한다(AUD-12, AUD-03). 이 절의 수치와 도구 선택은 작성자 제안이며 실제 PC에서 검증한 뒤 확정한다.
+
+### 21.1 산출물과 소유
+
+| 경로 | 내용 |
+|---|---|
+| `compose.staging.yaml`, `compose.prod.yaml` | 환경별 override(21.2) |
+| `.env.staging.example`, `.env.prod.example` | 비밀이 아닌 값의 틀. 실제 env 파일과 비밀 파일은 Git에 넣지 않는다 |
+| `scripts/ops/common.sh` | 공통 인자·사전 확인·종료 코드(21.4) |
+| `scripts/ops/backup.sh`, `restore.sh`, `deploy.sh`, `rollback.sh`, `smoke.sh` | 21.5~21.7 |
+| `scripts/ops/verify_local_only.sh`, `verify_isolation.sh` | 21.3, INT-16·INT-21 |
+| `scripts/ops/install_backup_task.ps1` | Windows 작업 스케줄러 등록 틀(사용자가 운영 계정에서 실행) |
+| `scripts/check_coverage.py` | 21.9의 커버리지 판정 |
+| `tests/e2e/` | Playwright 시험(21.8) |
+| `docs/ops/RUNBOOK.md`, `PROD_ISOLATION.md`, `RELEASE_CHECKLIST.md`, `docs/ops/releases/<version>.json` | 절차서와 릴리스 기록(비밀 없음) |
+| `.github/workflows/ci.yml` | 21.9의 작업 추가(공통 파일, 통합자가 반영) |
+
+A12는 `backend/apps/*`와 `frontend/src/modules/*`를 고치지 않는다. A12 산출물은 별도 검증 세션이 검토한다(AUD-12).
+
+### 21.2 환경 표 (AUD-P2-31)
+
+호스트는 Windows 11 + Docker Desktop(WSL2 backend)을 전제로 한다(현재 개발 PC 기준. 다른 OS면 21.3의 검증 명령만 바뀐다). 스크립트는 Git Bash의 bash로 실행한다.
+
+| 항목 | TEST | STAGING | PROD |
+|---|---|---|---|
+| Compose 프로젝트(`-p`) | `aibw-test` | `aibw-staging` | `aibw-prod` |
+| 파일 | `compose.yaml` + `compose.test.yaml` | `compose.yaml` + `compose.staging.yaml` | `compose.yaml` + `compose.prod.yaml` |
+| env 파일 | `.env.test`(`make_env_test.py`가 생성) | `.env.staging`(저장소 폴더, Git 제외) | 저장소 밖 운영 계정 전용 폴더의 `prod.env`(`AIBW_PROD_ENV_FILE`로 지정) |
+| 웹 포트(127.0.0.1만) | `18580` | `8081` | `8080` |
+| `APP_ENV` / 쿠키 접두사 | `TEST` / `aibw_test_` | `STAGING` / `aibw_staging_` | `PROD` / `aibw_prod_` |
+| `AIBW_EXTERNAL_MODE` | `fake` | `real`(시험 계정·폴더·저장소) | `real` |
+| `AIBW_PUBLIC_ORIGIN` | `http://127.0.0.1:18580` | `http://127.0.0.1:8081` | `http://127.0.0.1:8080` |
+| 볼륨 | `aibw-test_db-data`, `aibw-test_app-data` | `aibw-staging_*` | `aibw-prod_*` |
+| 비밀 | env 값(시험 전용) | 파일(Compose `secrets`) | 파일(Compose `secrets`, 운영 계정만 읽음) |
+| 이미지 | 그 자리에서 build | build 후 `aibw-backend:<version>`·`aibw-frontend:<version>` 태그, 이미지 ID를 릴리스 기록에 적음 | **build 없음.** STAGING에서 검증한 이미지 ID만 사용 |
+| migration | backend 시작 때 자동 | `deploy.sh`가 실행 | `deploy.sh`가 실행(사용자) |
+| 자원 한도(초기값) | 현행 `compose.test.yaml` | backend 1.0 CPU·768M, worker 0.5·512M, scheduler 각 0.25·256M, db 1.0·1G, frontend 0.5·128M | STAGING과 같음 |
+| 재시작 정책 | 현행 | `unless-stopped` | `unless-stopped` |
+| 에이전트 실행 | 허용 | 허용 | 금지 |
+
+- 세 환경 모두 `frontend`만 `127.0.0.1:<port>:8080`으로 publish한다. `db`·`backend`·`worker`·scheduler는 publish가 없다. `0.0.0.0`·`::` publish, 터널, 포트 전달을 쓰지 않는다. IPv6(`::1`)는 publish하지 않는다.
+- worker replica는 1이다(19.3). TEST 프로젝트를 여러 개 띄워야 할 때(에이전트 병렬 작업)는 `-p aibw-test-<이름>`과 `AIBW_HTTP_PORT=185xx`(18581~18599)를 쓴다. 백엔드 단위 시험은 기존 `compose.testdb.yaml`(55480)과 `POSTGRES_DB=aibw_test_<app>` 규칙을 그대로 쓴다.
+- 비밀 파일(STAGING·PROD): `django_secret_key`, `postgres_password`, `token_enc_keys`, `google_client_secret`, `github_client_secret`. Compose `secrets`로 `/run/secrets/<name>`에 넣고 `DJANGO_SECRET_KEY_FILE`, `POSTGRES_PASSWORD_FILE`, `AIBW_TOKEN_ENC_KEYS_FILE`(12.4에 이미 있음), `AIBW_GOOGLE_CLIENT_SECRET_FILE`, `AIBW_GITHUB_CLIENT_SECRET_FILE`로 읽는다. `db` 서비스는 postgres 이미지의 `POSTGRES_PASSWORD_FILE`을 쓴다. STAGING·PROD는 비밀이 env 값으로 들어오면 시작을 거부한다(`*_FILE`만 허용). 이 읽기 규칙은 `backend/config/env.py`의 변경이 필요하다(통합자).
+- 같은 산출물의 승격: 이미지 저장소가 없으므로 "같은 산출물"은 **이미지 ID(`sha256:…`)가 같다**는 뜻으로 정한다. `compose.prod.yaml`은 `image: ${AIBW_BACKEND_IMAGE}`·`${AIBW_FRONTEND_IMAGE}`(이미지 ID)를 쓰고 `build`를 두지 않는다. 릴리스 기록에 적힌 ID와 다르면 `deploy.sh`가 거부한다.
+- 걸림돌(통합자·A01 변경 필요): 지금 frontend 이미지는 build 인자 `VITE_CSRF_COOKIE_NAME`으로 환경별 쿠키 이름을 박아 넣으므로 STAGING 이미지를 PROD에 쓸 수 없다. 해결안: 화면이 시작할 때 `GET /health`의 `environment`로 `aibw_<env>_csrftoken`을 정하고(또는 `GET /auth/csrf` 본문의 토큰만 쓰고) build 인자를 없앤다. 이 변경 전까지는 backend 이미지만 같은 ID로 승격하고 frontend는 같은 commit에서 환경별로 build한 사실을 릴리스 기록에 적는다(그만큼 "같은 산출물" 요건이 약해진다).
+- 누락 확인(통합자): 15.3의 `run_asset_scheduler`를 실행하는 서비스가 `compose.yaml`에 없다. `asset-scheduler` 서비스를 더하거나 한 scheduler 프로세스가 둘을 돌게 해야 한다(20.2의 기대 프로세스 목록과 맞춘다).
+
+### 21.3 로컬 전용 검증과 운영 격리 (AUD-03, INT-16, INT-21)
+
+`verify_local_only.sh --env <ENV>`(에이전트는 TEST·STAGING, PROD는 사용자):
+
+| 검사 | 합격 |
+|---|---|
+| `docker compose -p <project> ps --format json`의 publish 목록 | `frontend`의 `127.0.0.1:<port>` 하나뿐 |
+| 각 컨테이너 `docker inspect`의 `HostConfig.PortBindings` | `HostIp`가 `127.0.0.1`뿐, `db`·`backend`·`worker`·scheduler는 비어 있음 |
+| host의 수신 주소(`netstat -ano`에서 그 포트) | `127.0.0.1`만. `0.0.0.0`·`[::]`·LAN 주소 없음 |
+| host의 LAN IPv4 주소마다 `curl http://<LAN 주소>:<port>/api/v1/health` | 연결 실패 |
+| `curl -H "Host: example.com" http://127.0.0.1:<port>/api/v1/health` | 400 |
+| `GET /api/v1/health`의 `environment` | 그 환경 이름 |
+| 다른 환경의 세션 쿠키로 `GET /auth/me` | 401 |
+
+다른 기기에서의 접속 시도는 사용자가 한 번 확인해 릴리스 기록에 적는다(스크립트로는 같은 PC의 LAN 주소까지만 본다).
+
+운영 격리(AUD-03). 원칙: 개발 에이전트는 권한이 제한된 별도 OS 사용자로 실행하고, PROD의 파일·DB·볼륨·백업·env·비밀·**Docker 엔진**에 닿지 못해야 한다. 프로젝트 이름·포트 분리는 보안 경계가 아니다.
+
+- 절차서 `docs/ops/PROD_ISOLATION.md`(A12 작성, 실행은 사용자): ① 운영 전용 Windows 계정(운영자)과 개발 계정(에이전트 실행용, 관리자 아님)을 나눈다 ② PROD env·비밀 파일·백업 폴더는 운영자 계정만 읽도록 ACL을 건다 ③ **Docker 엔진을 나눈다** ④ 운영자 계정의 작업 스케줄러에 백업을 등록한다 ⑤ `verify_isolation.sh`를 개발 계정에서 실행한다.
+- ③의 방법은 사용자 결정이 필요하다. Docker Desktop은 `docker-users` 그룹의 사용자가 같은 엔진을 완전히 제어하므로, 두 계정이 같은 엔진을 쓰면 격리가 성립하지 않는다. 선택지: (가) PROD는 운영자 계정의 Docker Desktop, 개발 계정은 `docker-users`에 넣지 않고 자기 WSL 배포판 안의 별도 Docker 엔진으로 TEST·STAGING을 돌린다 (나) PROD를 별도 VM에 둔다 (다) 격리 없이 규칙으로만 운영한다(이 경우 "운영 준비 완료"로 표시하지 않는다). 어느 것이 이 PC에서 실제로 되는지는 확인하지 못했다.
+- `verify_isolation.sh`(개발 계정에서 실행, 읽기·거부 확인만 하고 아무것도 바꾸지 않는다): PROD env 파일·비밀 폴더·백업 폴더 읽기 → 거부, 그 폴더에 임시 파일 만들기 → 거부, `docker compose -p aibw-prod ps`·`docker volume inspect aibw-prod_db-data`·`docker ps`에 PROD 컨테이너가 보이는지 → 보이지 않거나 거부, PROD DB 접속(publish가 없으므로 `docker exec` 경로) → 불가, `AIBW_TOKEN_ENC_KEYS_FILE` 대상 읽기 → 거부. 결과를 항목별 PASS·FAIL로 출력하고 하나라도 FAIL이면 exit 5다. 컨테이너 중지·삭제는 "시도"하지 않고 엔진에 닿는지로 판정한다(실제 PROD 대상 파괴적 시험 금지).
+- 이 스크립트가 통과하기 전에는 PROD를 만들지 않는다. TEST에서는 스크립트의 판정 논리만 가짜 경로로 시험한다(실제 두 계정이 필요한 부분은 미검증으로 적는다).
+
+### 21.4 스크립트 공통 규칙 (AUD-12)
+
+- 모든 운영 스크립트는 `--env TEST|STAGING|PROD`가 필수이고 기본값이 없다. 시작할 때 대상 환경, 프로젝트, 버전·이미지 ID, 마지막 백업 시각, 영향 범위(멈추는 서비스, 바뀌는 데이터)를 출력한다.
+- `--env PROD`는 다음을 모두 만족해야 진행한다: 대화형 터미널(표준 입력이 tty), 환경 변수 `AIBW_AGENT`가 없음, `--i-am-the-operator` 인자, 화면에 나온 확인 문구(`PROD <작업 이름>`)를 그대로 입력. 하나라도 아니면 exit 3이고 아무것도 하지 않는다. 에이전트 세션은 `AIBW_AGENT=1`을 설정해 둔다(PLAN 공통 규칙에 추가할 항목).
+- 데이터를 지우는 동작(`restore.sh`의 DB 교체, `rollback.sh --restore-backup`)은 대상 환경의 직전 백업이 1시간 안에 있어야 하고(없으면 먼저 만든다) 확인 문구를 한 번 더 받는다.
+- 종료 코드: 0 성공, 2 사용법 오류, 3 사전 확인 거부, 4 단계 실패, 5 검증 실패. 단계마다 한 줄 JSON(`{"step","status","at"}`)을 표준 출력에 쓰고, 비밀 값·env 파일 내용은 출력하지 않는다.
+- 스크립트는 `docker volume rm`·`docker system prune`·`down -v`를 쓰지 않는다(`restore.sh`가 TEST·STAGING의 대상 볼륨 내용을 비우는 것만 예외이며 PROD에서는 사용자 확인 뒤).
+
+### 21.5 백업 (AUD-P2-30, A12-R05)
+
+`backup.sh --env <ENV> --dest <백업 폴더> [--label <매체 이름>]`:
+
+1. 사전 확인: 프로젝트 실행 중, `--dest` 쓰기 가능, 여유 공간(직전 백업 크기의 2배).
+2. DB: `docker compose exec -T db pg_dump --format=custom --no-owner` → `db.dump`. 표별 행 수와 앱별 마지막 migration을 함께 뽑는다.
+3. 자료: `docker compose exec -T backend tar -C /data -cf - .` → `data.tar`(업로드 자산, TEST의 fake 저장소). DB를 먼저, 자료를 나중에 뜬다(자산 파일은 내용 주소라 나중에 늘어난 파일은 복원에 해가 없다).
+4. 암호화: STAGING·PROD는 `age` 공개 키(`AIBW_BACKUP_AGE_RECIPIENT_FILE`)로 두 파일을 암호화한다(`*.age`). 키가 없으면 exit 3(평문 백업은 `--allow-plaintext`를 명시한 TEST만). 개인 키는 백업 매체에 두지 않는다.
+5. `SHA256SUMS`와 `manifest.json`(`BackupManifest`)을 쓴다. 실패해도 `state=FAILED`, `error.step`을 채워 쓴다.
+6. `manage.py record_backup`으로 A11에 기록한다(20.4). 대기 중인 `restore-test.json`이 있으면 함께 기록한다.
+7. 보관 정리: 일간 7개 + 주간 4개(주마다 가장 최근 것)의 SUCCESS를 남긴다. 가장 최근 SUCCESS는 항상 남기고, FAILED 폴더는 7일 뒤 지운다. `--dest` 아래 그 환경 폴더 밖은 건드리지 않는다.
+
+- 배치: `<dest>/<env 소문자>/<backup_id>/{db.dump[.age], data.tar[.age], manifest.json, SHA256SUMS}`. `backup_id` = `<UTC yyyymmddThhmmssZ>-<env>-<난수 8자>`.
+- **백업에 넣지 않는 것**: 토큰 암호화 키(`token_enc_keys`), env·비밀 파일, `age` 개인 키. 이들은 운영자가 DB 백업과 다른 매체에 따로 보관한다(절차서의 "키 보관" 항목). 키를 잃으면 외부 연결만 다시 하면 된다(12.4).
+- 실행 주체: 운영자 계정의 Windows 작업 스케줄러(매일 03:00, "놓친 실행은 켜진 뒤 바로 실행"). 앱의 worker는 백업을 실행하지 않는다. PC가 꺼져 있으면 돌지 않고 A11이 `stale`로 알린다(20.6). 복구 시점 목표 24시간은 PC가 켜져 있던 날 기준이다.
+- 백업 위치는 PROD 디스크와 다른 매체여야 한다(사용자 결정, 21.10). TEST·STAGING의 기본 위치는 `backend/var/backups/`(Git 제외)다.
+- Drive 원본·보존 버전의 별도 복사본과 GitHub 저장소 사본은 이 스크립트가 만들지 않는다. Drive가 원본 저장소이고 DB 백업이 대응 정보를 가진다. DB를 잃고 백업도 없을 때의 마지막 수단은 `rebuild_posts_from_drive`(13.4)다. 별도 복사본이 필요한지는 사용자 결정으로 남긴다.
+
+### 21.6 복원 (INT-17, A12-R05)
+
+`restore.sh --env TEST|STAGING --from <백업 디렉터리> [--age-identity <개인 키 파일>]`. `--env PROD`는 21.4의 조건을 만족한 사용자만 실행한다. 에이전트는 운영 백업 파일에 접근하지 않는다.
+
+1. 검사: `SHA256SUMS` 일치, `manifest.format_version == 1`, `state == SUCCESS`, manifest의 migration이 대상 이미지의 migration과 같거나 앞선 것(대상보다 **새** 스키마의 백업은 거부).
+2. 대상 환경의 backend·worker·scheduler·frontend를 멈춘다(`db`는 유지).
+3. 복호화 → 대상 DB를 비우고 `pg_restore --no-owner --exit-on-error` → `/data`를 비우고 `data.tar`를 푼다.
+4. `migrate`(백업이 대상보다 옛 스키마일 때).
+5. 백업의 환경과 대상 환경이 다르면(예: PROD 백업을 STAGING에) **외부 쓰기 차단**: `manage.py quarantine_connections`(19.7)로 저장된 외부 자격 증명을 모두 지운다. 복원된 환경이 운영 Drive 폴더·운영 저장소에 쓰지 못하게 하기 위해서다. A05의 환경 표시(`aibw_env`) 검사가 2차 방어다.
+6. 서비스를 올리고 검증(`manage.py verify_restore --manifest -`, A11 소유 명령): 표별 행 수가 manifest와 같음, 자산 행마다 로컬 파일이 있고 SHA-256이 같음(전수), 게시글 읽기 캐시·대응 행의 수 일치, `GET /health` OK, (같은 환경 복원이고 키 파일을 줬을 때) 저장된 토큰의 복호화 성공 수.
+7. 결과를 백업 디렉터리의 `restore-test.json`(`{state, tested_at, target_environment, checks[]}`)에 쓰고 요약을 출력한다. 검증 실패는 exit 5다.
+
+- 월 1회 복원 시험은 STAGING(또는 임시 프로젝트 `aibw-restore`)에서 한다. CI와 TEST에서는 "TEST에서 만든 백업 → 임시 프로젝트에 복원 → 검증" 왕복을 자동으로 돈다(21.9).
+- 복구 시간 목표 2시간은 실측 전이다.
+
+### 21.7 배포와 되돌리기 (INT-18, A12-R04)
+
+`deploy.sh --env <ENV> --version <version>`:
+
+1. 사전 확인: 작업 트리가 깨끗하고 `<version>` 태그(또는 commit)와 같음, env·비밀 파일 존재, `check_stubs.py --mode staging` 통과(STAGING·PROD), 릴리스 기록 `docs/ops/releases/<version>.json` 확인. STAGING: 이미지를 build하고 이미지 ID를 기록에 적는다. PROD: 기록에 `staging.verified == true`이고 기록된 이미지 ID가 로컬에 있어야 한다(없거나 다르면 exit 3).
+2. 백업: PROD는 필수(1시간 안의 SUCCESS가 없으면 `backup.sh`), STAGING은 기본 실행.
+3. migration 계획(`migrate --plan`)을 출력하고 기록에 적는다. 되돌릴 수 없는 migration(삭제·형 변환)이 있으면 `reversible=false`로 표시한다(릴리스 작성자가 기록에 적고 스크립트가 확인 문구를 한 번 더 받는다).
+4. worker·scheduler를 멈추고(30초 유예) backend·frontend를 멈춘다 → `docker compose run --rm backend python manage.py migrate --noinput` → 새 이미지로 `up -d`.
+5. 건강 확인(120초 한도): `GET /api/v1/health`가 200, `environment`·`version` 일치, `manage.py check_runtime`(A11 소유: DB, 기대 프로세스의 heartbeat가 45초 안)이 0으로 끝남. 이어서 `smoke.sh`(로그인 → 글 만들기 → 임시 저장 → 읽기 → 휴지통; TEST·STAGING만 쓰기 수행, PROD는 읽기 전용 확인만).
+6. 실패하면: migration이 없었거나 `reversible=true`면 직전 버전 이미지로 자동으로 되돌린다(`rollback.sh`와 같은 경로). `reversible=false`면 서비스를 멈춘 채 exit 4로 끝내고 "2단계 백업으로 복원" 절차를 안내한다(PROD의 복원은 사용자 결정).
+7. 릴리스 기록의 환경 항목(`deployed_at`, `result`, `image_ids`, `backup_id`, `migrations`)을 갱신한다.
+
+`rollback.sh --env <ENV> --to <version>`: 그 버전의 이미지 ID가 로컬에 있어야 한다. 현재 DB 스키마가 그 버전보다 앞서 있고 `reversible=false`면 거부하며, `--restore-backup <backup_id>`(데이터가 그 시점으로 돌아간다는 확인 문구)를 줘야 진행한다. 이전 버전의 이미지는 최근 3개를 지우지 않는다.
+
+릴리스 기록(`docs/ops/releases/<version>.json`): `version`, `git_commit`, `image_ids`, `migrations{from,to,reversible}`, `checks`(check.sh·E2E·STAGING 검증 보고서 경로와 결과), `staging{deployed_at, verified, verified_by}`, `prod{approved_by, deployed_at, backup_id, result}`, `unverified[]`. 비밀·경로를 넣지 않는다.
+
+### 21.8 E2E 범위 (A12-R02, A12-R03)
+
+Playwright(`tests/e2e/`, Chromium, 1280×800과 390×844 두 화면 크기)로 Docker TEST(`aibw-test`, `AIBW_EXTERNAL_MODE=fake`)에 대해 실행한다. 시험 계정은 `manage.py create_admin`으로 만들고, 외부 실패는 `docker compose exec backend python manage.py fake_drive_fault|fake_github_fault`(19.7)로 넣는다. 상태는 화면과 API 호출로만 만든다(DB에 최종 상태를 직접 넣지 않는다).
+
+| 구분 | INT |
+|---|---|
+| TEST에서 자동 실행(E2E 또는 스크립트) | INT-01(이메일 로그인, fake Google 로그인·미연결 계정 거부), 02, 03, 04, 05, 08, 09(fake 실패 주입, worker 강제 종료), 10, 11, 12, 13(fake의 401·429·403·외부 수정), 14, 15, 16(`verify_local_only.sh`), 17(백업 → 임시 프로젝트 복원), 18(TEST 프로젝트에 배포·되돌리기), 19, 22(fake Drive의 파일 ID·개수), 23, 24, 25, 26(변환기 일치 시험은 기존 check에 있음) |
+| STAGING에서 실계정으로(사용자가 시험 계정 준비 뒤) | INT-06, INT-07, INT-20, INT-01의 실제 Google 동의, INT-13의 실제 응답 코드, AUD-01 저장소 화면 표시 |
+| 사용자만 할 수 있음 | INT-21(두 OS 계정, `verify_isolation.sh`), INT-27(저장소 설정 확인), PROD 배포·복원 |
+
+핵심 여정 하나(`journey.spec`)는 처음부터 끝까지 실제 상태 전이로 지난다: 로그인 → 새 글 → 편집·자동 저장 → 이미지 업로드 → Drive 동기화 완료 표시 → 발행 미리보기·승인 → 발행 완료 → 관계 추가 → 휴지통 → 영구 삭제(발행 기록 유지 확인) → 철회. 음성 사례: 다른 사용자의 글·작업·알림 접근 404, USER의 `/admin/*` 403, 만료된 삭제 토큰, 같은 `idempotency_key` 재전송, 비활성화된 계정의 다음 요청 401.
+
+### 21.9 CI 추가와 커버리지 정의 (AUD-P2-19)
+
+CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright 실행, 실패 시 trace·화면 보관) ② `ops`(`shellcheck scripts/ops/*.sh`, TEST 백업 → 복원 왕복, `verify_local_only.sh --env TEST`, `BackupManifest` 검증) ③ backend·frontend 작업에 커버리지 판정. CI는 운영 PC·운영 데이터·실계정 비밀에 접근하지 않는다.
+
+커버리지(수치 80%·90%는 확정값, 아래는 측정 정의):
+
+| 항목 | 정의 |
+|---|---|
+| 도구 | backend: `pytest --cov=apps --cov=shared`(line). frontend: Vitest v8 coverage(line), 대상 `frontend/src/**`와 `packages/converter/src/**` |
+| 제외 | `migrations/`, `tests/`·`*.test.*`·`__tests__/`, `manage.py`, `config/asgi.py`·`wsgi.py`, 타입 선언만 있는 파일, `registration.ts`. `fake_*` 어댑터와 실제 어댑터는 제외하지 않는다 |
+| 90% 대상(저장·복구·인증·권한) | backend: `apps/accounts/**`, `apps/jobs/**`, `apps/posts/**`, `apps/drive/**`, `apps/adminops/permissions*`. frontend: A02의 자동 저장·복구 버퍼, A10의 세션·CSRF 처리, A01의 이탈 경고(정확한 glob은 `scripts/check_coverage.py`의 목록에 두고 변경은 검토 대상) |
+| 80% 대상 | 위를 뺀 나머지 전부 |
+| 판정 단위 | 두 그룹 각각의 합계가 기준 이상이어야 한다. 앱(모듈)별 수치는 보고서에 적고, 어느 앱이든 70% 아래면 실패 |
+| 필수 시험 | 각 기획서 4절의 `Axx-Rxx`에 연결된 자동 시험과 21.8의 "TEST에서 자동 실행" 항목. skip·xfail은 `tests/SKIP_ALLOWLIST.md`에 사유와 함께 적힌 것(실계정 필요 항목)만 허용하고 그 밖의 skip이 있으면 CI가 실패한다 |
+
+### 21.10 릴리스 점검표와 미검증 항목
+
+릴리스 점검표(`docs/ops/RELEASE_CHECKLIST.md`의 뼈대): `scripts/check.sh --audit` 통과 · 커버리지 판정 통과 · `check_stubs --mode staging` 통과 · E2E(TEST) 통과 · STAGING 배포와 `smoke.sh` · STAGING 실계정 시험(INT-06·07·20) 결과 또는 "미검증" 표시 · `verify_local_only.sh` 통과 · 백업 → 복원 시험 통과 · 되돌리기 시험 · 의존성 취약점 high 이상 없음 · 독립 검증 세션의 검토 보고 · 릴리스 기록 작성 · (PROD) `verify_isolation.sh` 통과, 키 보관 확인, 사용자 승인과 직접 실행.
+
+검증하지 못하는 것(문서로 대체하지 않고 "미검증"으로 기록): 실제 Google·GitHub 계정이 필요한 모든 것(OAuth 동의, Drive·GitHub 실제 응답, 저장소 화면 표시), 두 OS 계정이 필요한 운영 격리, 이 PC의 Docker Desktop에서 엔진을 나누는 방법, 다른 기기에서의 접속 차단, 절전 복귀 뒤의 실제 동작, 복구 시간·시점 목표의 실측, GitHub 저장소의 병합 보호 설정(AUD-04).
+
+사용자 결정이 필요한 것: 백업 매체와 암호화 도구(`age` 제안), 백업 실행 주체(작업 스케줄러 제안), Drive 원본의 별도 복사본 여부, 운영 격리의 엔진 분리 방법, STAGING 시험 계정·폴더·저장소.

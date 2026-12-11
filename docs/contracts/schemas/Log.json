@@ -2,8 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/Log.json",
   "title": "Log",
+  "description": "One stored log record (MODULE_CONTRACTS.md section 20.3). Source is the DB log table, not container stdout or files.",
   "type": "object",
   "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9]{1,19}$",
+      "description": "Opaque row id (decimal)."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "EVENT",
+        "AUDIT"
+      ],
+      "description": "EVENT = structured application log record; AUDIT = administrative action or access (kept separately, longer)."
+    },
     "timestamp": {
       "type": "string",
       "format": "date-time"
@@ -19,32 +33,122 @@
       ]
     },
     "module": {
-      "type": "string"
-    },
-    "trace_id": {
-      "type": "string"
-    },
-    "job_id": {
       "type": "string",
-      "format": "uuid"
+      "maxLength": 100
+    },
+    "process": {
+      "type": "string",
+      "enum": [
+        "backend",
+        "worker",
+        "sync_scheduler",
+        "asset_scheduler",
+        "command"
+      ]
     },
     "action": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 100
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Redacted text. No tokens, passwords, headers or document content."
+    },
+    "trace_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "job_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "post_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "actor_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "error_code": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "duration_ms": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 0
+    },
+    "retry_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "status": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 100,
+      "maximum": 599,
+      "description": "HTTP status for request records."
+    },
+    "details": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Redacted extras (exc_type, exc up to 4 KiB, method, path, filter summary, changed fields). At most 8 KiB."
     }
   },
   "required": [
+    "id",
+    "kind",
     "timestamp",
     "level",
     "module",
+    "process",
+    "action",
+    "message",
     "trace_id",
-    "action"
+    "job_id",
+    "post_id",
+    "actor_id",
+    "error_code",
+    "duration_ms",
+    "retry_count",
+    "status",
+    "details"
   ],
   "additionalProperties": false
 }

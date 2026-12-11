@@ -6,7 +6,7 @@ from pathlib import Path
 from config.env import (
     load_token_keys,
     parse_csv,
-    require,
+    read_secret,
     require_app_env,
     validate_debug,
     validate_external_mode,
@@ -18,7 +18,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 APP_ENV = require_app_env(os.environ.get("APP_ENV"))
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0-dev")
 
-SECRET_KEY = validate_secret_key(APP_ENV, require(os.environ, "DJANGO_SECRET_KEY"))
+SECRET_KEY = validate_secret_key(
+    APP_ENV, read_secret(APP_ENV, os.environ, "DJANGO_SECRET_KEY", required=True)
+)
 DEBUG = validate_debug(APP_ENV, os.environ.get("DJANGO_DEBUG"))
 ALLOWED_HOSTS = parse_csv(os.environ.get("DJANGO_ALLOWED_HOSTS"), ["127.0.0.1", "localhost"])
 CSRF_TRUSTED_ORIGINS = parse_csv(os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS"), [])
@@ -80,7 +82,7 @@ DATABASES = {
         "PORT": os.environ.get("POSTGRES_PORT", ""),
         "NAME": os.environ.get("POSTGRES_DB", ""),
         "USER": os.environ.get("POSTGRES_USER", ""),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+        "PASSWORD": read_secret(APP_ENV, os.environ, "POSTGRES_PASSWORD", required=False),
         # Fail fast so /health reports DEGRADED instead of hanging when the DB is unreachable.
         "OPTIONS": {"connect_timeout": 3},
     }
@@ -154,9 +156,13 @@ AIBW_PUBLIC_ORIGIN = os.environ.get("AIBW_PUBLIC_ORIGIN", "http://127.0.0.1:1858
 AIBW_EXTERNAL_MODE = validate_external_mode(APP_ENV, os.environ.get("AIBW_EXTERNAL_MODE"))
 AIBW_TOKEN_ENC_KEYS = load_token_keys(os.environ)
 AIBW_GOOGLE_CLIENT_ID = os.environ.get("AIBW_GOOGLE_CLIENT_ID", "")
-AIBW_GOOGLE_CLIENT_SECRET = os.environ.get("AIBW_GOOGLE_CLIENT_SECRET", "")
+AIBW_GOOGLE_CLIENT_SECRET = read_secret(
+    APP_ENV, os.environ, "AIBW_GOOGLE_CLIENT_SECRET", required=False
+)
 AIBW_GITHUB_CLIENT_ID = os.environ.get("AIBW_GITHUB_CLIENT_ID", "")
-AIBW_GITHUB_CLIENT_SECRET = os.environ.get("AIBW_GITHUB_CLIENT_SECRET", "")
+AIBW_GITHUB_CLIENT_SECRET = read_secret(
+    APP_ENV, os.environ, "AIBW_GITHUB_CLIENT_SECRET", required=False
+)
 # Local file storage root: uploaded assets, fake external stores (TEST), temp files.
 AIBW_DATA_DIR = Path(os.environ.get("AIBW_DATA_DIR", str(BASE_DIR / "var")))
 # Shared TypeScript converter (A04), run as a Node subprocess (AUD-02).

@@ -88,9 +88,6 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
-      args:
-        # Must match the backend's CSRF cookie name for this environment (aibw_<env>_csrftoken).
-        VITE_CSRF_COOKIE_NAME: ${AIBW_CSRF_COOKIE_NAME:?set AIBW_CSRF_COOKIE_NAME}
     depends_on:
       backend:
         condition: service_healthy

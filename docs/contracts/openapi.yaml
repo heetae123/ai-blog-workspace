@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.6.0
+  version: 0.7.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
     verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
@@ -12,7 +12,9 @@ info:
     A05 Drive original file, folder, versions and sync review) as author proposals; details in MODULE_CONTRACTS.md
     sections 13-14. v0.6.0 (2026-12-12) tightens the S3/S4 contracts (A06 assets, usage and references, A07 publish
     preview, destinations, status, history and refresh, A08 relations and graph limits; A02 editor rules are
-    client-side) as author proposals; details in MODULE_CONTRACTS.md sections 15-18.
+    client-side) as author proposals; details in MODULE_CONTRACTS.md sections 15-18. v0.7.0 (2026-12-12) adds the S5 contracts (A09-Orchestration
+    permanent post delete with a deletion plan and confirmation token, A11 admin health, logs, backups, users and
+    notifications, A12 backup manifest) as author proposals; details in MODULE_CONTRACTS.md sections 19-21.
 servers:
 - url: /api/v1
 security:
@@ -2190,7 +2192,8 @@ paths:
         and are rejected here with 422 A09_KIND_NOT_CLIENT_REQUESTABLE. A kind whose handler is not registered yet
         returns 422 A09_KIND_NOT_AVAILABLE. Same idempotency_key + same body returns the existing Job; same key
         + different body is 409 DUPLICATE_REQUEST. Field combinations per kind are validated by the owning module''s
-        registered validator.'
+        registered validator. S5 addition: POST_DELETE needs confirm_token from POST /posts/{id}/deletion-plan (409
+        A09_DELETE_CONFIRM_INVALID, A09_POST_NOT_TRASHED, A09_DELETE_BLOCKED; MODULE_CONTRACTS.md section 19.4).'
       responses:
         '202':
           description: Success; actual state only
@@ -2353,6 +2356,34 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JobResolve'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /posts/{id}/deletion-plan:
+    post:
+      operationId: A09_post_posts_id_deletion_plan
+      tags:
+      - A09
+      summary: POST /posts/{id}/deletion-plan
+      description: Prepares a permanent delete (A09-Orchestration, AUD-P1-08, AUD-11). Returns what POST_DELETE will remove (local text, read cache, relations, asset usage, reference links, the Drive original and preserved versions go to the Drive trash) and what stays (GitHub files and publish records, shared assets), the blockers, and a one-time confirm_token bound to the caller, the post and its revision (valid 10 minutes; a new call invalidates the previous token). Nothing is deleted here. The token is sent as JobRequest.confirm_token with POST /jobs (kind POST_DELETE, post_id, revision). Blockers (post not in the trash, an active GITHUB_PUBLISH, an active POST_DELETE) make confirm_token null. No external call. MODULE_CONTRACTS.md section 19.4.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostDeletionPlan'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2749,6 +2780,7 @@ paths:
       tags:
       - A11
       summary: GET /admin/health
+      description: 'ADMIN only (401 AUTH_REQUIRED when logged out, 403 PERMISSION_DENIED for USER). Measured values only: DB probe, process heartbeats (worker, schedulers), queue depth, connection status counts, backend container CPU/memory (scope CONTAINER), AIBW_DATA_DIR volume usage, backup freshness and log sink state. Unmeasurable values are null/UNKNOWN. No external call, no Docker socket. Always 200 when the caller is authorized (a failed DB probe is reported as db=FAILED when the session could still be read, otherwise 503). MODULE_CONTRACTS.md section 20.2.'
       responses:
         '200':
           description: Success; actual state only
@@ -2768,6 +2800,7 @@ paths:
       tags:
       - A11
       summary: GET /admin/logs
+      description: 'ADMIN only (401 AUTH_REQUIRED when logged out, 403 PERMISSION_DENIED for USER). Stored log records, newest first (timestamp desc, id desc); default limit 50. Source is the DB log table fed by the application log handler and the job listener, never container stdout or a file path. level is a minimum level. action matches by prefix. from/to bound timestamp (from inclusive, to exclusive). A cursor used with different filters is 422. Each call without a cursor writes one AUDIT record (admin.logs.read). EVENT records are kept 30 days (at most 200,000 rows), AUDIT records 180 days. MODULE_CONTRACTS.md section 20.3.'
       responses:
         '200':
           description: Success; actual state only
@@ -2790,6 +2823,15 @@ paths:
         in: query
         required: false
         schema: *id004
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - EVENT
+          - AUDIT
+        description: Omitted = both.
       - name: module
         in: query
         required: false
@@ -2797,11 +2839,32 @@ paths:
       - name: level
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
+          enum:
+          - DEBUG
+          - INFO
+          - WARNING
+          - ERROR
+          - CRITICAL
+        description: Minimum level.
       - name: trace_id
         in: query
         required: false
         schema: *id001
+      - name: job_id
+        in: query
+        required: false
+        schema: *id002
+      - name: error_code
+        in: query
+        required: false
+        schema: *id001
+      - name: action
+        in: query
+        required: false
+        schema: *id001
+        description: Prefix match (1-100 characters).
       - name: from
         in: query
         required: false
@@ -2818,25 +2881,36 @@ paths:
       tags:
       - A11
       summary: GET /admin/backups
+      description: 'ADMIN only (401 AUTH_REQUIRED when logged out, 403 PERMISSION_DENIED for USER). Backup runs of this environment recorded from A12 backup manifests (manage.py record_backup), newest first (started_at desc, id desc), plus a freshness summary. Read only: there is no operation to run a backup or a restore from the web app (AUD-12). summary.state is UNKNOWN when nothing was recorded. MODULE_CONTRACTS.md sections 20.4 and 21.5.'
       responses:
         '200':
           description: Success; actual state only
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Backup'
+                $ref: '#/components/schemas/BackupPage'
         default:
           description: Error (400/401/403/404/409/422/429/5xx as applicable)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
   /admin/users:
     get:
       operationId: A11_get_admin_users
       tags:
       - A11
       summary: GET /admin/users
+      description: 'ADMIN only (401 AUTH_REQUIRED when logged out, 403 PERMISSION_DENIED for USER). All accounts (created_at asc, id asc) through A10 list_users. No create or delete operation exists (accounts are created with manage.py create_admin).'
       responses:
         '200':
           description: Success; actual state only
@@ -2865,6 +2939,7 @@ paths:
       tags:
       - A11
       summary: PATCH /admin/users/{id}
+      description: 'ADMIN only (401 AUTH_REQUIRED when logged out, 403 PERMISSION_DENIED for USER). Changes active and/or role through A10 update_user (at least one field). Deactivating yourself, or deactivating/demoting the last active ADMIN, is 409 A10_LAST_ADMIN. A deactivated account gets 401 on its next request. Unknown id is 404. Every change writes an AUDIT record (admin.users.update) with the changed fields.'
       responses:
         '200':
           description: Success; actual state only
@@ -2898,8 +2973,7 @@ paths:
       tags:
       - A11
       summary: GET /notifications
-      description: Caller's notifications, newest first (created_at desc, id desc). unread=true lists unread only.
-        unread_count is always the caller's total unread count.
+      description: Caller's notifications, newest first (created_at desc, id desc); default limit 20. unread=true lists unread only. unread_count is always the caller's total unread count. Any logged-in role. Notifications are created server-side only (job FAILED / REVIEW_REQUIRED / selected SUCCESS, backup failure or staleness); retention is 30 days after reading, 90 days unread, at most 500 per user. MODULE_CONTRACTS.md section 20.6.
       responses:
         '200':
           description: Success; actual state only
@@ -2932,6 +3006,7 @@ paths:
       tags:
       - A11
       summary: POST /notifications/{id}/read
+      description: Marks one notification of the caller as read (idempotent, 204 when already read). Another user's or an unknown id is 404.
       responses:
         '204':
           description: Success; actual state only
@@ -2946,6 +3021,25 @@ paths:
         in: path
         required: true
         schema: *id002
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /notifications/read-all:
+    post:
+      operationId: A11_post_notifications_read_all
+      tags:
+      - A11
+      summary: POST /notifications/read-all
+      description: Marks every unread notification of the caller as read (idempotent).
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -3138,3 +3232,9 @@ components:
       $ref: ./schemas/RelationPage.json
     GraphNode:
       $ref: ./schemas/GraphNode.json
+    BackupPage:
+      $ref: ./schemas/BackupPage.json
+    BackupManifest:
+      $ref: ./schemas/BackupManifest.json
+    PostDeletionPlan:
+      $ref: ./schemas/PostDeletionPlan.json

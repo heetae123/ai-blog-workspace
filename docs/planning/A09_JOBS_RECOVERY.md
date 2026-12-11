@@ -60,3 +60,16 @@ A09-01 C 일시적 오류만 자동 재시도 / A09-02 C 개별 상태 및 통�
 - `Job` 응답에 `created_at`·`started_at`·`finished_at`·`next_attempt_at`·`max_attempts`·`steps`·`allowed_actions`·`cancel_requested`·`owner_id`·`asset_id`·`destination_id`를 더했다. `GET /jobs`는 `kind`·`post_id`·`scope` 필터, `GET /jobs/summary`는 배지용 집계.
 - 보관: SUCCESS·CANCELLED 30일, FAILED 90일.
 - 시험 추적: A09-R01(허용·금지 전이 전부, 시험용 실행기로 Core 단독), A09-R02(lease 만료·worker 강제 종료·두 worker 경합·같은 키 재전송·낡은 worker의 기록 거부), A09-R03(retryable 분류·`retry_after_seconds`·소진), A09-R04(retry·cancel·resolve 권한과 상태, 타 계정 접근 404), A09-R05(체크포인트 재사용). A09-R06과 실제 워크플로는 A09-Orchestration(S5).
+
+## 구현 기준 (S5 계약 보강, 작성자 제안)
+
+2026-12-12. A09-Orchestration 범위에서 AUD-P1-08의 남은 부분(영구 삭제 절차)을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드 `A09_POST_NOT_TRASHED`·`A09_DELETE_CONFIRM_INVALID`·`A09_DELETE_BLOCKED`)·19절, 스키마는 `PostDeletionPlan`·`JobRequest.confirm_token`이 기준이며 이 절과 다르면 계약을 따른다.
+
+- 코드 위치: `backend/apps/jobs/orchestration/`, 화면은 `frontend/src/modules/a09/`. Core 파일은 다른 앱을 import하지 않고 오케스트레이션만 A03·A05·A06·A07·A08·A10의 `interfaces.py`를 쓴다(19.1).
+- 작업 종류는 늘리지 않는다. 저장·발행·철회·버전·자산 업로드는 소유 모듈의 실행기를 그대로 쓰고 오케스트레이션이 등록하는 실행기는 `POST_DELETE` 하나다(19.2). 자산 영구 삭제는 A06의 동기 처리, 계정 단위 정리는 없다.
+- 영구 삭제: `POST /posts/{id}/deletion-plan`(지워질 것·남을 것·차단 사유·10분짜리 일회성 토큰) → `POST /jobs`(`POST_DELETE`, `confirm_token`). 단계는 `mark` → `precheck` → `commit_point` → `drive_trash` → `purge_local`(한 트랜잭션: A07 미리보기, A06 사용 기록, A08 관계, A03 글) → `finalize`(19.5).
+- 본문 2절의 POST_DELETE 단계 초안과 다른 점: "삭제 진행 표시"는 A03의 내부 표시이고 `Post` 스키마에 넣지 않는다. GitHub 철회는 이 작업이 부르지 않고 화면이 별도 `GITHUB_UNPUBLISH`로 접수한다. Drive에 닿지 못하면 확인 대기(`RETRY`·`ACCEPT_REMOTE` = Drive 파일을 남기고 마침·`ABORT`)다.
+- 확정 지점(`commit_point`) 전에 실패·취소되면 표시를 지워 글을 복원할 수 있게 하고, 뒤에 멈추면 FAILED의 retry 또는 새 계획(`resume`)으로 끝낸다.
+- Core에 더하는 것(19.7): `JobRequestData.confirm_token`, `register_job_listener`, `list_active_jobs`, `beat`·`list_heartbeats`, `queue_stats`, `register_periodic`. 절전 복귀는 기존 lease 만료 규칙과 worker 1개 직렬 실행으로 처리한다(19.3).
+- 작업 화면(19.8): `/jobs`, `/jobs/:jobId`, `/posts/:postId/delete`. 조치는 `allowed_actions`만 보이고 모두 확인 입력을 거친다. 상태·종류 문구 표가 기준이다.
+- 시험 추적: A09-R06(19.6), A09-R04의 화면 부분, A09-R05의 통합 확인(INT-11). 실제 API 호출로 상태를 만들고 음성 사례를 포함한다.

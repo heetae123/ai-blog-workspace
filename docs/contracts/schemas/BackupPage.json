@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/BackupPage.json",
+  "title": "BackupPage",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "Backup.json"
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "SUCCESS",
+            "FAILED",
+            "UNKNOWN"
+          ],
+          "description": "State of the latest recorded run; UNKNOWN when nothing was ever recorded."
+        },
+        "last_success_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_attempt_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_restore_test_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stale": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the last SUCCESS is older than stale_after_hours; null when UNKNOWN."
+        },
+        "stale_after_hours": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "state",
+        "last_success_at",
+        "last_attempt_at",
+        "last_restore_test_at",
+        "stale",
+        "stale_after_hours"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "items",
+    "next_cursor",
+    "summary"
+  ],
+  "additionalProperties": false
+}

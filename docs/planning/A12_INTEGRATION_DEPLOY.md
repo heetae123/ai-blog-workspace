@@ -54,3 +54,18 @@ MASTER_TEST_PLAN.md, MODULE_CONTRACTS.md; 실제 포트/PC 사양/backup 장소/
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S5 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-03·AUD-12와 AUD-P2-19·AUD-P2-30·AUD-P2-31의 A12 부분을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 21절, 스키마는 `BackupManifest`가 기준이며 이 절과 다르면 계약을 따른다.
+
+- 산출물 목록과 경로는 21.1이다(`infra/` 대신 저장소 최상위의 `compose.*.yaml`과 `scripts/ops/`, `tests/e2e/`, `docs/ops/`).
+- 환경 표(21.2): 프로젝트 `aibw-test`·`aibw-staging`·`aibw-prod`, 포트 18580·8081·8080(127.0.0.1만), STAGING·PROD의 비밀은 파일, PROD는 build 없이 STAGING에서 검증한 이미지 ID만 쓴다. 호스트는 Windows 11 + Docker Desktop 전제.
+- 로컬 전용 검증 `verify_local_only.sh`, 운영 격리 절차서와 `verify_isolation.sh`(21.3). OS 계정 생성과 PROD에서의 실행은 사용자가 한다. 엔진 분리 방법은 사용자 결정이다.
+- 스크립트 공통(21.4): `--env` 필수, PROD는 대화형·`AIBW_AGENT` 없음·`--i-am-the-operator`·확인 문구가 모두 있어야 한다. 에이전트는 TEST·STAGING에서만 실행한다.
+- 백업(21.5): `pg_dump` + `/data` tar, STAGING·PROD는 `age` 암호화, `manifest.json`, 일간 7·주간 4 보관, 키는 백업에 넣지 않음, 실행은 운영 계정의 작업 스케줄러. 결과는 `record_backup`으로 A11에 기록.
+- 복원(21.6): TEST·STAGING 대상, 검사 → 교체 → migration → 다른 환경이면 외부 자격 증명 삭제 → `verify_restore` → `restore-test.json`.
+- 배포·되돌리기(21.7): 사전 확인 → 백업 → migration → 건강 확인·smoke → 실패 시 되돌리기(되돌릴 수 없는 migration이면 멈추고 복원 안내). 릴리스 기록은 `docs/ops/releases/<version>.json`.
+- E2E(21.8): Playwright, Docker TEST(fake 어댑터). INT 항목을 TEST 자동·STAGING 실계정·사용자 전용으로 나눴다.
+- CI 추가와 커버리지 측정 정의(21.9), 릴리스 점검표·미검증 항목·사용자 결정 항목(21.10).
+- 통합자에게 넘기는 공통 변경: `config/env.py`의 `*_FILE` 읽기, frontend 이미지의 환경별 build 인자 제거, `asset-scheduler` 서비스, `ci.yml` 작업, PLAN 공통 규칙의 `AIBW_AGENT=1`.

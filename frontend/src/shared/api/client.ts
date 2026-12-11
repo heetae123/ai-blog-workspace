@@ -1,4 +1,4 @@
-import { readCsrfToken } from './csrf'
+import { readCsrfToken, rememberCsrfToken } from './csrf'
 import type { ApiErrorBody, ServiceHealth } from './types'
 
 export const API_BASE = '/api/v1'
@@ -63,6 +63,8 @@ export interface ApiFetchOptions extends Omit<RequestInit, 'body' | 'credentials
   acceptStatuses?: number[]
   /** Request timeout in ms (default DEFAULT_TIMEOUT_MS). */
   timeoutMs?: number
+  /** On 403 CSRF_FAILED for an unsafe method, fetch a fresh token (GET /auth/csrf) and retry once. Default true. */
+  csrfRetry?: boolean
 }
 
 export interface ApiResult<T> {
@@ -70,7 +72,28 @@ export interface ApiResult<T> {
   status: number
 }
 
+/**
+ * JSON API request. An unsafe request that fails with CSRF_FAILED (token missing or rotated, e.g. after a
+ * login in another tab) gets one fresh token from GET /auth/csrf and is sent once more (MODULE_CONTRACTS 12.1).
+ */
 export async function apiFetch<T = unknown>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<ApiResult<T>> {
+  const { csrfRetry = true, ...rest } = options
+  const method = (rest.method ?? 'GET').toUpperCase()
+  try {
+    return await apiFetchOnce<T>(path, rest)
+  } catch (err) {
+    const retry = csrfRetry && UNSAFE_METHODS.has(method) && err instanceof ApiError && err.code === 'CSRF_FAILED'
+    if (!retry) throw err
+    const { data } = await apiFetchOnce<{ csrf_token: string }>('/auth/csrf', { signal: rest.signal })
+    rememberCsrfToken(data.csrf_token)
+    return apiFetchOnce<T>(path, rest)
+  }
+}
+
+async function apiFetchOnce<T = unknown>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<ApiResult<T>> {

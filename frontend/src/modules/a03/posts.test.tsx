@@ -172,6 +172,9 @@ describe('A03 post list', () => {
   })
 })
 
+// The real A02 editor is registered; these tests replace it to check both navigation targets.
+const withoutEditor = realModules.filter((m) => m.id !== 'a02')
+
 describe('A03 create, delete, restore, duplicate', () => {
   it('A03-R03 create sends an idempotency key, then opens the detail page when no editor is registered', async () => {
     const user = userEvent.setup()
@@ -184,7 +187,7 @@ describe('A03 create, delete, restore, duplicate', () => {
         [`GET /posts/${ids.p2}`]: { body: created },
       }),
     )
-    renderApp({ path: '/posts' })
+    renderApp({ path: '/posts', modules: withoutEditor })
     await user.click((await screen.findAllByRole('button', { name: '새 글 쓰기' }))[0])
     const dialog = screen.getByRole('dialog', { name: '새 글 쓰기' })
     await user.type(within(dialog).getByLabelText(/제목/), '새로 만든 글')
@@ -203,7 +206,7 @@ describe('A03 create, delete, restore, duplicate', () => {
       routes: [{ id: 'a02.editor', path: '/posts/:postId/edit', load: async () => ({ default: () => <p>편집기 화면</p> }), layout: 'workspace', access: 'authenticated', roles: ['ADMIN', 'USER'], enabled: true }],
     })
     installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([]), 'POST /posts': { status: 201, body: post({ id: ids.p2, revision: 0 }) } }))
-    renderApp({ path: '/posts', modules: [...realModules, a02] })
+    renderApp({ path: '/posts', modules: [...withoutEditor, a02] })
     await user.click((await screen.findAllByRole('button', { name: '새 글 쓰기' }))[0])
     await user.click(screen.getByRole('button', { name: '글 만들기' }))
     await screen.findByText('편집기 화면')
@@ -278,6 +281,18 @@ describe('A03 create, delete, restore, duplicate', () => {
 })
 
 describe('A03 post detail', () => {
+  it('A03-R03 links to the versions, Drive and reference pages of the registered modules', async () => {
+    installFakeApi(loggedInApi({ ...lookups(), [`GET /posts/${ids.p1}`]: { body: post() } }))
+    renderApp({ path: `/posts/${ids.p1}` })
+    // The side menu also has a "참고 자료" entry (/references); the post's own link points to its references.
+    await screen.findByRole('link', { name: '버전 기록' })
+    const refs = screen.getAllByRole('link', { name: '참고 자료' }).map((l) => l.getAttribute('href'))
+    expect(refs).toContain(`/posts/${ids.p1}/references`)
+    expect(screen.getByRole('link', { name: '버전 기록' })).toHaveAttribute('href', `/posts/${ids.p1}/versions`)
+    expect(screen.getByRole('link', { name: 'Drive 저장 상태' })).toHaveAttribute('href', `/posts/${ids.p1}/drive`)
+    expect(screen.getByRole('link', { name: '발행' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p1}`)
+  })
+
   it('A03-R03 shows meta in Korean: slug, category, tags, editing/sync/publish status', async () => {
     installFakeApi(
       loggedInApi({
