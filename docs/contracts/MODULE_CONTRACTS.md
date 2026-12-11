@@ -86,3 +86,4 @@ OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixt
 - 시험 전용 가짜 구현은 `tests/` 또는 `__tests__/`, `*.test.*` 아래에만 두며 Stub으로 세지 않는다.
 - 탐지는 주석 형태와 관계없이 `STUB:` 문자열을 찾는다(`#`, `//`, `/* */`, JSX `{/* */}`, docstring). 검사 스크립트 자신, `tests/`·`__tests__/`·`*.test.*`·`test_*.py`, 생성된 `migrations/`는 제외한다.
 - `scripts/check_stubs.py --mode staging`은 운영 코드 경로(`backend/`, `frontend/src/`)의 `STUB:` 표식을 찾으면 실패한다. TEST 모드는 목록만 보고한다.
+- TEST 환경용 외부 서비스 시험 어댑터(`apps/<app>/adapters/fake_*.py`, `apps/accounts/oauth/fake_*.py`)는 계약을 끝까지 구현한 대체물이며 Stub이 아니다. 설정 `AIBW_EXTERNAL_MODE=fake`는 `APP_ENV=TEST`에서만 허용하고 STAGING·PROD는 시작할 때 거부한다. 실제 어댑터와 같은 `Protocol`을 구현하고 같은 계약 시험을 통과해야 한다.

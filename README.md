@@ -146,7 +146,7 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 
 ## 🛠️ 로컬 실행 (A00 최소 골격, TEST)
 
-A00 공통 기반의 첫 골격(`feature/a00-foundation`)입니다. 브라우저 → nginx → Django → PostgreSQL 경로와 공통 오류 응답·Trace ID·JSON 로그·계약 검사를 갖췄고, 모듈 기능은 아직 없습니다. 계획은 [`PLAN.md`](./PLAN.md), 실행 결과는 [`Test Report/`](./Test%20Report/)에 있습니다.
+A00 공통 기반의 첫 골격(`feature/a00-foundation`)입니다. 브라우저 → nginx → Django → PostgreSQL 경로와 공통 오류 응답·Trace ID·JSON 로그·계약 검사를 갖췄고, 모듈 기능은 아직 없습니다. A00 계획은 [`plan-a00-2026-12-12.md`](./Test%20Report/plan-a00-2026-12-12.md), 실행 결과는 [`Test Report/`](./Test%20Report/)에 있습니다.
 
 ```bash
 python scripts/make_env_test.py            # .env.test 생성 (TEST 전용 임의 값, Git 제외)
@@ -386,7 +386,7 @@ A00 최소 골격으로 `backend/`, `frontend/`, `tests/contract/`, `scripts/`, 
 ai-blog-workspace/
 ├── README.md                    # 지금 보고 있는 문서
 ├── CHANGELOG.md                 # 버전별 변경 이력
-├── PLAN.md                      # 현재 개발 단계 계획 (A00 최소 골격)
+├── PLAN.md                      # 현재 개발 계획 (MVP-A 전체 모듈)
 ├── Test Report/                 # 빌드 로그 · 독립 검토 보고서
 ├── backend/                     # Django + DRF (config, shared, apps/accounts, tests)
 ├── frontend/                    # React + Vite + TS (src/app, src/shared, src/modules)

@@ -23,7 +23,15 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
-    "apps.accounts",
+    "apps.accounts",  # A10
+    "apps.posts",  # A03
+    "apps.converter",  # A04
+    "apps.drive",  # A05
+    "apps.assets",  # A06
+    "apps.publish",  # A07
+    "apps.graph",  # A08
+    "apps.jobs",  # A09
+    "apps.adminops",  # A11
 ]
 
 MIDDLEWARE = [
