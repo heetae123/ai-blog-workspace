@@ -40,6 +40,7 @@ class JobRequestSerializer(_StrictSerializer):
         child=serializers.CharField(min_length=1), required=False, min_length=1
     )
     content_hash = serializers.RegexField(_SHA256, required=False)
+    confirm_token = serializers.CharField(required=False, min_length=32, max_length=128)
 
     def validate_approved_paths(self, value: list[str]) -> list[str]:
         if len(set(value)) != len(value):
@@ -47,6 +48,10 @@ class JobRequestSerializer(_StrictSerializer):
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "confirm_token" in attrs and attrs["kind"] != "POST_DELETE":
+            raise serializers.ValidationError(
+                {"confirm_token": ["POST_DELETE에서만 사용할 수 있습니다."]}
+            )
         if attrs["kind"] == "GITHUB_PUBLISH" and "approved_asset_ids" not in attrs:
             # An explicit (possibly empty) list is required: the user confirmed the public files.
             raise serializers.ValidationError(
@@ -67,6 +72,7 @@ class JobRequestSerializer(_StrictSerializer):
             approved_preview_hash=data.get("approved_preview_hash"),
             approved_asset_ids=tuple(data.get("approved_asset_ids", ())),
             approved_paths=tuple(data.get("approved_paths", ())),
+            confirm_token=data.get("confirm_token"),
         )
 
 

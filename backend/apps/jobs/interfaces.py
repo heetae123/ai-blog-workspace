@@ -7,7 +7,7 @@ so it is safe to import from ``AppConfig.ready()``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, Protocol
@@ -77,6 +77,7 @@ class JobRequestData:
     approved_preview_hash: str | None = None
     approved_asset_ids: tuple[UUID, ...] = ()
     approved_paths: tuple[str, ...] = ()
+    confirm_token: str | None = None  # POST_DELETE only (19.4). Never stored or returned.
 
 
 @dataclass(frozen=True)
@@ -321,3 +322,121 @@ def resolve(
         review_token=review_token,
         idempotency_key=idempotency_key,
     )
+
+
+# --- S5 additions (MODULE_CONTRACTS 19.7) ----------------------------------------------------
+
+ProcessName = Literal["worker", "sync_scheduler", "asset_scheduler"]
+
+
+@dataclass(frozen=True)
+class JobEvent:
+    """One state transition (``from_state`` is None for the insert into PENDING)."""
+
+    job_id: UUID
+    owner_id: UUID
+    kind: JobKind
+    from_state: str | None
+    to_state: str
+    attempt: int
+    error_code: str | None
+    review_reason: str | None
+    post_id: UUID | None
+    asset_id: UUID | None
+    destination_id: str | None
+    completed_steps: tuple[str, ...]
+    trace_id: str | None
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class HeartbeatView:
+    process: str
+    instance: str
+    started_at: datetime
+    last_beat_at: datetime
+
+
+@dataclass(frozen=True)
+class QueueStats:
+    """Job counts over all owners. No job content."""
+
+    pending: int
+    running: int
+    retrying: int
+    review_required: int
+    failed: int
+    oldest_pending_seconds: int | None
+
+
+JobListener = Callable[[JobEvent], None]
+_LISTENERS: list[JobListener] = []
+_PERIODIC: dict[str, tuple[Callable[[], None], int]] = {}
+
+
+def register_job_listener(listener: JobListener) -> None:
+    """Call ``listener`` on every state transition, inside the transition's transaction.
+
+    Listeners run in registration order, each in a savepoint: an exception rolls back only that
+    listener's writes (logged as ``job_listener_failed``); the transition stays. Listeners write
+    to the DB only and make no external call. Registering the same callable twice is a no-op.
+    """
+    if listener not in _LISTENERS:
+        _LISTENERS.append(listener)
+
+
+def registered_listeners() -> tuple[JobListener, ...]:
+    return tuple(_LISTENERS)
+
+
+def register_periodic(name: str, fn: Callable[[], None], *, every_seconds: int) -> None:
+    """Have the worker call ``fn`` every ``every_seconds`` (at most once across processes)."""
+    if every_seconds < 1:
+        raise ImproperlyConfigured("every_seconds must be >= 1")
+    _PERIODIC[name] = (fn, every_seconds)
+
+
+def registered_periodic() -> dict[str, tuple[Callable[[], None], int]]:
+    return dict(_PERIODIC)
+
+
+def list_active_jobs(
+    owner_id: UUID, *, post_id: UUID, kinds: Sequence[JobKind] | None = None
+) -> list[JobView]:
+    """PENDING, RUNNING, RETRYING and REVIEW_REQUIRED jobs of the owner for one post."""
+    from apps.jobs import services
+
+    return services.list_active_jobs(owner_id, post_id=post_id, kinds=kinds)
+
+
+def beat(process: ProcessName, instance: str) -> None:
+    """Record that a process instance is alive (upsert of ``last_beat_at``)."""
+    from apps.jobs import heartbeat
+
+    heartbeat.beat(process, instance)
+
+
+class Beater(Protocol):
+    def stop(self) -> None: ...
+
+
+def start_beating(process: ProcessName) -> Beater:
+    """Beat once now, then every 15 s from a daemon thread, so a long tick never looks dead (19.7).
+
+    For long-running processes other than the worker (schedulers). Call ``.stop()`` on exit.
+    """
+    from apps.jobs import heartbeat
+
+    return heartbeat.start_beating(process)
+
+
+def list_heartbeats() -> list[HeartbeatView]:
+    from apps.jobs import heartbeat
+
+    return heartbeat.list_heartbeats()
+
+
+def queue_stats() -> QueueStats:
+    from apps.jobs import services
+
+    return services.queue_stats()

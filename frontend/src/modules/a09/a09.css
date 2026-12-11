@@ -1,0 +1,139 @@
+.a09-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.a09-filters .field {
+  min-width: min(200px, 100%);
+}
+
+.a09-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.a09-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.a09-item-title {
+  margin: 0;
+  font-size: 1.05rem;
+  word-break: keep-all;
+}
+
+.a09-item-title a,
+.a09-target {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.a09-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+
+.a09-meta dt {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.a09-meta dd {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.a09-more,
+.a09-actions {
+  margin-top: 16px;
+}
+
+.a09-section {
+  margin-bottom: 16px;
+}
+
+.a09-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.a09-wrap {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.a09-detail-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.a09-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.a09-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+}
+
+.a09-step-name {
+  word-break: keep-all;
+  font-weight: 600;
+}
+
+.a09-options {
+  border: 0;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.a09-options legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.a09-bullets {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  word-break: keep-all;
+}
+
+.a09-bullets li {
+  margin-bottom: 6px;
+}
+
+@media (max-width: 480px) {
+  .a09-meta,
+  .a09-detail-table {
+    grid-template-columns: 1fr;
+  }
+}

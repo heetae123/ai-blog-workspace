@@ -160,6 +160,17 @@ describe('A03 post list', () => {
     expect(api.count('GET /posts')).toBe(2)
   })
 
+  it('A03-R03 trash cards link to the permanent delete screen only when A09 is registered', async () => {
+    installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post({ title: '버려진 글', trashed: true })]) }))
+    const { unmount } = renderApp({ path: '/posts/trash' })
+    const link = await screen.findByRole('link', { name: /영구 삭제 버려진 글/ })
+    expect(link).toHaveAttribute('href', `/posts/${ids.p1}/delete`)
+    unmount()
+    renderApp({ path: '/posts/trash', modules: realModules.filter((m) => m.id !== 'a09') })
+    await screen.findByRole('button', { name: /복원 버려진 글/ })
+    expect(screen.queryByRole('link', { name: /영구 삭제/ })).toBeNull()
+  })
+
   it('A03-R03 drafts page asks only for DRAFT posts; trash page asks for trashed posts', async () => {
     const api = installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post({ trashed: true })]) }))
     const { unmount } = renderApp({ path: '/posts/drafts' })

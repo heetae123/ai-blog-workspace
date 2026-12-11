@@ -4,6 +4,7 @@ import { buildMenu } from '../../app/registry/registry'
 import { MENU_GROUP_LABEL } from '../../app/registry/validate'
 import { useAuth, useRegistry } from '../../app/shell/contexts'
 import { EmptyState, LoadingState } from '../../shared/ui/StateViews'
+import { HomeStatus } from './HomeStatus'
 import './a01.css'
 
 /** Route whose page is shown as the home content when registered (A01-C06: the A03 dashboard, MODULE_CONTRACTS 11). */
@@ -19,12 +20,20 @@ export default function HomePage() {
   const Dashboard = useMemo(() => (dashboardRoute ? lazy(dashboardRoute.load) : null), [dashboardRoute])
   if (Dashboard) {
     return (
-      <Suspense fallback={<LoadingState />}>
-        <Dashboard />
-      </Suspense>
+      <>
+        <Suspense fallback={<LoadingState />}>
+          <Dashboard />
+        </Suspense>
+        <HomeStatus />
+      </>
     )
   }
-  return <StartScreen />
+  return (
+    <>
+      <StartScreen />
+      <HomeStatus />
+    </>
+  )
 }
 
 function StartScreen() {

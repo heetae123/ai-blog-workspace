@@ -139,16 +139,25 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "stream": "ext://sys.stdout",
             "formatter": "json",
-        }
+        },
+        # A11 log table (MODULE_CONTRACTS 20.3); never raises, drops and counts on overload.
+        "db": {"class": "apps.adminops.logsink.DbLogHandler", "level": "INFO"},
     },
-    "root": {"handlers": ["stdout"], "level": "INFO"},
+    "root": {"handlers": ["stdout", "db"], "level": "INFO"},
     "loggers": {
-        "django": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
-        "django.request": {"handlers": ["stdout"], "level": "ERROR", "propagate": False},
-        "apps": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
-        "shared": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
+        "django": {"handlers": ["stdout", "db"], "level": "INFO", "propagate": False},
+        "django.request": {"handlers": ["stdout", "db"], "level": "ERROR", "propagate": False},
+        "apps": {"handlers": ["stdout", "db"], "level": "INFO", "propagate": False},
+        "shared": {"handlers": ["stdout", "db"], "level": "INFO", "propagate": False},
     },
 }
+# A11 monitoring (MODULE_CONTRACTS 20): log sink mode thread|sync|off, processes expected to
+# send heartbeats, and hours after which the last successful backup counts as stale.
+AIBW_LOG_DB_MODE = os.environ.get("AIBW_LOG_DB_MODE", "thread")
+AIBW_EXPECTED_PROCESSES = os.environ.get(
+    "AIBW_EXPECTED_PROCESSES", "worker,sync_scheduler,asset_scheduler"
+)
+AIBW_BACKUP_STALE_HOURS = int(os.environ.get("AIBW_BACKUP_STALE_HOURS", "36"))
 
 # --- AI Blog Workspace runtime settings. Modules read these via django.conf.settings,
 # never os.environ directly. (PLAN.md section 3, MODULE_CONTRACTS 7 and 12)

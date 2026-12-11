@@ -289,6 +289,26 @@ describe('A01 badges', () => {
     expect(await screen.findByLabelText('읽지 않은 알림 5개')).toBeInTheDocument()
   })
 
+  it('A01-R03 the header unread count links to the notifications screen when it is registered', async () => {
+    installFakeApi(loggedInApi({ 'GET /notifications': { body: { items: [], next_cursor: null, unread_count: 2 } } }))
+    const notifications: ModuleRegistration = {
+      id: 'a11',
+      routes: [
+        {
+          id: 'a11.notifications',
+          path: '/notifications',
+          load: () => Promise.resolve({ default: () => <h1>알림 화면</h1> }),
+          layout: 'workspace',
+          access: 'authenticated',
+          roles: ['ADMIN', 'USER'],
+          enabled: true,
+        },
+      ],
+    }
+    renderApp({ path: '/', modules: [...testModules.filter((m) => m.id !== 'a11'), notifications] })
+    expect(await screen.findByRole('link', { name: '읽지 않은 알림 2개, 알림 보기' })).toHaveAttribute('href', '/notifications')
+  })
+
   it('A01-R03 a 404 from /notifications and /jobs/summary shows nothing and no error banner', async () => {
     const api = installFakeApi(loggedInApi()) // unmatched endpoints answer 404
     renderApp({ path: '/', modules: testModules })

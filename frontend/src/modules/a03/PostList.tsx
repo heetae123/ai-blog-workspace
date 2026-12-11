@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { listPosts, patchPost, restorePost, trashPost, type EditingState, type Post, type PostFilters, type PostSort } from './api'
-import { a03Keys, useCategories, useTags } from './hooks'
+import { a03Keys, useCategories, useHasRoute, useTags } from './hooks'
 import { NewPostDialog } from './NewPostDialog'
 import { PostCard } from './PostCard'
 import { a03Error, postTitle } from './util'
@@ -32,6 +32,7 @@ const NO_FILTERS: UiFilters = { category_id: '', tag_id: '', favorite: false, ar
 
 export function PostList({ mode }: { mode: ListMode }) {
   const queryClient = useQueryClient()
+  const hasPurge = useHasRoute('a09.post-delete')
   const categories = useCategories()
   const tags = useTags()
   const [searchText, setSearchText] = useState('')
@@ -251,6 +252,7 @@ export function PostList({ mode }: { mode: ListMode }) {
               tags={tags.data ?? []}
               actions={
                 mode === 'trash' ? (
+                  <>
                   <button
                     type="button"
                     className="btn"
@@ -260,6 +262,12 @@ export function PostList({ mode }: { mode: ListMode }) {
                   aria-label={`복원 ${postTitle(post)}`}>
                     복원
                   </button>
+                  {hasPurge && (
+                    <Link className="btn btn-quiet" to={`/posts/${post.id}/delete`} aria-label={`영구 삭제 ${postTitle(post)}`}>
+                      영구 삭제
+                    </Link>
+                  )}
+                  </>
                 ) : (
                   <>
                     <button

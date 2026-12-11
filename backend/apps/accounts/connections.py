@@ -12,7 +12,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts import crypto
-from apps.accounts.dto import ConnectionView
+from apps.accounts.dto import ConnectionSummary, ConnectionView
 from apps.accounts.models import ExternalConnection, User
 from apps.accounts.oauth.base import OAuthAdapterError, TokenSet
 from apps.accounts.oauth.registry import get_adapter
@@ -258,3 +258,29 @@ def disconnect(user: User, provider: ProviderKey) -> None:
         logger.warning(
             "token revoke failed", extra={"action": "a10_revoke_failed", "path": provider}
         )
+
+
+def connection_summary() -> list[ConnectionSummary]:
+    """Per provider: how many active users are in each status. Database only."""
+    active_users = User.objects.filter(is_active=True).count()
+    rows = ExternalConnection.objects.filter(user__is_active=True).values_list("provider", "status")
+    counts: dict[str, dict[str, int]] = {p: {} for p in PROVIDER_ORDER}
+    for provider, status in rows:
+        bucket = counts.setdefault(provider, {})
+        bucket[status] = bucket.get(status, 0) + 1
+    out: list[ConnectionSummary] = []
+    for provider in PROVIDER_ORDER:
+        by = counts[provider]
+        connected = by.get(Status.CONNECTED, 0)
+        reauth = by.get(Status.REAUTH_REQUIRED, 0)
+        error = by.get(Status.ERROR, 0)
+        out.append(
+            ConnectionSummary(
+                provider=provider,
+                connected=connected,
+                reauth_required=reauth,
+                error=error,
+                not_connected=max(0, active_users - connected - reauth - error),
+            )
+        )
+    return out

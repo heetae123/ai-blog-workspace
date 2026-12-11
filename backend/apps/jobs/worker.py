@@ -19,7 +19,7 @@ from django.conf import settings
 from django.db import Error as DatabaseError
 from django.db import close_old_connections, connection, transaction
 
-from apps.jobs import clock, engine, retry, services, states
+from apps.jobs import clock, engine, heartbeat, retry, services, states
 from apps.jobs.errors import error_dict
 from apps.jobs.interfaces import (
     MAX_JSON_BYTES,
@@ -59,6 +59,7 @@ class WorkerConfig:
     heartbeat_seconds: float = 15.0
     shutdown_grace: float = 30.0
     purge_interval: float = 86400.0
+    beat_seconds: float = heartbeat.BEAT_SECONDS
 
 
 class _Flags:
@@ -211,8 +212,10 @@ class Worker:
         engine.recover_expired()
         job = engine.claim_next(self.worker_id, registered_kinds(), self.config.lease_seconds)
         if job is None:
+            services.run_due_periodic()  # between jobs, one task at a time (19.7)
             return False
         self.execute(job)
+        services.run_due_periodic()
         return True
 
     def run(self, *, once: bool = False, max_jobs: int | None = None) -> int:
@@ -220,6 +223,28 @@ class Worker:
         executed jobs. Returns the number of jobs executed."""
         processed = 0
         logger.info("worker_started", extra={"action": "worker_started"})
+        beater = self._start_beat(once)
+        try:
+            return self._loop(once, max_jobs, processed)
+        finally:
+            if beater is not None:
+                beater.stop()
+            logger.info("worker_stopped", extra={"action": "worker_stopped"})
+
+    def _start_beat(self, once: bool) -> heartbeat.BeatThread | None:
+        """Heartbeat every 15 s on its own thread (also while a long handler runs, 19.7)."""
+        instance = heartbeat.default_instance()
+        try:
+            heartbeat.beat("worker", instance)
+        except DatabaseError:
+            logger.warning("heartbeat_failed", extra={"action": "heartbeat_failed"})
+        if once:
+            return None
+        thread = heartbeat.BeatThread("worker", instance, self.config.beat_seconds)
+        thread.start()
+        return thread
+
+    def _loop(self, once: bool, max_jobs: int | None, processed: int) -> int:
         while not self._stop.is_set():
             try:
                 self._maybe_purge()
@@ -238,7 +263,6 @@ class Worker:
             if once or self._stop.wait(self.config.poll_interval):
                 break
             close_old_connections()
-        logger.info("worker_stopped", extra={"action": "worker_stopped"})
         return processed
 
     def _maybe_purge(self) -> None:
@@ -247,6 +271,7 @@ class Worker:
             return
         self._last_purge = mono
         deleted = services.purge_expired()
+        heartbeat.purge_stale()
         if deleted:
             logger.info("jobs_purged", extra={"action": "jobs_purged", "retry_count": deleted})
 

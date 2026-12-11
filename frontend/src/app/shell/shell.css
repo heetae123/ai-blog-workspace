@@ -432,3 +432,12 @@
     transition: none;
   }
 }
+
+/* Header unread-notification link (A11 notifications screen). */
+.ws-notify-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}

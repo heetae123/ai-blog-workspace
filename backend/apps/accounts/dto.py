@@ -38,3 +38,14 @@ class AccountView:
 class AccountPageView:
     items: list[AccountView] = field(default_factory=list)
     next_cursor: str | None = None
+
+
+@dataclass(frozen=True)
+class ConnectionSummary:
+    """Active users per connection status for one provider (A11 health, no external call)."""
+
+    provider: str
+    connected: int
+    reauth_required: int
+    error: int
+    not_connected: int

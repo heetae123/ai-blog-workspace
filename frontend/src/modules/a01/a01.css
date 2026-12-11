@@ -1,3 +1,48 @@
 .home-link:hover {
   background: var(--muted-bg);
 }
+
+/* Home status strip (Drive, publishing, jobs). Cards reflow to one column on narrow screens. */
+.page.a01-status {
+  margin-top: 24px;
+}
+.a01-status-heading {
+  font-size: 1.05rem;
+  margin: 0 0 12px;
+  word-break: keep-all;
+}
+.a01-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+}
+.a01-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  word-break: keep-all;
+}
+.a01-status-card > .btn {
+  align-self: flex-start;
+  margin-top: auto;
+}
+.a01-status-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.a01-status-counts dt {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.a01-status-counts dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.a01-status-note,
+.a01-status-error {
+  margin: 0;
+}

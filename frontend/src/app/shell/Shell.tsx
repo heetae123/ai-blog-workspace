@@ -206,6 +206,7 @@ export function Shell() {
   )
 
   const settingsRoute = registry.routeById.get('a10.account')
+  const notificationsRoute = registry.routeById.get('a11.notifications')
   const leaving = pendingAction !== null || blocker.state === 'blocked'
 
   const finishLeave = () => {
@@ -254,11 +255,20 @@ export function Shell() {
             AI Blog Workspace
           </Link>
           <div className="ws-header-end">
-            {unread !== undefined && unread > 0 && (
-              <span className="ws-count ws-count-header" aria-label={`읽지 않은 알림 ${unread}개`}>
-                알림 {unread > 99 ? '99+' : unread}
-              </span>
-            )}
+            {unread !== undefined && unread > 0 &&
+              (notificationsRoute ? (
+                <Link
+                  className="btn btn-quiet ws-notify-link"
+                  to={notificationsRoute.path}
+                  aria-label={`읽지 않은 알림 ${unread}개, 알림 보기`}
+                >
+                  알림 <span className="ws-count">{unread > 99 ? '99+' : unread}</span>
+                </Link>
+              ) : (
+                <span className="ws-count ws-count-header" aria-label={`읽지 않은 알림 ${unread}개`}>
+                  알림 {unread > 99 ? '99+' : unread}
+                </span>
+              ))}
             {settingsRoute && (
               <Link className="btn btn-quiet" to={settingsRoute.path}>
                 설정

@@ -2,13 +2,16 @@
 #   docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test.yaml up -d --build
 # Project name, volumes, ports and credentials differ per environment. This separation prevents
 # mistakes; it is not a security boundary (AUD-03 — OS-user isolation is applied before PROD exists).
+# Secrets (DJANGO_SECRET_KEY, POSTGRES_PASSWORD, AIBW_TOKEN_ENC_KEYS, client secrets) are optional
+# plain values here only so STAGING/PROD can replace them with Compose secrets (*_FILE, 21.2);
+# compose.test.yaml makes the TEST values mandatory again and the backend refuses to start without one.
 services:
   db:
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +29,7 @@ services:
     environment: &backend-env
       APP_ENV: ${APP_ENV:?set APP_ENV}
       APP_VERSION: ${APP_VERSION:-0.1.0-dev}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
@@ -34,10 +37,10 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       AIBW_PUBLIC_ORIGIN: ${AIBW_PUBLIC_ORIGIN:?set AIBW_PUBLIC_ORIGIN}
       AIBW_EXTERNAL_MODE: ${AIBW_EXTERNAL_MODE:?set AIBW_EXTERNAL_MODE}
-      AIBW_TOKEN_ENC_KEYS: ${AIBW_TOKEN_ENC_KEYS:?set AIBW_TOKEN_ENC_KEYS}
+      AIBW_TOKEN_ENC_KEYS: ${AIBW_TOKEN_ENC_KEYS:-}
       AIBW_GOOGLE_CLIENT_ID: ${AIBW_GOOGLE_CLIENT_ID:-}
       AIBW_GOOGLE_CLIENT_SECRET: ${AIBW_GOOGLE_CLIENT_SECRET:-}
       AIBW_GITHUB_CLIENT_ID: ${AIBW_GITHUB_CLIENT_ID:-}
@@ -80,6 +83,23 @@ services:
       - app-data:/data
     healthcheck:
       disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  asset-scheduler:
+    # A06 upload scheduler: files ASSET_UPLOAD jobs through A09 (MODULE_CONTRACTS 15.3, 21.2).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "run_asset_scheduler"]
+    restart: unless-stopped
+    environment: *backend-env
+    volumes:
+      - app-data:/data
+    healthcheck:
+      disable: true
+    stop_grace_period: 30s
     depends_on:
       backend:
         condition: service_healthy

@@ -124,3 +124,23 @@ def update_user(
             target.is_staff = target.is_superuser = role == User.Role.ADMIN
         target.save()
     return account_view(target)
+
+
+def is_admin(user_id: uuid.UUID) -> bool:
+    """True for an existing, active ADMIN (False when the user does not exist)."""
+    return User.objects.filter(pk=user_id, is_active=True, role=User.Role.ADMIN).exists()
+
+
+def list_admin_ids() -> list[uuid.UUID]:
+    """Ids of all active ADMIN accounts (A11 admin notifications)."""
+    return list(
+        User.objects.filter(is_active=True, role=User.Role.ADMIN)
+        .order_by("date_joined", "id")
+        .values_list("pk", flat=True)
+    )
+
+
+def get_user(user_id: uuid.UUID) -> AccountView | None:
+    """One account (any state) or None."""
+    user = User.objects.filter(pk=user_id).first()
+    return account_view(user) if user else None

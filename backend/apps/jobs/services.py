@@ -5,13 +5,15 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import OuterRef, Q, QuerySet, Subquery
+from django.db.models import Count, OuterRef, Q, QuerySet, Subquery
 
 from apps.jobs import clock, engine, states
 from apps.jobs.errors import (
@@ -26,14 +28,19 @@ from apps.jobs.errors import (
 from apps.jobs.interfaces import (
     CLIENT_REQUESTABLE_KINDS,
     Decision,
+    JobKind,
     JobRequestData,
     JobView,
+    QueueStats,
     Registration,
     get_registration,
+    registered_periodic,
 )
-from apps.jobs.models import Job
+from apps.jobs.models import Job, PeriodicRun
 from shared.errors import AppError, ErrorCode
 from shared.trace import trace_id as trace_var
+
+logger = logging.getLogger("apps.jobs.services")
 
 SUCCESS_RETENTION = timedelta(days=30)  # SUCCESS, CANCELLED
 FAILED_RETENTION = timedelta(days=90)
@@ -207,6 +214,10 @@ def _load(job_id: uuid.UUID, actor_id: uuid.UUID, *, act: bool) -> Job:
         if not _is_admin(actor_id):
             raise _not_found()
         if act:
+            logger.warning(
+                "job.admin_action",
+                extra={"action": "job.admin_action", "job_id": str(job_id), "path": "denied"},
+            )
             raise AppError.from_code(ErrorCode.PERMISSION_DENIED)
     return job
 
@@ -241,10 +252,20 @@ def _supersede(reg: Registration, ckey: str, trace: str) -> None:
         "A09_SUPERSEDED", "같은 대상의 더 새 작업으로 대체되어 취소되었습니다.", False, trace
     )
     for state in (states.PENDING, states.RETRYING):
-        states.check_transition(state, states.CANCELLED)
-        Job.objects.filter(concurrency_key=ckey, kind=reg.kind, state=state).update(
-            state=states.CANCELLED, error=error, updated_at=now, **engine.terminal_fields(now)
+        ids = list(
+            Job.objects.filter(concurrency_key=ckey, kind=reg.kind, state=state).values_list(
+                "id", flat=True
+            )
         )
+        for job_id in ids:
+            engine.apply(
+                job_id,
+                state,
+                states.CANCELLED,
+                error=error,
+                updated_at=now,
+                **engine.terminal_fields(now),
+            )
 
 
 def enqueue(
@@ -296,6 +317,7 @@ def enqueue(
                     max_attempts=reg.max_attempts,
                     trace_id=trace,
                 )
+                engine.emit(job, None)
         except IntegrityError:
             # A concurrent enqueue won the unique index: return what it created.
             winner = Job.objects.filter(
@@ -505,15 +527,72 @@ def purge_expired() -> int:
     return per_model.get("jobs.Job", 0)
 
 
+# --- S5 additions (19.7) --------------------------------------------------------------------
+
+
+def list_active_jobs(
+    owner_id: uuid.UUID, *, post_id: uuid.UUID, kinds: Sequence[JobKind] | None = None
+) -> list[JobView]:
+    qs = _queryset().filter(owner_id=owner_id, post_id=post_id, state__in=states.ACTIVE_STATES)
+    if kinds:
+        qs = qs.filter(kind__in=list(kinds))
+    return [build_view(j, viewer_id=owner_id) for j in qs.order_by("created_at", "id")]
+
+
+def queue_stats() -> QueueStats:
+    counts = {row["state"]: row["n"] for row in Job.objects.values("state").annotate(n=Count("id"))}
+    oldest = (
+        Job.objects.filter(state=states.PENDING)
+        .order_by("created_at")
+        .values_list("created_at", flat=True)
+    ).first()
+    waited = max(0, int((clock.now() - oldest).total_seconds())) if oldest else None
+    return QueueStats(
+        pending=counts.get(states.PENDING, 0),
+        running=counts.get(states.RUNNING, 0),
+        retrying=counts.get(states.RETRYING, 0),
+        review_required=counts.get(states.REVIEW_REQUIRED, 0),
+        failed=counts.get(states.FAILED, 0),
+        oldest_pending_seconds=waited,
+    )
+
+
+def run_due_periodic(limit: int = 1) -> list[str]:
+    """Run up to ``limit`` due periodic tasks. The last-run time is claimed with a conditional
+    UPDATE, so concurrent workers never run the same period twice. Exceptions are logged."""
+    ran: list[str] = []
+    for name, (fn, every) in sorted(registered_periodic().items()):
+        if len(ran) >= limit:
+            break
+        now = clock.now()
+        PeriodicRun.objects.get_or_create(
+            name=name, defaults={"last_run_at": now - timedelta(seconds=every + 1)}
+        )
+        claimed = PeriodicRun.objects.filter(
+            name=name, last_run_at__lte=now - timedelta(seconds=every)
+        ).update(last_run_at=now)
+        if not claimed:
+            continue
+        ran.append(name)
+        try:
+            fn()
+        except Exception:
+            logger.exception("periodic_failed", extra={"action": "periodic_failed", "path": name})
+    return ran
+
+
 __all__ = [
     "build_view",
     "cancel",
     "enqueue",
     "get_job",
+    "list_active_jobs",
     "list_jobs",
     "purge_expired",
+    "queue_stats",
     "request_from_job",
     "resolve",
     "retry",
+    "run_due_periodic",
     "summary",
 ]

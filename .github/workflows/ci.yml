@@ -57,7 +57,18 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: mypy .
       - run: python manage.py makemigrations --check --dry-run
-      - run: python -m pytest -q
+      # Coverage (21.9): measured with coverage.py (line) over apps and shared; migrations, tests and
+      # manage.py are excluded by scripts/check_coverage.py. Report-only until a baseline exists;
+      # then add --enforce. Frontend (Vitest v8) coverage needs @vitest/coverage-v8 and is not wired yet.
+      - run: python -m pip install "coverage>=7.6,<8"
+      - run: coverage run --source=apps,shared -m pytest -q
+      - run: coverage json -o coverage.json
+      - name: coverage report (90% group, 80% group, per-app floor 70%)
+        run: python ../scripts/check_coverage.py --backend coverage.json
+      - uses: actions/upload-artifact@v5
+        with:
+          name: backend-coverage
+          path: backend/coverage.json
       - run: pip-audit -r requirements.txt -r ../tests/contract/requirements.txt
 
   frontend:
@@ -81,3 +92,48 @@ jobs:
       - run: npm run test
       - run: npm run build
       - run: npm audit --audit-level=high
+
+  # Ops scripts (21.9): lint, syntax, and logic tests with fake docker/curl shims. No real PROD,
+  # no operator PC, no real accounts. The TEST backup -> restore round trip and the E2E job need a
+  # running Compose TEST stack and are added with the A12 E2E work (not in this job).
+  ops:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: aibw_test
+          POSTGRES_USER: aibw_test
+          POSTGRES_PASSWORD: aibw-test-only
+        ports: ["55480:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aibw_test" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      APP_ENV: TEST
+      DJANGO_SECRET_KEY: ci-test-only-not-a-secret
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "55480"
+      POSTGRES_DB: aibw_test
+      POSTGRES_USER: aibw_test
+      POSTGRES_PASSWORD: aibw-test-only
+      AIBW_TOKEN_ENC_KEYS: YWlidy10ZXN0LW9ubHktZmVybmV0LWtleS0wMDAwMDA=
+      AIBW_EXTERNAL_MODE: fake
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: shellcheck and syntax
+        run: |
+          for f in scripts/ops/*.sh; do bash -n "$f"; done
+          shellcheck -x scripts/ops/*.sh
+      - name: compose files validate (config only, nothing is started)
+        run: |
+          printf 'APP_ENV=TEST\nPOSTGRES_DB=d\nPOSTGRES_USER=u\nPOSTGRES_PASSWORD=p\nDJANGO_SECRET_KEY=k\nAIBW_TOKEN_ENC_KEYS=k\nAIBW_PUBLIC_ORIGIN=http://127.0.0.1:18580\nAIBW_EXTERNAL_MODE=fake\n' > "$RUNNER_TEMP/test.env"
+          printf 'APP_ENV=STAGING\nAIBW_VERSION=ci\nPOSTGRES_DB=d\nPOSTGRES_USER=u\nAIBW_PUBLIC_ORIGIN=http://127.0.0.1:8081\nAIBW_EXTERNAL_MODE=real\nAIBW_SECRETS_DIR=/nonexistent\n' > "$RUNNER_TEMP/staging.env"
+          printf 'APP_ENV=PROD\nAIBW_BACKEND_IMAGE=sha256:0000000000000000000000000000000000000000000000000000000000000001\nAIBW_FRONTEND_IMAGE=sha256:0000000000000000000000000000000000000000000000000000000000000002\nPOSTGRES_DB=d\nPOSTGRES_USER=u\nAIBW_PUBLIC_ORIGIN=http://127.0.0.1:8080\nAIBW_EXTERNAL_MODE=real\nAIBW_SECRETS_DIR=/nonexistent\n' > "$RUNNER_TEMP/prod.env"
+          for e in test staging prod; do docker compose --env-file "$RUNNER_TEMP/$e.env" -f compose.yaml -f compose.$e.yaml config -q; done
+      - run: python -m pip install -r backend/requirements-dev.txt -r tests/contract/requirements.txt
+      - name: ops script logic tests and A12 commands (real PostgreSQL)
+        working-directory: backend
+        run: python -m pytest -q -p no:cacheprovider tests/a12

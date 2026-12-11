@@ -97,3 +97,30 @@ class JobStep(models.Model):
                 condition=models.Q(state__in=["DONE", "FAILED"]), name="jobs_step_state_valid"
             ),
         ]
+
+
+class ProcessHeartbeat(models.Model):
+    """Liveness of one worker/scheduler instance (MODULE_CONTRACTS 19.7)."""
+
+    process = models.CharField(max_length=20)
+    instance = models.CharField(max_length=128)
+    started_at = models.DateTimeField(default=timezone.now)
+    last_beat_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["process", "instance"], name="jobs_heartbeat_process_instance_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(process__in=["worker", "sync_scheduler", "asset_scheduler"]),
+                name="jobs_heartbeat_process_valid",
+            ),
+        ]
+
+
+class PeriodicRun(models.Model):
+    """Last run of a ``register_periodic`` task; claimed with a conditional UPDATE."""
+
+    name = models.CharField(max_length=100, unique=True)
+    last_run_at = models.DateTimeField()

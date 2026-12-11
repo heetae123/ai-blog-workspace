@@ -9,6 +9,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandParser
 
+from apps.jobs import interfaces as jobs
 from apps.posts import sync
 
 
@@ -27,5 +28,9 @@ class Command(BaseCommand):
         if threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGTERM, _stop)
             signal.signal(signal.SIGINT, _stop)
-        total = sync.run_scheduler(once=bool(options["once"]), stop=stop)
+        beater = jobs.start_beating("sync_scheduler")  # A09 19.7: alive every 15 s
+        try:
+            total = sync.run_scheduler(once=bool(options["once"]), stop=stop)
+        finally:
+            beater.stop()
         self.stdout.write(f"run_sync_scheduler finished: {total} job(s) enqueued")

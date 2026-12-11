@@ -25,9 +25,11 @@ from apps.jobs.interfaces import (
     DEFAULT_REVIEW_OPTIONS,
     MAX_JSON_BYTES,
     REVIEW_REASONS,
+    JobEvent,
     NeedsReview,
+    registered_listeners,
 )
-from apps.jobs.models import Job
+from apps.jobs.models import Job, JobStep
 from shared.errors import AppError, ErrorCode
 from shared.trace import trace_id as trace_var
 
@@ -57,6 +59,47 @@ def terminal_fields(now: datetime) -> dict[str, Any]:
     }
 
 
+def emit(job: Job, from_state: str | None) -> None:
+    """Call the job listeners (19.7) for a transition that was just written.
+
+    Runs inside the caller's transaction. Each listener gets its own savepoint: its exception
+    rolls back only its own writes and is logged; the transition itself stays.
+    """
+    listeners = registered_listeners()
+    if not listeners:
+        return
+    steps = tuple(
+        JobStep.objects.filter(job_id=job.id, state="DONE")
+        .order_by("finished_at", "id")
+        .values_list("name", flat=True)
+    )
+    event = JobEvent(
+        job_id=job.id,
+        owner_id=job.owner_id,
+        kind=job.kind,  # type: ignore[arg-type]
+        from_state=from_state,
+        to_state=job.state,
+        attempt=job.attempt,
+        error_code=(job.error or {}).get("code"),
+        review_reason=(job.review or {}).get("reason"),
+        post_id=job.post_id,
+        asset_id=job.asset_id,
+        destination_id=job.destination_id,
+        completed_steps=steps,
+        trace_id=job.trace_id or None,
+        occurred_at=clock.now(),
+    )
+    for listener in listeners:
+        try:
+            with transaction.atomic():
+                listener(event)
+        except Exception:
+            logger.exception(
+                "job_listener_failed",
+                extra={"action": "job_listener_failed", "job_id": str(job.id)},
+            )
+
+
 def apply(
     job_id: uuid.UUID,
     current: str,
@@ -65,9 +108,12 @@ def apply(
 ) -> bool:
     """Conditional transition ``current -> target``. False when the row was not in ``current``."""
     states.check_transition(current, target)
-    qs = Job.objects.filter(id=job_id, state=current)
     fields.setdefault("updated_at", clock.now())
-    return qs.update(state=target, **fields) == 1
+    with transaction.atomic():
+        done = Job.objects.filter(id=job_id, state=current).update(state=target, **fields) == 1
+        if done and registered_listeners():
+            emit(Job.objects.get(id=job_id), current)
+    return done
 
 
 def error_from_app_error(exc: AppError, trace_id: str) -> dict[str, Any]:
@@ -176,8 +222,9 @@ def claim_next(worker_id: str, kinds: list[str], lease_seconds: int = LEASE_SECO
             )
             if not still_free:  # a retry/claim of the same key committed meanwhile (S1 review L-5)
                 return None
-        states.check_transition(job.state, states.RUNNING)
-        updated = Job.objects.filter(id=job.id, state=job.state).update(
+        previous = job.state
+        states.check_transition(previous, states.RUNNING)
+        updated = Job.objects.filter(id=job.id, state=previous).update(
             state=states.RUNNING,
             attempt=F("attempt") + 1,
             lease_token=uuid.uuid4(),
@@ -190,6 +237,7 @@ def claim_next(worker_id: str, kinds: list[str], lease_seconds: int = LEASE_SECO
         if updated != 1:  # cannot happen while the row lock is held
             return None
         job.refresh_from_db()
+        emit(job, previous)
     log_state(job, "job_claimed", worker_id=worker_id)
     return job
 
