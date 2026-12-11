@@ -1,6 +1,6 @@
 # AI Blog Workspace — A10 계정·인증·권한 상세 기획서
 
-- 문서 버전: 1.0 / 2026-12-11 KST
+- 문서 버전: 1.1 / 2026-12-11 KST (감사 후 사용자 결정 반영: ../decisions/AUDIT_FINAL_DECISIONS.md)
 - 상태: 핵심 사용자 결정 확정, 세부 기술 설계 제안(구현 전 계약 검토 필요). 실제 구현/테스트 미실행.
 - 기준: A00_FOUNDATION.md, A01_WORKSPACE.md, ../contracts/MODULE_CONTRACTS.md
 
@@ -15,10 +15,11 @@
 
 ## 2. 사용자 확정 및 세부 기능 명세
 A10-01 B 개인 우선·확장 가능 / A10-02 C 이메일+Google / A10-03 B 관리자·일반 사용자.
+- AUD-06: 실제 사용자는 1명(최초 관리자 계정). 공개 회원가입·사용자 초대·조직 관리는 제외하고, 이메일·비밀번호와 Google 로그인은 같은 로컬 계정에 연결. 승인되지 않은 Google 계정으로 새 사용자를 자동 생성하지 않는다. 서비스 로그인과 Google Drive 접근 권한은 별개로 관리.
 - 초기 개인 PC, 공개 회원가입 비활성; 운영 최초 관리자 생성은 로컬 관리 명령으로만. 관리자/일반 사용자 역할, 모든 개인 객체 owner_id 및 서버 권한 검사. 관리자 권한은 시스템 관리용으로 사용하고 개인 원본 열람 권한 자동 확대 금지. 추후 확장 가능하되 조직·세분화 역할 제외.
 - 이메일/비밀번호 Django 인증, 안전한 해시, 로그인 시 session rotation, HttpOnly SameSite 쿠키, CSRF 보호, rate limit, 로그아웃 세션 무효화. localhost HTTP 개발/운영 시 Secure cookie 제약 확인, 동일 origin 및 host/origin allowlist, 인터넷 공개 금지. Google 로그인은 OIDC state/nonce/PKCE 및 issuer/audience 검증, 검증된 이메일 사용, 계정 연결은 로그인 사용자 확인 후 처리; 이메일 일치만으로 자동 연결하지 않음.
-- Google Drive OAuth와 Google 로그인 별개 목적·토큰. GitHub 발행 인증도 소스 코드 권한과 분리. 서비스 제공자 허용 localhost callback 유형/포트를 실제 등록 검증; 로그인·Drive·GitHub 각각 별도 상태 및 권한 최소화. 인증서/토큰이 필요한 외부 요청은 HTTPS. 로컬 리디렉션 지원 불가 시 사용자 승인 후 안전한 대안 검토, 공개 터널 도입 금지.
-- 외부 refresh/access token은 서버 측 암호화(키는 DB 및 Git과 분리, OS 보안 저장소/보호된 secret 파일 후보), 브라우저 반환/로그 금지. 만료·해제 처리, 연결 제거 시 동기화 작업 안전 중지, 보관 원본 무삭제. 운영 키 및 토큰은 에이전트 금지.
+- Google Drive OAuth와 Google 로그인 별개 목적·토큰. GitHub 발행 인증도 소스 코드 권한과 분리. 서비스 제공자 허용 localhost callback 유형/포트를 실제 등록 검증; 로그인·Drive·GitHub 각각 별도 상태 및 권한 최소화. 인증서/토큰이 필요한 외부 요청은 HTTPS. 로컬 리디렉션 지원 불가 시 사용자 승인 후 안전한 대안 검토, 공개 터널 도입 금지. AUD-07: Google OAuth 앱은 Personal Mode 우선 검증, 불가 시 Production 게시 요건 검토(검토 순서만 승인됨). 인증 방식 변경·권한 확대·Google 검증 절차가 필요하면 근거를 보고. 연결별 상태는 Connection.status(CONNECTED/REAUTH_REQUIRED/ERROR/NOT_CONNECTED)로 제공.
+- 외부 refresh/access token은 서버 측 암호화(키는 DB 및 Git과 분리, OS 보안 저장소/보호된 secret 파일 후보), 브라우저 반환/로그 금지. 만료·해제 처리, 연결 제거 시 동기화 작업 안전 중지, 보관 원본 무삭제. 운영 키 및 토큰은 에이전트 금지. 운영 키·토큰 파일은 운영 OS 사용자만 읽을 수 있게 하고 개발 에이전트 OS 사용자의 접근이 거부되는지 검증(AUD-03).
 - 계정 설정 GET/PATCH(테마 system/light/dark, language ko 기본, font_scale 제한 범위, notifications boolean); A01 기기별 상태 LocalStorage 계정·환경 네임스페이스. 설정 실패는 캐시/기본값, 성공 거짓 표시 금지.
 
 ## 3. 선행 인터페이스 및 데이터 계약
@@ -28,9 +29,9 @@ A10-01 B 개인 우선·확장 가능 / A10-02 C 이메일+Google / A10-03 B 관
 ## 4. 요구사항 및 테스트 추적
 | ID | 요구사항 | 검증 및 합격 기준 |
 |---|---|---|
-| A10-R01 | 로그인·세션 | 비밀번호·Google 실제 로그인·로그아웃·CSRF — 기대 결과 일치, 실패·경계 포함 |
+| A10-R01 | 로그인·세션 | 비밀번호·Google 실제 로그인·로그아웃·CSRF, 미승인 Google 계정 자동 생성 거부, 계정 연결 재인증 — 기대 결과 일치, 실패·경계 포함 |
 | A10-R02 | 권한·소유권 | 타 계정 접근·관리자 제한·직접 API — 기대 결과 일치, 실패·경계 포함 |
-| A10-R03 | 토큰 보호 | 암호화·갱신·해제·로그 마스킹 — 기대 결과 일치, 실패·경계 포함 |
+| A10-R03 | 토큰 보호 | 암호화·갱신·해제·재인증 필요 상태·로그 마스킹 — 기대 결과 일치, 실패·경계 포함 |
 | A10-R04 | 사용자 설정 | 저장·복원·타 기기·잘못된 값 — 기대 결과 일치, 실패·경계 포함 |
 | A10-R05 | 로컬 콜백 | 실제 provider 설정 및 외부 접근 차단 — 기대 결과 일치, 실패·경계 포함 |
 

@@ -27,12 +27,17 @@
       "items": {
         "$ref": "Warning.json"
       }
+    },
+    "converter_version": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [
     "target",
     "source_hash",
-    "warnings"
+    "warnings",
+    "converter_version"
   ],
   "additionalProperties": false
 }

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/Repository.json",
+  "title": "Repository",
+  "type": "object",
+  "properties": {
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "private": {
+      "type": "boolean"
+    },
+    "default_branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "can_push": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "owner",
+    "name",
+    "private",
+    "default_branch",
+    "can_push"
+  ],
+  "additionalProperties": false
+}

@@ -1,6 +1,6 @@
 # AI Blog Workspace — 프로젝트 개요
 
-버전 1.1 · 2026-12-11 (KST) · 최신 결정 반영본 (로컬 전용·Blogger 제외·선택적 Worktree) · 이전 버전: [상위 기획서 v1.0](./archive/v1.0/PRODUCT.md) · [변경 이력](../CHANGELOG.md)
+버전 1.2 · 2026-12-11 (KST) · 최신 결정 반영본 (로컬 전용·Blogger 제외·선택적 Worktree, 감사 후 결정 AUD-01·08 표현 반영) · 이전 버전: [상위 기획서 v1.0](./archive/v1.0/PRODUCT.md) · [변경 이력](../CHANGELOG.md)
 
 > **2026-12-11 최신 적용 기준:** MVP-A는 개인 PC에서만 실행하며 외부 접속/Tailscale/공개 도메인을 사용하지 않는다. Google Drive/GitHub 외부 API 연결은 유지한다. A11은 시스템 관리·모니터링이며 Blogger·AI·템플릿·RAG는 MVP-A 제외. 상세 계약과 개발 순서는 `docs/contracts/MODULE_CONTRACTS.md`, `docs/planning/A12_INTEGRATION_DEPLOY.md`를 따른다. 기존 문서와 충돌하는 경우 이 최신 결정 및 A00 이후 상세 기획을 우선한다.
 
@@ -50,8 +50,8 @@ flowchart TD
 | 지식 관리 | 카테고리, 태그, 검색, 사용자가 직접 연결하는 지식 그래프 |
 | 참고 자료 관리 | 공식 문서, 논문, 개인 학습 자료 수동 등록 |
 | 원본 저장 | Google Drive에 게시글, 참고 자료 및 첨부 파일 보관 |
-| 외부 발행 | GitHub 필수 연동, Blogger는 MVP-A 제외 |
-| 상태 관리 | 작성·저장·발행 상태 분리, 변경 이력, 원본 및 발행 버전 관리 |
+| 외부 발행 | GitHub 필수 연동(발행물은 저장소의 Markdown으로 직접 조회), Blogger는 MVP-A 제외 |
+| 상태 관리 | 작성·저장·발행 상태 분리, 변경 이력, 같은 원본을 계속 갱신하고 중요·발행 버전만 보존 |
 | 복구 | 단계별 결과 저장, 실패 단계 재시도, 백업 및 복구 |
 
 템플릿 기능과 RAG 연동은 MVP-A에서 제외한다. AI 기반 학습 지원도 MVP-A에서 제외하고 후속 사용자 요청·승인 중심으로 설계한다.

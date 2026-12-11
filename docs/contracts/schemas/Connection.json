@@ -25,12 +25,22 @@
           "type": "null"
         }
       ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "CONNECTED",
+        "REAUTH_REQUIRED",
+        "ERROR",
+        "NOT_CONNECTED"
+      ]
     }
   },
   "required": [
     "provider",
     "connected",
-    "last_checked_at"
+    "last_checked_at",
+    "status"
   ],
   "additionalProperties": false
 }

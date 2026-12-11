@@ -27,7 +27,10 @@
       ]
     },
     "profile": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "GITHUB_REPOSITORY_VIEW"
+      ]
     }
   },
   "required": [

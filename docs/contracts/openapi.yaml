@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.1.0
+  version: 0.2.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
-    verification.
+    verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
+    new paths and fields are author proposals pending review.
 servers:
 - url: /api/v1
 security:
@@ -151,6 +152,9 @@ paths:
       tags:
       - A03
       summary: DELETE /posts/{id}
+      description: Moves the post to trash (restorable). Never deletes Drive originals or GitHub published files.
+        Permanent deletion is only via POST /jobs kind POST_DELETE; removing published GitHub files is a separate,
+        explicitly confirmed GITHUB_UNPUBLISH job (AUD-11).
       responses:
         '204':
           description: Success; actual state only
@@ -213,6 +217,35 @@ paths:
         in: path
         required: true
         schema: *id002
+  /imports/markdown:
+    post:
+      operationId: A03_post_imports_markdown
+      tags:
+      - A03
+      summary: POST /imports/markdown
+      description: Imports one .md file as a new post using the shared A04 converter (AUD-05). Preview and loss
+        warnings come from POST /convert first; when the conversion has warnings, approved_source_hash must equal
+        that preview's source_hash. The input file is never modified and nothing is published. Directory or bulk
+        import and automatic download of external images are out of scope.
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResult'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkdownImport'
   /posts/{id}/draft:
     put:
       operationId: A03_put_posts_id_draft
@@ -569,6 +602,38 @@ paths:
         in: query
         required: false
         schema: *id004
+    post:
+      operationId: A05_post_posts_id_versions
+      tags:
+      - A05
+      summary: POST /posts/{id}/versions
+      description: Marks a saved revision (current document or an already preserved version) as an IMPORTANT
+        version (AUD-08). Accepted as a VERSION_PRESERVE job that stores an immutable snapshot under versions/.
+        No automatic version copies are created by autosave or Drive sync.
+      responses:
+        '202':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionMark'
   /posts/{id}/versions/{revision}/restore:
     post:
       operationId: A05_post_posts_id_versions_revision_restore
@@ -952,6 +1017,37 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PublishSettings'
+  /publish/repositories:
+    get:
+      operationId: A07_get_publish_repositories
+      tags:
+      - A07
+      summary: GET /publish/repositories
+      description: Lists GitHub repositories the connected publish credential can access, for selection (AUD-05).
+        Direct owner/repo input via PUT /publish/settings stays available; the server verifies real access and push
+        permission before saving. Repository creation is out of scope.
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryPage'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: *id001
+      - name: limit
+        in: query
+        required: false
+        schema: *id004
   /publish/status:
     get:
       operationId: A07_get_publish_status
@@ -1719,3 +1815,13 @@ components:
       $ref: ./schemas/NotificationPage.json
     AccountPage:
       $ref: ./schemas/AccountPage.json
+    VersionMark:
+      $ref: ./schemas/VersionMark.json
+    Repository:
+      $ref: ./schemas/Repository.json
+    RepositoryPage:
+      $ref: ./schemas/RepositoryPage.json
+    MarkdownImport:
+      $ref: ./schemas/MarkdownImport.json
+    ImportResult:
+      $ref: ./schemas/ImportResult.json

@@ -1,6 +1,6 @@
 # AI Blog Workspace — A05 Google Drive 원본 저장 상세 기획서
 
-- 문서 버전: 1.0 / 2026-12-11 KST
+- 문서 버전: 2.0 / 2026-12-11 KST (감사 후 사용자 결정 반영: ../decisions/AUDIT_FINAL_DECISIONS.md)
 - 상태: 핵심 사용자 결정 확정, 세부 기술 설계 제안(구현 전 계약 검토 필요). 실제 구현/테스트 미실행.
 - 기준: A00_FOUNDATION.md, A01_WORKSPACE.md, ../contracts/MODULE_CONTRACTS.md
 
@@ -9,20 +9,21 @@ Google Drive 원본 저장 기능을 독립적으로 구현하며, 타 모듈 �
 
 | 항목 | 범위 |
 |---|---|
-| 선행/연결 | A00, A10; A03 snapshot 제공, A09 흐름 호출 |
+| 선행/연결 | A00, A10, A09-Core(AUD-10); A03 snapshot 제공, A09 흐름 호출 |
 | 소유 범위(초안) | backend/apps/drive/**, frontend/src/modules/google-drive/**; 외부 파일 매핑·버전 레코드. |
 | 제외 | AI 자동 작성·RAG·Blogger·외부 서비스 공개, 이 모듈 밖의 비즈니스 기능 |
 
 ## 2. 사용자 확정 및 세부 기능 명세
-A05-01 C 고유 ID 중심 + 제목·분류 정보 / A05-02 C 중요·발행 버전 보존 + 자동 버전 제한.
-- 사용자 지정 전용 Drive 폴더 아래 posts/<post_uuid>/document.json, versions/<revision>.json, assets는 공용 assets/<asset_uuid>/...; refs는 A06 관리. Drive ID를 저장하며 파일 이름/제목에 의존하지 않는다. 소유자별 연결과 목적지 분리.
+A05-01 C 고유 ID 중심 + 제목·분류 정보 / A05-02 C 중요·발행 버전 보존 + 자동 버전 제한 → **AUD-08로 변경**: 자동 버전 복사본 없음, 같은 원본 갱신, 중요·발행 버전만 보존.
+- 사용자 지정 전용 Drive 폴더 아래 posts/<post_uuid>/document.json(같은 파일 ID를 유지하며 내용 갱신), versions/<revision>.json(중요·발행 버전만), assets는 공용 assets/<asset_uuid>/...; refs는 A06 관리. Drive ID를 저장하며 파일 이름/제목에 의존하지 않는다. 소유자별 연결과 목적지 분리.
 - 원본 업로드: 고정 revision/hash → 기존 file ID 조회 → 안전한 생성/갱신 → 다운로드 또는 검증 가능한 내용 비교 → 외부 ID·revision·hash 저장 → A03 동일 snapshot 정리 요청. 외부 호출을 DB 트랜잭션에 넣어 장기 잠금하지 않는다. 중간 실패/응답 유실은 외부 식별값·내용 확인 후 재시도, 충돌 시 REVIEW_REQUIRED.
-- Google OAuth 최소 범위 우선; 앱 생성/선택 파일에 접근하는 drive.file 방향, 기존 파일 선택 범위는 실제 Picker 권한 검증. 서비스 로그인과 Drive 연결 분리, 토큰은 A10 보호 저장. 권한 없는 폴더/다른 환경 접근 거부.
-- 원본과 중요 버전은 immutable snapshot으로 별도 보관; 최신본은 가리키는 매핑. 자동 버전 최근 20개(제안), 명시적 중요/발행 버전 제외, 참조 중 또는 미검증 버전 정리 금지. 60초 동기화마다 무한 보관 금지; 자동 버전 정리 사전 검토와 작업 기록. 복원은 새 revision.
+- Google OAuth 최소 범위 우선; 앱 생성/선택 파일에 접근하는 drive.file 방향, 기존 파일 선택 범위는 실제 Picker 권한 검증. AUD-07: OAuth 앱은 Personal Mode 제공 여부를 실제 Google Cloud 콘솔에서 먼저 확인하고(미검증 참고: 2026-12-11 공개 문서 검색에서는 Testing·In production 두 게시 상태만 보였고 Personal Mode라는 이름은 찾지 못함 — https://developers.google.com/identity/protocols/oauth2/production-readiness/overview , https://support.google.com/cloud/answer/15549945 . 증거는 별도 검증 기록에 남긴다), 적용할 수 없으면 Production 게시 요건(검증·동의 화면)을 검토. Testing 상태의 토큰 만료(공개 문서상 7일, 실제 확인 필요)와 재인증, 운영·시험 인증 정보 분리를 검증하고 재인증 필요 상태를 Connection.status로 표시. OAuth 게시 상태는 로컬 서비스 공개와 무관하며 서비스는 loopback 전용. 서비스 로그인과 Drive 연결 분리, 토큰은 A10 보호 저장. 권한 없는 폴더/다른 환경 접근 거부.
+- AUD-08: 자동 저장·동기화(2초/10초/60초 초기값 유지)는 같은 원본 파일 ID의 내용을 갱신하며 별도 버전 사본을 만들지 않는다. 정기 자동 보관과 자동 버전 N개 보관 정책은 없다. 중요 버전은 사용자가 현재 저장된 revision 또는 이미 보존된 버전을 지정해 immutable snapshot으로 보존(VERSION_PRESERVE 작업). 발행 버전은 발행된 revision의 JSON 원본과 A07의 commit·경로 대응 정보를 보존(발행 성공 시 A09가 요청). 같은 revision이 중요·발행 둘 다면 사본 하나에 표시 둘(Version.labels). 참조 중이거나 미검증 버전 정리 금지. Drive 자체 리비전은 앱 버전·GitHub 커밋 이력과 구별하며 그 생성 금지나 영구 보존을 보장하지 않는다. 보존하지 않은 중간 시점의 복원은 보장하지 않는다. 오래된 저장 작업이 최신 본문을 덮어쓰거나 지우지 못하게 revision·hash를 확인한다. 복원은 새 revision.
+- AUD-09: 동기화 검증 성공을 A03에 알릴 때(reconcile_verified) 같은 검증 본문으로 게시글별 읽기 캐시를 교체한다. 캐시는 Drive 원본의 대체 권위가 아니다.
 - Drive 파일 외부 수정·삭제·이동·인증 만료 시 원본을 덮어쓰지 않고 비교/재연결 안내. 파일 ID 기반 조회, 해시 불일치 시 실패. 원본이 없는 경우 DB 스냅샷 또는 백업 복구 경로 안내; 없는 데이터를 성공으로 만들지 않는다.
 
 ## 3. 선행 인터페이스 및 데이터 계약
-/storage/drive/status, /posts/{id}/versions, /posts/{id}/versions/{revision}/restore; A09 sync job, A01-C07. 자동 보관 개수·OAuth 앱 등록 방식은 제안/검증 필요.
+/storage/drive/status, /posts/{id}/versions(GET 목록, POST 중요 버전 지정), /posts/{id}/versions/{revision}/restore; A09 sync·VERSION_PRESERVE job, A01-C07. OAuth 앱 게시 방식은 검증 필요(AUD-07).
 공통 HTTP 계약은 ../contracts/openapi.yaml, JSON 구조는 ../contracts/schemas/를 참조한다. 인증·소유권·revision·오류와 추적 ID는 A00 규칙. API는 초안이므로 담당자 상호 확인 및 사용자 승인 후 기준 커밋으로 고정한다.
 
 ## 4. 요구사항 및 테스트 추적
@@ -30,8 +31,8 @@ A05-01 C 고유 ID 중심 + 제목·분류 정보 / A05-02 C 중요·발행 버�
 |---|---|---|
 | A05-R01 | ID 기반 저장 | 제목 변경 후 같은 외부 ID·소유권 검사 — 기대 결과 일치, 실패·경계 포함 |
 | A05-R02 | 원본 검증 | 다운로드/hash·응답 유실·중복·새 revision 보호 — 기대 결과 일치, 실패·경계 포함 |
-| A05-R03 | 버전 보관 | 중요/발행 보존, 제한/복원·삭제 보호 — 기대 결과 일치, 실패·경계 포함 |
-| A05-R04 | 인증 및 장애 | 만료·429·권한·외부 수정/삭제 — 기대 결과 일치, 실패·경계 포함 |
+| A05-R03 | 버전 보관 | 여러 번 수정·자동 저장해도 원본 파일 ID·파일 개수 유지, 중요/발행 버전만 보존, 복원·삭제 보호 — 기대 결과 일치, 실패·경계 포함 |
+| A05-R04 | 인증 및 장애 | 만료(Testing 7일 포함)·재인증 상태·429·권한·외부 수정/삭제 — 기대 결과 일치, 실패·경계 포함 |
 | A05-R05 | 실제 Drive | STAGING 전용 폴더 실제 업로드/읽기/검증 — 기대 결과 일치, 실패·경계 포함 |
 
 ## 5. 개발 및 완료 조건

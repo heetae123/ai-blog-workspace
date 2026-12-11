@@ -20,7 +20,8 @@
         "PR_OPEN",
         "PUBLISHED",
         "FAILED",
-        "REVIEW_REQUIRED"
+        "REVIEW_REQUIRED",
+        "UNPUBLISHED"
       ]
     },
     "commit_sha": {
@@ -36,8 +37,17 @@
         "UNKNOWN",
         "PENDING",
         "SUCCESS",
-        "FAILED"
+        "FAILED",
+        "NOT_APPLICABLE"
       ]
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "file_url": {
+      "type": "string",
+      "format": "uri"
     }
   },
   "required": [

@@ -15,7 +15,9 @@
         "ASSET_UPLOAD",
         "GITHUB_PUBLISH",
         "VERSION_RESTORE",
-        "POST_DELETE"
+        "POST_DELETE",
+        "VERSION_PRESERVE",
+        "GITHUB_UNPUBLISH"
       ]
     },
     "state": {

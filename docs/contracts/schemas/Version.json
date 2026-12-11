@@ -12,13 +12,21 @@
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
-    "kind": {
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "IMPORTANT",
+          "PUBLISHED"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "note": {
       "type": "string",
-      "enum": [
-        "AUTO",
-        "IMPORTANT",
-        "PUBLISHED"
-      ]
+      "maxLength": 200
     },
     "created_at": {
       "type": "string",
@@ -28,7 +36,7 @@
   "required": [
     "revision",
     "hash",
-    "kind",
+    "labels",
     "created_at"
   ],
   "additionalProperties": false

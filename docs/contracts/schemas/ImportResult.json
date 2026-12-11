@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ImportResult.json",
+  "title": "ImportResult",
+  "type": "object",
+  "properties": {
+    "post": {
+      "$ref": "Post.json"
+    },
+    "source_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "converter_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "Warning.json"
+      }
+    }
+  },
+  "required": [
+    "post",
+    "source_hash",
+    "converter_version",
+    "warnings"
+  ],
+  "additionalProperties": false
+}

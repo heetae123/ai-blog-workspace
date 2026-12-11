@@ -11,7 +11,9 @@
         "ASSET_UPLOAD",
         "GITHUB_PUBLISH",
         "VERSION_RESTORE",
-        "POST_DELETE"
+        "POST_DELETE",
+        "VERSION_PRESERVE",
+        "GITHUB_UNPUBLISH"
       ]
     },
     "idempotency_key": {
@@ -43,6 +45,15 @@
         "type": "string",
         "format": "uuid"
       }
+    },
+    "approved_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
     }
   },
   "required": [

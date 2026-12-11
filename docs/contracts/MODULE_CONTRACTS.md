@@ -1,6 +1,6 @@
-# 모듈 간 선행 계약 — 검토용 v0.1
+# 모듈 간 선행 계약 — 검토용 v0.2
 
-2026-12-11 KST. 사용자가 승인한 기능 방향을 개발 가능한 초기 계약으로 구체화한 제안. 구현·API 실연동 결과가 아니며, A00 기반 구현 전 검토/승인/기준 커밋 필요. OpenAPI 3.1 및 JSON Schema 2020-12. API 경로는 `/api/v1` 기준, UI 경로는 별도.
+2026-12-11 KST. 사용자가 승인한 기능 방향을 개발 가능한 초기 계약으로 구체화한 제안. v0.2는 감사 후 사용자 결정 AUD-01~12([`../decisions/AUDIT_FINAL_DECISIONS.md`](../decisions/AUDIT_FINAL_DECISIONS.md))를 반영했다(새 경로·필드 이름은 작성자 제안). 구현·API 실연동 결과가 아니며, A00 기반 구현 전 검토/승인/기준 커밋 필요. OpenAPI 3.1 및 JSON Schema 2020-12. API 경로는 `/api/v1` 기준, UI 경로는 별도.
 
 ## 1. 공통 원칙
 - 동일 origin session cookie + unsafe method CSRF header, 서버 owner 검사. OAuth 로그인 시작은 비인증 허용하되 외부 연결 시작은 로그인·CSRF/nonce/state 검증 필요. callback 검증. 운영 루프백 한정.
@@ -25,13 +25,14 @@
 ## 3. 서비스 내부 공개 계약(동일 Django 프로세스, HTTP 강제 없음)
 | ID | 제공 → 소비 | 입출력 및 책임 |
 |---|---|---|
-| C03-DRAFT | A03 → A02/A09 | write(base_revision, document, key) → snapshot; snapshot(post, revision); reconcile_verified(post, rev, hash, external_ref) → exact cleanup |
+| C03-DRAFT | A03 → A02/A09 | write(base_revision, document, key) → snapshot; snapshot(post, revision); reconcile_verified(post, rev, hash, external_ref) → exact cleanup + 읽기 캐시 교체(AUD-09); read_document(post) → 미동기화 본문 → 유효한 읽기 캐시 → Drive 원본 순 |
+| C03-IMPORT | A03 → A02 | import_markdown(MarkdownImport) → 새 게시글(가져온 글은 A02 편집기에서 열림); 진입 화면은 A03 게시글 화면이며 A01 메뉴·계약은 바꾸지 않음; 변환은 C04, 입력 파일 무수정, 발행 없음(AUD-05) |
 | C03-POST | A03 → A08/A06/A09 | authorized_post(owner,id), search/summary; 타 모듈 직접 테이블 쓰기 금지 |
-| C04-CONVERT | A04 → A02/A09 | ConversionRequest → ConversionResult; source/target 별 필드 검증, 지원 노드/경고/원본 보존 |
-| C05-STORE | A05 → A09/A06 | put_verified(owner, logical_id, bytes, expected_hash, prior_ref) → external_id/hash; get_verified; reconcile; conflict handling |
+| C04-CONVERT | A04 → A02/A03(가져오기)/A09 | ConversionRequest → ConversionResult; source/target 별 필드 검증, 지원 노드/경고/원본 보존. 브라우저와 서버가 같은 TypeScript 변환기·같은 converter_version을 사용(AUD-02). 서버 측 Node 호출 방식은 검증 후 선택 |
+| C05-STORE | A05 → A03/A09/A06 | put_verified(owner, logical_id, bytes, expected_hash, prior_ref) → external_id/hash(같은 원본 파일 ID 유지·내용 갱신, AUD-08); get_verified; preserve_version(post, revision, label) → 중요·발행 버전 snapshot; reconcile; conflict handling |
 | C06-ASSET | A06 → A02/A09 | authorized_asset, prepare_publish_assets(selected_ids) → safe paths+bytes+hashes; references(owner,post) |
-| C07-PUBLISH | A07 → A09 | publish(prepared files, destination, base commit, revision, key) → commit/pr ref+state; reconcile existing result; never force |
-| C09-JOB | A09 → A02/A11 | enqueue(JobRequest) → Job; read/retry/cancel; lease and checkpoint state |
+| C07-PUBLISH | A07 → A09 | publish(prepared files, destination, base commit, revision, key) → commit/pr ref+state(재발행은 같은 경로 갱신); unpublish(destination, approved_paths, key) → 삭제 commit/PR(AUD-11); list_repositories(); reconcile existing result; never force |
+| C09-JOB | A09 → A02/A03/A05/A06/A07/A11 | A09-Core(AUD-10): enqueue(JobRequest) → Job; read/retry/cancel; lease and checkpoint state; register_handler(kind, handler). Core는 A00 외 모듈에 의존하지 않는다. 실제 워크플로 결합은 A09-Orchestration |
 | C10-AUTH | A10 → all | principal/role/owner scope; scoped credentials server-only; no raw token in response/log |
 | C11-OBS | A11 → A01/A12 | health/logs/backup/notifications; read-only system metrics |
 
@@ -39,10 +40,14 @@
 - DraftWrite: base_revision가 현재 값과 다르면 409; 동일 키+동일 요청의 재전송만 이전 결과 반환. 메타 변경과 본문 변경이 revision을 올리는 규칙을 A03가 일원화. 저장 중 후속 버전 유지. Snapshot source는 DB/DRIVE 실제 조회 출처.
 - ConversionRequest JSON이면 document, MARKDOWN이면 markdown 필수. 결과 target JSON이면 document, 그 외 content 필수. BLOCKING 경고는 적용/발행 금지; 사용자 승인된 lossy 경고는 미리보기 hash와 함께 묶어 검증. 변경된 원본에는 이전 승인 재사용 금지.
 - Reference FILE은 asset_id, URL은 http/https URL, DRIVE_FILE은 drive_file_id 필요. 서버 URL 자동 접속 금지. Relation RELATED 무방향 정규화·unique, 나머지는 방향 유지. 권한 및 자기 연결 금지.
-- JobRequest DRIVE_SYNC/GITHUB_PUBLISH/VERSION_RESTORE/POST_DELETE는 post_id+revision, ASSET_UPLOAD는 asset_id; GITHUB_PUBLISH는 destination_id+approved_preview_hash+approved_asset_ids 필수. 실제 승인된 preview와 대상 비교, 공개 파일 명시. 삭제 요청은 별도 확인 증적 검증 후 enqueue. 성공 단계 참조는 내부 DB에 보존, UI는 요약만.
-- DriveStatus SYNCED는 검증된 동일 revision 의미; PublishStatus PR_OPEN과 PUBLISHED 구분, deployment_state는 독립. Dashboard total은 휴지통 제외(보관 포함), draft는 활성 작성중, published_current는 현재 revision의 검증 발행 기준. 서로 배타적인 합계 아님.
+- JobRequest DRIVE_SYNC/GITHUB_PUBLISH/VERSION_RESTORE/VERSION_PRESERVE/POST_DELETE는 post_id+revision, ASSET_UPLOAD는 asset_id; GITHUB_PUBLISH는 destination_id+approved_preview_hash+approved_asset_ids 필수. GITHUB_UNPUBLISH는 post_id+destination_id+approved_paths 필수이며 사용자가 확인한 경로가 현재 발행 기록과 같을 때만 실행(AUD-11). 실제 승인된 preview와 대상 비교, 공개 파일 명시. 삭제 요청은 별도 확인 증적 검증 후 enqueue. 성공 단계 참조는 내부 DB에 보존, UI는 요약만.
+- 버전(AUD-08): 자동 저장·Drive 동기화는 같은 원본 파일을 갱신하며 버전 사본을 만들지 않는다. Version.labels는 IMPORTANT(사용자 지정)·PUBLISHED(발행 성공 시 A09가 A05에 요청)만 가지며 같은 revision은 사본 하나에 표시를 함께 둔다. VERSION_PRESERVE 작업은 `POST /posts/{id}/versions`(IMPORTANT) 또는 발행 성공 시 A09 내부 생성(PUBLISHED)으로만 만들며, 클라이언트가 `POST /jobs`로 직접 요청하면 422로 거부한다. 발행 버전의 GitHub 대응 정보(대상·경로·commit)는 Version에 복제하지 않고 A07 발행 기록에서 revision으로 조회한다. 보존되지 않은 중간 상태는 지정·복원 대상이 아니다. 복원은 보존 버전을 읽어 새 revision을 만든다.
+- 읽기 캐시(AUD-09): Drive 업로드·hash 검증 성공 뒤에만 게시글별 마지막 검증 본문 하나로 교체. DocumentSnapshot.source가 VERIFIED_CACHE이면 verified_at과 recheck 필수. 캐시는 Drive 원본의 대체 권위가 아니며 물리 위치(DB 테이블 또는 보호된 파일)는 후속 설계.
+- 삭제(AUD-11): DELETE /posts/{id}는 휴지통 이동. POST_DELETE는 로컬·Drive 데이터와 임시 본문·읽기 캐시를 정리하되 GitHub 발행물은 유지. 공유 자료는 다른 참조가 있으면 지우지 않는다. 외부 발행물 삭제는 GITHUB_UNPUBLISH로만 하며 재시도를 위해 발행 기록(대상·경로·commit)과 작업 식별자를 보존한다. 로컬 삭제와 외부 삭제 상태를 구분한다. POST_DELETE의 "관리 레코드 삭제"는 게시글 본문·메타를 지우되 A07 발행 기록과 post_id는 최소 정보(tombstone)로 남긴다. 따라서 로컬 영구 삭제 뒤에도 같은 post_id로 GITHUB_UNPUBLISH를 새로 요청하거나 재시도할 수 있고, `GET /publish/status?post_id`는 보존된 발행 기록을 돌려준다(작성자 제안).
+- DriveStatus SYNCED는 검증된 동일 revision 의미; PublishStatus PR_OPEN과 PUBLISHED 구분, deployment_state는 독립이며 별도 웹사이트가 없는 MVP-A(AUD-01, profile GITHUB_REPOSITORY_VIEW)에서는 NOT_APPLICABLE. 외부 삭제 완료는 UNPUBLISHED. Dashboard total은 휴지통 제외(보관 포함), draft는 활성 작성중, published_current는 현재 revision의 검증 발행 기준. 서로 배타적인 합계 아님.
+- Connection.connected는 status가 CONNECTED일 때만 true다(둘이 다르면 서버 오류). 작업 종류별 필수 필드 조합(위 JobRequest 규칙)은 기존 관례대로 이 문서 규칙과 서버 검증으로 강제하며 스키마 if/then은 DocumentSnapshot 캐시 필드에만 두었다.
 - 사용자 설정 서버 PATCH는 허용 필드만, LocalStorage는 UI 배치만; 인증/토큰/본문 금지. 복구 본문 IndexedDB 제안은 A02의 별도 경계 및 정리 절차를 적용.
 - A11 관리자 지표는 읽기 전용, 실제 수치 없으면 null/UNKNOWN. job retry는 A09 권한/상태 검사 재사용.
 
 ## 5. 승인 전에 남은 기술 검증
-OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixture, OAuth localhost redirect·권한, Drive 파일 선택/동시 수정, GitHub renderer 및 PR 정책, 데이터베이스 migration/인덱스, 포트/자원/백업 경로. 계약 스키마 변경은 A00 승인 PR, 영향 모듈 재검증. HTTP 문서는 초안이며 세부 응답, CSRF/redirect 헤더, 입력별 조건, 실제 provider 흐름은 구현 전 보강한다.
+OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixture, 공통 TS 변환기의 서버 측 Node 호출 방식과 브라우저/서버 결과 일치(AUD-02), OAuth 게시 방식(Personal Mode 여부, AUD-07)·localhost redirect·권한, Drive 파일 선택/동시 수정, GitHub 저장소 화면 렌더링(AUD-01)·저장소 목록 권한·PR 정책, 데이터베이스 migration/인덱스, 포트/자원/백업 경로. 계약 스키마 변경은 A00 승인 PR, 영향 모듈 재검증. HTTP 문서는 초안이며 세부 응답, CSRF/redirect 헤더, 입력별 조건, 실제 provider 흐름은 구현 전 보강한다.

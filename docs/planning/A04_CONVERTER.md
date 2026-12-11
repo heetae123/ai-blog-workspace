@@ -1,6 +1,6 @@
 # AI Blog Workspace — A04 문서 형식 변환 상세 기획서
 
-- 문서 버전: 1.0 / 2026-12-11 KST
+- 문서 버전: 2.0 / 2026-12-11 KST (감사 후 사용자 결정 반영: ../decisions/AUDIT_FINAL_DECISIONS.md)
 - 상태: 핵심 사용자 결정 확정, 세부 기술 설계 제안(구현 전 계약 검토 필요). 실제 구현/테스트 미실행.
 - 기준: A00_FOUNDATION.md, A01_WORKSPACE.md, ../contracts/MODULE_CONTRACTS.md
 
@@ -16,13 +16,14 @@
 ## 2. 사용자 확정 및 세부 기능 명세
 A04-01 B JSON 단일 원본 / A04-02 C 원본 보존·미리보기·손실 경고·확인.
 - 원본은 schema_version, Tiptap doc tree, asset UUID 참조를 포함한 JSON envelope. 제목·태그 등 관리 정보는 A03 소유; Drive 원본 envelope에는 복원에 필요한 메타 스냅샷 포함. JSON canonicalization은 UTF-8, 명시적 정렬/정규화(JCS 또는 동등 검증) 후 SHA-256. 해시는 내용 동일성용이며 인증 수단 아님.
-- Markdown→JSON, JSON→Markdown, JSON→HTML을 지원. GFM 표/목록/코드 펜스, 수식 delimiters, Mermaid fence, 이미지 참조 및 링크 명세를 fixture로 고정한다. Tiptap 스키마·확장과 서버 구현의 호환 검증; 변환 엔진을 중복 구현하지 않는 방향으로 검토(필요 시 Node 변환 실행기 내부 어댑터, 별도 외부 서비스 강제하지 않음).
+- Markdown→JSON, JSON→Markdown, JSON→HTML을 지원. GFM 표/목록/코드 펜스, 수식 delimiters, Mermaid fence, 이미지 참조 및 링크 명세를 fixture로 고정한다. AUD-02: A04가 관리하는 공통 TypeScript 변환기 하나를 브라우저(모드 전환·미리보기)와 서버(변환 검증·발행물·가져오기)가 함께 사용한다. Tiptap JSON이 정식 문서 형식이며 Python 변환기를 따로 만들지 않는다. 서버 측 Node.js 호출 방식(실행 프로세스 또는 별도 내부 서비스)은 기술 검증 후 선택하며 별도 상시 서버를 지금 확정하지 않는다. 결과에 converter_version을 기록하고, 같은 입력·변환기 버전·옵션에서 브라우저/서버 결과가 같은지 시험한다.
 - 변환 결과는 content, target, warnings(code, node path, severity), source hash를 반환. 미지원 노드는 원본 보존, 변환 미리보기와 경고, 사용자가 허용한 손실만 파생본에 반영. 변환 실패 시 원본 변경 금지; Markdown 모드 적용에는 변환 성공과 사용자 확인이 필요.
 - HTML은 허용 목록 기반 sanitization, raw HTML/스크립트/이벤트 속성/위험 URL 차단, Mermaid strict 모드 및 외부 실행 금지. 수식은 신뢰 옵션 비활성. 링크와 파일 경로는 대상 환경에 맞게 변환; 임의 외부 파일/네트워크 로드 금지.
-- GitHub 파생본은 front matter/파일 경로/이미지 상대 경로 등 A07 대상 설정에 따라 생성, renderer 차이 경고. 변환 함수는 순수 처리 원칙, DB/Drive 직접 접근 금지. 입력 크기/중첩/실행 시간 제한 검증.
+- GitHub 파생본은 front matter/파일 경로/이미지 상대 경로 등 A07 대상 설정에 따라 생성. 렌더링 기준은 GitHub 저장소의 Markdown 보기(AUD-01, profile GITHUB_REPOSITORY_VIEW)이며 GitHub Pages·별도 사이트는 제외; 이 기준에서 표현할 수 없는 블록은 원본을 보존하고 손실 경고. 변환 함수는 순수 처리 원칙, DB/Drive 직접 접근 금지. 입력 크기/중첩/실행 시간 제한 검증.
+- AUD-05: 가져오기는 단일 `.md` → JSON(A03이 게시글 등록). 지원하지 않는 표현은 미리보기와 손실 경고 후 사용자 확인; 외부 이미지는 다운로드하지 않고 링크로 둔 채 경고. 내보내기는 JSON → Markdown 파일(`POST /convert` 결과를 브라우저에서 내려받기). 디렉터리·일괄 가져오기 제외.
 
 ## 3. 선행 인터페이스 및 데이터 계약
-/convert, Document/ConversionRequest/ConversionResult 계약. 정확한 Tiptap 노드 attrs/marks 및 Markdown dialect는 A00 구현 전 확장 스키마 승인 필요.
+/convert, /imports/markdown(A03 소유), Document/ConversionRequest/ConversionResult/MarkdownImport/ImportResult 계약. 정확한 Tiptap 노드 attrs/marks 및 Markdown dialect는 A00 구현 전 확장 스키마 승인 필요.
 공통 HTTP 계약은 ../contracts/openapi.yaml, JSON 구조는 ../contracts/schemas/를 참조한다. 인증·소유권·revision·오류와 추적 ID는 A00 규칙. API는 초안이므로 담당자 상호 확인 및 사용자 승인 후 기준 커밋으로 고정한다.
 
 ## 4. 요구사항 및 테스트 추적
@@ -32,7 +33,9 @@ A04-01 B JSON 단일 원본 / A04-02 C 원본 보존·미리보기·손실 경�
 | A04-R02 | 형식 변환 | 지원 블록별 golden fixture 및 왕복 — 기대 결과 일치, 실패·경계 포함 |
 | A04-R03 | 손실 보호 | 미지원 노드·실패 시 원본 불변 — 기대 결과 일치, 실패·경계 포함 |
 | A04-R04 | 안전 렌더링 | XSS, 경로 순회, 위험 URL, 과대 입력 — 기대 결과 일치, 실패·경계 포함 |
-| A04-R05 | 발행 호환성 | GFM·수식·Mermaid·자료 링크 실환경 확인 — 기대 결과 일치, 실패·경계 포함 |
+| A04-R05 | 발행 호환성 | 실제 대상 저장소 화면에서 한글·표·코드·수식·Mermaid·이미지·상대 링크 표시 확인(AUD-01) — 기대 결과 일치, 실패·경계 포함 |
+| A04-R06 | 런타임 일치 | 같은 입력·converter_version·옵션의 브라우저/서버 결과 일치, 타임아웃·오류 처리 — 기대 결과 일치, 실패·경계 포함 |
+| A04-R07 | 가져오기·내보내기 | 단일 .md 가져오기 손실 경고·원본 보존, 외부 이미지 미다운로드, 내보내기 왕복 — 기대 결과 일치, 실패·경계 포함 |
 
 ## 5. 개발 및 완료 조건
 - A00 승인 기준 커밋에서 담당 브랜치 시작. 공통 변경은 별도 승인 PR; 독립 검증 에이전트 리뷰.
