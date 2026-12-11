@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useBlocker, useLocation, useMatches, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCsrf, postLogout } from '../../shared/api/auth'
+import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
 import { useBadgeCounts, usePreferences } from '../../shared/api/queries'
 import { Banner } from '../../shared/ui/StateViews'
@@ -111,9 +112,12 @@ export function Shell() {
     try {
       await postLogout()
     } catch (err) {
-      bypassRef.current = false
-      setNotice(`로그아웃하지 못했습니다. ${errorMessage(err)}`)
-      return
+      // 401: the session is already gone, which is what the user wanted (S1 review L-9).
+      if (!(err instanceof ApiError && err.status === 401)) {
+        bypassRef.current = false
+        setNotice(`로그아웃하지 못했습니다. ${errorMessage(err)}`)
+        return
+      }
     }
     guardRef.current = null
     void navigate('/login', { replace: true })
@@ -123,9 +127,26 @@ export function Shell() {
   }, [navigate, queryClient])
 
   // Session ended while the page was open: go to /login through the same leave guard.
+  // The cache is dropped only when the shell really goes away (a guarded leave may still be pending),
+  // so the next account on this browser never sees the previous one's data (S1 review L-9).
+  const expiredRef = useRef(false)
   useEffect(() => {
+    expiredRef.current = sessionExpired
     if (sessionExpired) void navigate('/login', { replace: true })
   }, [sessionExpired, navigate])
+  useEffect(
+    () => () => {
+      if (expiredRef.current) {
+        void queryClient.cancelQueries()
+        setTimeout(() => {
+          // Everything of the old account goes; /auth/me is reset (not removed) so the login gate refetches it.
+          queryClient.removeQueries({ predicate: (q) => !(q.queryKey[0] === 'auth' && q.queryKey[1] === 'me') })
+          void queryClient.resetQueries({ queryKey: ['auth', 'me'] })
+        }, 0)
+      }
+    },
+    [queryClient],
+  )
 
   // ---- menu, badges ----
   const sections = useMemo(() => buildMenu(registry, account.role), [registry, account.role])

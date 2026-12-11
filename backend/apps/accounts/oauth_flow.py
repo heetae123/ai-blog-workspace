@@ -130,6 +130,14 @@ def _failure_location(row: OAuthState | None, path_provider: str, authed: bool, 
     return _with_query(base, error=code, provider=path_provider)
 
 
+def callback_fallback(request: HttpRequest, path_provider: str, code: str) -> str:
+    """Redirect target for callbacks that cannot even be matched to a state row."""
+    if path_provider not in PATH_TO_KEY:  # never reflect an unknown path value
+        authed = request.user.is_authenticated
+        return _with_query(DEFAULT_CONNECTIONS_PATH if authed else "/login", error=code)
+    return _failure_location(None, path_provider, request.user.is_authenticated, code)
+
+
 def handle_callback(
     request: HttpRequest,
     path_provider: str,
@@ -158,6 +166,11 @@ def handle_callback(
             extra={"action": "a10_oauth_callback", "error_code": exc.code, "path": provider},
         )
         return _failure_location(row, path_provider, authed, exc.code)
+    except Exception:  # e.g. IntegrityError on a concurrent callback: still a 302 (12.2)
+        logger.exception(
+            "oauth callback crashed", extra={"action": "a10_oauth_callback", "path": provider}
+        )
+        return _failure_location(row, path_provider, authed, EXCHANGE_FAILED)
     if row.flow == FLOW.LOGIN:
         return row.return_to
     return _with_query(row.return_to, connected=path_provider)

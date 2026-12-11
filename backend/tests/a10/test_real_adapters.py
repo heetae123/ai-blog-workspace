@@ -375,12 +375,16 @@ class FakeResponse:
     def __init__(self, status: int, payload: bytes) -> None:
         self.status = status
         self._payload = payload
+        self.closed = False
 
     def read(self, limit: int = -1) -> bytes:
         return self._payload
 
     def __enter__(self) -> FakeResponse:
         return self
+
+    def close(self) -> None:  # urllib.error.HTTPError.close() closes its fp
+        self.closed = True
 
     def __exit__(self, *exc: object) -> None:
         return None
@@ -406,16 +410,18 @@ def test_urllib_client_posts_form_and_parses_json() -> None:
 def test_urllib_client_error_paths() -> None:
     """A10-R01: HTTP errors keep their JSON body; network errors and bad bodies fail."""
     client = UrllibClient()
+    body = FakeResponse(400, b'{"error": "invalid_grant"}')
     error = urllib.error.HTTPError(
         "https://x",
         400,
         "bad",
         Message(),
-        FakeResponse(400, b'{"error": "invalid_grant"}'),  # type: ignore[arg-type]
+        body,  # type: ignore[arg-type]
     )
     with mock.patch("urllib.request.urlopen", side_effect=error):
         result = client.request("POST", "https://x/", json_body={"a": 1})
     assert (result.status, result.body) == (400, {"error": "invalid_grant"})
+    assert body.closed, "HTTP error response must be closed (ResourceWarning)"
     with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("dns")):
         with pytest.raises(HttpTransportError):
             client.request("GET", "https://x/")

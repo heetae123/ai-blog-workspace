@@ -15,10 +15,12 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
+from django.conf import settings
 from django.db import Error as DatabaseError
 from django.db import close_old_connections, connection, transaction
 
 from apps.jobs import clock, engine, retry, services, states
+from apps.jobs.errors import error_dict
 from apps.jobs.interfaces import (
     MAX_JSON_BYTES,
     Done,
@@ -33,12 +35,21 @@ from apps.jobs.interfaces import (
     registered_kinds,
 )
 from apps.jobs.models import Job, JobStep
-from shared.errors import AppError
+from shared.errors import AppError, ErrorCode
 from shared.trace import trace_id as trace_var
 
 logger = logging.getLogger("apps.jobs.worker")
 
 _STEP_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+DEFAULT_MAX_RUNTIME_SECONDS = 900
+
+
+def max_runtime_for(max_runtime_seconds: int | None) -> int:
+    """Per-kind cap (registration) or the ``AIBW_JOB_MAX_RUNTIME_SECONDS`` default (900 s)."""
+    if max_runtime_seconds is not None:
+        return max_runtime_seconds
+    return int(getattr(settings, "AIBW_JOB_MAX_RUNTIME_SECONDS", DEFAULT_MAX_RUNTIME_SECONDS))
 
 
 @dataclass
@@ -56,6 +67,7 @@ class _Flags:
     def __init__(self) -> None:
         self.lease_lost = threading.Event()
         self.abandoned = threading.Event()
+        self.timed_out = threading.Event()  # max run time passed: stop extending the lease
 
 
 class JobRunContext:
@@ -151,6 +163,8 @@ class _Heartbeat(threading.Thread):
     def run(self) -> None:
         try:
             while not self._stop_event.wait(self._config.heartbeat_seconds):
+                if self._flags.timed_out.is_set():
+                    return  # lease is left to expire (10.4, S1 review)
                 now = clock.now()
                 try:
                     extended = Job.objects.filter(
@@ -210,7 +224,7 @@ class Worker:
             try:
                 self._maybe_purge()
                 ran = self.run_one()
-            except DatabaseError:
+            except Exception:  # DB errors and anything unexpected: never end the process
                 logger.exception("worker_db_error", extra={"action": "worker_db_error"})
                 connection.close()
                 if once or self._stop.wait(self.config.poll_interval):
@@ -241,17 +255,46 @@ class Worker:
         """Run the handler of a claimed job and apply its outcome. Returns an outcome label."""
         token = trace_var.set(job.trace_id or None)
         try:
-            return self._execute(job)
+            try:
+                return self._execute(job)
+            except Exception:
+                # One job must never take the worker down: log, fail the job (10.3), carry on.
+                logger.exception(
+                    "job_unexpected_exception",
+                    extra={"action": "job_exception", "job_id": str(job.id)},
+                )
+                return self._fail_internal(job)
         finally:
             trace_var.reset(token)
+
+    def _fail_internal(self, job: Job) -> str:
+        try:
+            decide = engine.decide_error(engine.internal_error(job.trace_id), False)
+            finished = engine.finish_running(job.id, job.lease_token, decide)
+        except Exception:
+            logger.exception(
+                "job_fail_internal_failed", extra={"action": "job_exception", "job_id": str(job.id)}
+            )
+            return "crashed"  # lease expires; recovery path handles it
+        return "error" if finished is not None else "lease_lost"
 
     def _execute(self, job: Job) -> str:
         reg = get_registration(job.kind)
         if reg is None:  # kinds are filtered at claim time; only a race with unregister gets here
             logger.error("handler_missing", extra={"action": "handler_missing"})
             return "no_handler"
+        if not job.owner.is_active:
+            # Policy (S1 review L-6): a disabled user's queued work must not run or get tokens.
+            logger.warning(
+                "job_owner_inactive", extra={"action": "job_owner_inactive", "job_id": str(job.id)}
+            )
+            code = ErrorCode.PERMISSION_DENIED
+            error = error_dict(code.name, code.default_message, False, job.trace_id)
+            engine.finish_running(job.id, job.lease_token, engine.decide_error(error, False))
+            return "owner_inactive"
         flags = _Flags()
         ctx = JobRunContext(job, flags)
+        started = clock.now()
         heartbeat = _Heartbeat(job, self.config, flags)
         heartbeat.start()
         outcome = _Outcome()
@@ -263,7 +306,10 @@ class Worker:
         )
         thread.start()
         deadline: float | None = None
+        max_runtime = timedelta(seconds=max_runtime_for(reg.max_runtime_seconds))
         while not outcome.finished.wait(0.05):
+            if clock.now() - started > max_runtime:
+                return self._time_out(job, flags, heartbeat)
             if self._stop.is_set():
                 deadline = deadline or time.monotonic() + self.config.shutdown_grace
                 if time.monotonic() > deadline:
@@ -290,6 +336,23 @@ class Worker:
             )
             return "lease_lost"
         return self._finish(job, outcome)
+
+    def _time_out(self, job: Job, flags: _Flags, heartbeat: _Heartbeat) -> str:
+        """Max run time passed: stop heartbeating, expire the lease, let 10.3 lease-expiry rules
+        (retry -> OUTCOME_UNKNOWN review) decide. The stuck handler thread is abandoned."""
+        flags.timed_out.set()
+        flags.abandoned.set()
+        heartbeat.stop()
+        now = clock.now()
+        Job.objects.filter(id=job.id, lease_token=job.lease_token, state=states.RUNNING).update(
+            lease_until=now - timedelta(seconds=1), updated_at=now
+        )
+        logger.error(
+            "job_max_runtime_exceeded",
+            extra={"action": "job_timeout", "job_id": str(job.id)},
+        )
+        engine.recover_expired()
+        return "timeout"
 
     @staticmethod
     def _call_handler(
@@ -336,9 +399,7 @@ class Worker:
         trace = job.trace_id
         try:
             if isinstance(result, Done):
-                if len(json.dumps(dict(result.summary), default=str).encode()) > MAX_JSON_BYTES:
-                    raise ValueError("Done.summary exceeds 8 KiB")
-                return engine.decide_success(result.summary), "success"
+                return engine.decide_success(engine.json_safe(dict(result.summary))), "success"
             if isinstance(result, NeedsReview):
                 engine.validate_review(result)
                 review = engine.new_review(

@@ -6,6 +6,7 @@ checked against the transition table first. Worker-side changes also require the
 
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 import uuid
@@ -13,7 +14,8 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
-from django.db import transaction
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import connection, transaction
 from django.db.models import Exists, F, OuterRef, Q
 
 from apps.jobs import clock, retry, states
@@ -69,7 +71,12 @@ def apply(
 
 
 def error_from_app_error(exc: AppError, trace_id: str) -> dict[str, Any]:
-    return error_dict(exc.code, exc.message, exc.retryable, trace_id, exc.details)
+    try:
+        details = json_safe(exc.details) if exc.details else None
+    except ValueError:  # never let odd details break error recording; drop them instead
+        logger.warning("app_error_details_dropped", extra={"action": "error_details_dropped"})
+        details = None
+    return error_dict(exc.code, exc.message, exc.retryable, trace_id, details)
 
 
 def internal_error(trace_id: str) -> dict[str, Any]:
@@ -93,8 +100,22 @@ def new_review(
         "token": secrets.token_urlsafe(32),
         "message": message,
         "requested_at": now.isoformat(),
-        "details": dict(details or {}),
+        "details": json_safe(dict(details or {})),
     }
+
+
+def json_safe(value: Any) -> Any:
+    """Round-trip through ``DjangoJSONEncoder`` (datetime/UUID/Decimal -> str) and size-check.
+
+    Raises ``ValueError`` for values JSON cannot hold or that exceed 8 KiB (never ``TypeError``).
+    """
+    try:
+        text = json.dumps(value, cls=DjangoJSONEncoder)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"value is not JSON serialisable: {exc}") from exc
+    if len(text.encode("utf-8")) > MAX_JSON_BYTES:
+        raise ValueError("JSON value exceeds 8 KiB")
+    return json.loads(text)
 
 
 def validate_review(result: NeedsReview) -> None:
@@ -105,8 +126,7 @@ def validate_review(result: NeedsReview) -> None:
         raise ValueError(f"invalid review options: {bad!r}")
     if not isinstance(result.message, str) or not result.message:
         raise ValueError("review message is required")
-    if len(repr(dict(result.details)).encode()) > MAX_JSON_BYTES:
-        raise ValueError("review details exceed 8 KiB")
+    json_safe(result.details)  # raises ValueError when not JSON-representable or over 8 KiB
 
 
 # --- claim ----------------------------------------------------------------------------------
@@ -119,6 +139,13 @@ def _earlier_active() -> Any:
         Q(created_at__lt=OuterRef("created_at"))
         | Q(created_at=OuterRef("created_at"), id__lt=OuterRef("id"))
     )
+
+
+def _lock_concurrency_key(key: str) -> None:
+    """Transaction-scoped advisory lock: claims of one concurrency_key run one at a time."""
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"aibw-job:{key}"])
 
 
 def claim_next(worker_id: str, kinds: list[str], lease_seconds: int = LEASE_SECONDS) -> Job | None:
@@ -140,6 +167,15 @@ def claim_next(worker_id: str, kinds: list[str], lease_seconds: int = LEASE_SECO
         if not rows:
             return None
         job = rows[0]
+        if job.concurrency_key:
+            _lock_concurrency_key(job.concurrency_key)
+            still_free = (
+                Job.objects.filter(id=job.id)
+                .filter(~Exists(_earlier_active()) & ~Exists(running_same))
+                .exists()
+            )
+            if not still_free:  # a retry/claim of the same key committed meanwhile (S1 review L-5)
+                return None
         states.check_transition(job.state, states.RUNNING)
         updated = Job.objects.filter(id=job.id, state=job.state).update(
             state=states.RUNNING,

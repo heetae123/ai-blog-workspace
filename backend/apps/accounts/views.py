@@ -297,17 +297,30 @@ class OAuthCallbackView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request: Request, provider: str) -> HttpResponse:
-        provider_from_path(provider)
-        state = request.query_params.get("state")
-        if not state:
-            raise AppError.from_code(ErrorCode.MALFORMED_REQUEST)
-        location = oauth_flow.handle_callback(
-            request._request,
-            provider,
-            state=state,
-            code=request.query_params.get("code"),
-            error=request.query_params.get("error"),
-        )
+        # 12.2: every outcome is a 302 to a same-origin screen path, never a JSON error.
+        django_request = request._request
+        try:
+            if provider not in PATH_TO_KEY:
+                location = oauth_flow.callback_fallback(
+                    django_request, provider, oauth_flow.STATE_INVALID
+                )
+            elif not (state := request.query_params.get("state")):
+                location = oauth_flow.callback_fallback(
+                    django_request, provider, oauth_flow.STATE_INVALID
+                )
+            else:
+                location = oauth_flow.handle_callback(
+                    django_request,
+                    provider,
+                    state=state,
+                    code=request.query_params.get("code"),
+                    error=request.query_params.get("error"),
+                )
+        except Exception:
+            logger.exception("oauth callback failed", extra={"action": "a10_oauth_callback"})
+            location = oauth_flow.callback_fallback(
+                django_request, provider, oauth_flow.EXCHANGE_FAILED
+            )
         response = HttpResponseRedirect(location)
         response["Referrer-Policy"] = "no-referrer"
         return no_store(response)

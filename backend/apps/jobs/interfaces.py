@@ -151,6 +151,7 @@ class Registration:
     client_requestable: bool
     supersede_pending: bool
     max_attempts: int
+    max_runtime_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -232,6 +233,7 @@ def register_handler(
     client_requestable: bool = False,
     supersede_pending: bool = False,
     max_attempts: int = 5,
+    max_runtime_seconds: int | None = None,
 ) -> None:
     """Register the executor of one kind (call from ``AppConfig.ready()``).
 
@@ -243,6 +245,8 @@ def register_handler(
         raise ImproperlyConfigured(f"A job handler for {kind} is already registered")
     if max_attempts < 1:
         raise ImproperlyConfigured("max_attempts must be >= 1")
+    if max_runtime_seconds is not None and max_runtime_seconds < 1:
+        raise ImproperlyConfigured("max_runtime_seconds must be >= 1")
     _HANDLERS[kind] = Registration(
         kind=kind,
         handler=handler,
@@ -251,6 +255,7 @@ def register_handler(
         client_requestable=client_requestable,
         supersede_pending=supersede_pending,
         max_attempts=max_attempts,
+        max_runtime_seconds=max_runtime_seconds,
     )
 
 

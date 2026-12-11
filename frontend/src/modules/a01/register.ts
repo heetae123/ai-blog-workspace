@@ -1,7 +1,8 @@
 import { registerModule } from '../../app/registry/registry'
 
-// A01 routes (MODULE_CONTRACTS.md 11.1). /recent, /settings are registered when their data exists (A03 in S2, see A10 account page for
-// display preferences); no placeholder menus.
+// A01 routes (MODULE_CONTRACTS.md 11.1). /recent is registered when its data exists (A03 in S2); no placeholder menus.
+// /settings (a01.settings) sends the user to the account page, where the display preferences live; it has no menu
+// entry of its own (the "계정 설정" entry already opens it). The 404 page needs a login: route access has no "everyone" value.
 export const a01 = registerModule({
   id: 'a01',
   routes: [
@@ -23,6 +24,15 @@ export const a01 = registerModule({
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
       menu: { group: 'system', label: '서버 상태', order: 50, icon: 'health' },
+      enabled: true,
+    },
+    {
+      id: 'a01.settings',
+      path: '/settings',
+      load: () => import('./SettingsRedirect'),
+      layout: 'workspace',
+      access: 'authenticated',
+      roles: ['ADMIN', 'USER'],
       enabled: true,
     },
     {

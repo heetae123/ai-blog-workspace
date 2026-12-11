@@ -19,6 +19,7 @@ services:
     # No published port: only the backend reaches the database.
 
   backend:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -55,12 +56,30 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     command: ["python", "manage.py", "run_worker"]
+    # Restart if the worker process exits unexpectedly (S1 review M-1).
+    restart: unless-stopped
     environment: *backend-env
     volumes:
       - app-data:/data
     healthcheck:
       disable: true
     stop_grace_period: 30s
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  scheduler:
+    # A03 sync scheduler: enqueues due Drive syncs through A09 (MODULE_CONTRACTS 13).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "run_sync_scheduler"]
+    restart: unless-stopped
+    environment: *backend-env
+    volumes:
+      - app-data:/data
+    healthcheck:
+      disable: true
     depends_on:
       backend:
         condition: service_healthy

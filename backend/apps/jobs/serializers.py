@@ -32,8 +32,8 @@ class JobRequestSerializer(_StrictSerializer):
     idempotency_key = serializers.UUIDField()
     post_id = serializers.UUIDField(required=False)
     asset_id = serializers.UUIDField(required=False)
-    revision = serializers.IntegerField(required=False, min_value=0)
-    destination_id = serializers.CharField(required=False)
+    revision = serializers.IntegerField(required=False, min_value=0, max_value=2**63 - 1)
+    destination_id = serializers.CharField(required=False, max_length=255)
     approved_preview_hash = serializers.RegexField(_SHA256, required=False)
     approved_asset_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     approved_paths = serializers.ListField(

@@ -30,7 +30,7 @@ describe('A10 login screen', () => {
     api.set('GET /auth/me', { body: account })
     await user.click(screen.getByRole('button', { name: '로그인' }))
 
-    expect(await screen.findByRole('heading', { name: '작업 공간' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '로그아웃' })).toBeInTheDocument()
     const login = api.last('POST /auth/login')!
     expect(login.body).toEqual({ email: 'me@example.com', password: 'correct-horse-battery' })
     expect(login.headers.get('X-CSRFToken')).toBe('tok-1')
@@ -56,7 +56,7 @@ describe('A10 login screen', () => {
     await fill(user)
     api.set('GET /auth/me', { body: account })
     await user.click(screen.getByRole('button', { name: '로그인' }))
-    await screen.findByRole('heading', { name: '작업 공간' })
+    await screen.findByRole('button', { name: '로그아웃' })
     expect(router.state.location.pathname).toBe('/')
   })
 
@@ -141,7 +141,7 @@ describe('A10 login screen', () => {
     await fill(user)
     api.set('GET /auth/me', { body: account })
     await user.click(screen.getByRole('button', { name: '로그인' }))
-    expect(await screen.findByRole('heading', { name: '작업 공간' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '로그아웃' })).toBeInTheDocument()
     expect(api.count('POST /auth/login')).toBe(2)
   })
 

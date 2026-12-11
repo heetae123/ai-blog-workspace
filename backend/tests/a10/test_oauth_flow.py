@@ -218,16 +218,40 @@ def test_state_bound_to_provider() -> None:
 
 
 def test_callback_without_state_or_with_unknown_provider() -> None:
-    """A10-R01: missing state -> 400, unknown provider -> 404; garbage state -> redirect."""
+    """A10-R01 / 12.2 (S1 review L-3): every callback outcome is a 302 with an error code."""
     api, _ = logged_in()
-    assert_error_body(api.get(f"{BASE}/oauth/github/callback?code=x"), "MALFORMED_REQUEST", 400)
-    assert_error_body(
-        api.get(f"{BASE}/oauth/github/callback?state=&code=x"), "MALFORMED_REQUEST", 400
-    )
-    assert_error_body(api.get(f"{BASE}/oauth/dropbox/callback?state={'a' * 43}"), "NOT_FOUND", 404)
+    missing = f"{CONN}?error=A10_OAUTH_STATE_INVALID&provider=github"
+    assert location(api.get(f"{BASE}/oauth/github/callback?code=x")) == missing
+    assert location(api.get(f"{BASE}/oauth/github/callback?state=&code=x")) == missing
+    unknown = api.get(f"{BASE}/oauth/dropbox/callback?state={'a' * 43}")
+    assert location(unknown) == f"{CONN}?error=A10_OAUTH_STATE_INVALID"
     junk = api.get(f"{BASE}/oauth/github/callback?state={'a' * 43}&code=fake:tester")
-    assert location(junk) == f"{CONN}?error=A10_OAUTH_STATE_INVALID&provider=github"
+    assert location(junk) == missing
     assert api.get(f"{BASE}/oauth/github/callback?state={'a' * 5000}").status_code == 302
+    anon = Api()
+    assert (
+        location(anon.get(f"{BASE}/oauth/github/callback?code=x"))
+        == "/login?error=A10_OAUTH_STATE_INVALID"
+    )
+    assert (
+        location(anon.get(f"{BASE}/oauth/dropbox/callback"))
+        == "/login?error=A10_OAUTH_STATE_INVALID"
+    )
+
+
+def test_callback_unexpected_error_is_still_a_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """S1 review L-3: a storage race (IntegrityError) must not turn into a JSON 500."""
+    from django.db import IntegrityError
+
+    from apps.accounts import connections
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise IntegrityError("duplicate key")
+
+    monkeypatch.setattr(connections, "save_credentials", boom)
+    api, _ = logged_in()
+    resp = connect(api, "github")
+    assert location(resp) == f"{CONN}?error=A10_OAUTH_EXCHANGE_FAILED&provider=github"
 
 
 def test_provider_denied_and_exchange_failures() -> None:

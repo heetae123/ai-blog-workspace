@@ -489,3 +489,35 @@ describe('A01 header and logout', () => {
     expect(await screen.findByRole('heading', { name: '계정 정보' })).toBeInTheDocument()
   })
 })
+
+describe('A01 S1 review fixes', () => {
+  it('L-8 /settings opens the account settings instead of the 404 page', async () => {
+    installFakeApi(loggedInApi({ 'GET /auth/preferences': { body: { theme: 'system', language: 'ko', font_scale: 1, notifications: true } } }))
+    renderApp({ path: '/settings', modules: testModules })
+    expect(await screen.findByRole('heading', { name: '계정 정보' })).toBeInTheDocument()
+  })
+
+  it('L-9 logging out with an already expired session still ends at the login screen', async () => {
+    const api = installFakeApi(loggedInApi({ 'POST /auth/logout': { status: 401, body: errorBody('AUTH_REQUIRED', '로그인이 필요합니다.') } }))
+    renderApp({ path: '/', modules: testModules })
+    const button = await screen.findByRole('button', { name: '로그아웃' })
+    api.set('GET /auth/me', { status: 401, body: errorBody('AUTH_REQUIRED', '로그인이 필요합니다.') })
+    await userEvent.click(button)
+    expect(await screen.findByRole('form', { name: '이메일 로그인' })).toBeInTheDocument()
+    expect(screen.queryByText(/로그아웃하지 못했습니다/)).not.toBeInTheDocument()
+  })
+
+  it('L-9 session expiry clears the query cache when the shell is left', async () => {
+    const api = installFakeApi(loggedInApi())
+    const view = renderApp({ path: '/posts', modules: testModules })
+    await screen.findByRole('heading', { name: '전체 게시글 화면' })
+    view.queryClient.setQueryData(['connections'], [{ provider: 'GITHUB' }])
+    api.set('GET /auth/me', { status: 401, body: errorBody('AUTH_REQUIRED', '로그인이 필요합니다.') })
+    await act(async () => {
+      await view.queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+    })
+    await screen.findByRole('form', { name: '이메일 로그인' })
+    await waitFor(() => expect(view.queryClient.getQueryData(['connections'])).toBeUndefined())
+  })
+})
+

@@ -60,7 +60,10 @@ class UrllibClient:
             with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
                 return _result(resp.status, resp.read(MAX_BODY_BYTES))
         except urllib.error.HTTPError as exc:
-            return _result(exc.code, exc.read(MAX_BODY_BYTES))
+            try:
+                return _result(exc.code, exc.read(MAX_BODY_BYTES))
+            finally:
+                exc.close()  # the error object owns the response socket/tempfile
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise HttpTransportError(type(exc).__name__) from exc
 

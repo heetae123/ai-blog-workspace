@@ -80,6 +80,8 @@ def get_access_token(owner_id: uuid.UUID, provider: ProviderKey) -> str:
     """Decrypted access token; refreshed once when it expires within 60 seconds."""
     if provider == "GOOGLE_LOGIN":
         raise not_connected()  # sign-in keeps no tokens
+    if not User.objects.filter(pk=owner_id, is_active=True).exists():
+        raise AppError.from_code(ErrorCode.PERMISSION_DENIED)  # disabled users get no tokens
     failure: AppError | None = None
     token = ""
     with transaction.atomic():

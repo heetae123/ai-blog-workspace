@@ -87,6 +87,9 @@ DATABASES = {
 }
 
 AUTH_USER_MODEL = "accounts.User"
+# Largest non-file request body Django reads into memory. Above the converter's 4 MiB request limit
+# (MODULE_CONTRACTS 9.5) so the endpoint returns its own 413 code; files (A06) stream separately.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_PASSWORD_VALIDATORS = [

@@ -1,12 +1,33 @@
+import { lazy, Suspense, useMemo } from 'react'
 import { Link } from 'react-router'
 import { buildMenu } from '../../app/registry/registry'
 import { MENU_GROUP_LABEL } from '../../app/registry/validate'
 import { useAuth, useRegistry } from '../../app/shell/contexts'
-import { EmptyState } from '../../shared/ui/StateViews'
+import { EmptyState, LoadingState } from '../../shared/ui/StateViews'
 import './a01.css'
 
-/** Workspace start screen: lists the menus of every registered, enabled feature. Shows no counts of its own. */
+/** Route whose page is shown as the home content when registered (A01-C06: the A03 dashboard, MODULE_CONTRACTS 11). */
+export const HOME_CONTENT_ROUTE_ID = 'a03.dashboard'
+
+/**
+ * Home (`/`). When the dashboard route is registered, its page is rendered here through the registry (modules never
+ * import each other). Otherwise the workspace start screen lists the menus of every registered, enabled feature.
+ */
 export default function HomePage() {
+  const registry = useRegistry()
+  const dashboardRoute = registry.routeById.get(HOME_CONTENT_ROUTE_ID)
+  const Dashboard = useMemo(() => (dashboardRoute ? lazy(dashboardRoute.load) : null), [dashboardRoute])
+  if (Dashboard) {
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <Dashboard />
+      </Suspense>
+    )
+  }
+  return <StartScreen />
+}
+
+function StartScreen() {
   const registry = useRegistry()
   const { account } = useAuth()
   const sections = buildMenu(registry, account.role).map((s) => ({

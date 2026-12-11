@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 
 from django.contrib.auth import login as django_login
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
-from django.db.models import Count, Max
+from django.db import connection, transaction
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import Throttled
@@ -46,22 +48,59 @@ def _wait_seconds(until: datetime) -> float:
     return max(1.0, (until - timezone.now()).total_seconds())
 
 
+def _lock_until(
+    times: list[datetime], limit: int, lock: timedelta, window: timedelta | None
+) -> datetime | None:
+    """Replay failures oldest-first. ``limit`` failures (within ``window`` when given) start a
+    ``lock``; counting restarts after the lock ends, so one more typo after it does not relock."""
+    locked_until: datetime | None = None
+    recent: list[datetime] = []
+    for at in sorted(times):
+        if locked_until is not None and at < locked_until:
+            continue  # recorded while locked (concurrent request): not counted
+        if locked_until is not None:
+            locked_until, recent = None, []
+        recent.append(at)
+        if window is not None:
+            recent = [t for t in recent if at - t <= window]
+        if len(recent) >= limit:
+            locked_until, recent = at + lock, []
+    return locked_until
+
+
 def check_login_allowed(email: str) -> None:
     """Raise Throttled (429 + Retry-After) while the email or the whole service is locked."""
     now = timezone.now()
     waits: list[float] = []
-    overall = LoginFailure.objects.filter(created_at__gt=now - GLOBAL_WINDOW).aggregate(
-        n=Count("id"), last=Max("created_at")
+    overall = list(
+        LoginFailure.objects.filter(created_at__gt=now - GLOBAL_WINDOW - GLOBAL_LOCK)
+        .order_by("created_at")
+        .values_list("created_at", flat=True)[:2000]
     )
-    if overall["n"] >= GLOBAL_LIMIT and now < overall["last"] + GLOBAL_LOCK:
-        waits.append(_wait_seconds(overall["last"] + GLOBAL_LOCK))
-    mine = LoginFailure.objects.filter(email=email, created_at__gt=now - EMAIL_WINDOW).aggregate(
-        n=Count("id"), last=Max("created_at")
+    until = _lock_until(overall, GLOBAL_LIMIT, GLOBAL_LOCK, GLOBAL_WINDOW)
+    if until is not None and now < until:
+        waits.append(_wait_seconds(until))
+    # "Consecutive" failures: everything since the last success (success deletes the rows).
+    mine = list(
+        LoginFailure.objects.filter(email=email)
+        .order_by("created_at")
+        .values_list("created_at", flat=True)[:2000]
     )
-    if mine["n"] >= EMAIL_LIMIT and now < mine["last"] + EMAIL_WINDOW:
-        waits.append(_wait_seconds(mine["last"] + EMAIL_WINDOW))
+    until = _lock_until(mine, EMAIL_LIMIT, EMAIL_WINDOW, None)
+    if until is not None and now < until:
+        waits.append(_wait_seconds(until))
     if waits:
         raise Throttled(wait=max(waits))
+
+
+@contextmanager
+def _serialised(email: str) -> Iterator[None]:
+    """One login attempt per email at a time, so check -> hash -> record cannot interleave."""
+    with transaction.atomic():
+        if connection.vendor == "postgresql":
+            with connection.cursor() as cur:
+                cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"aibw-login:{email}"])
+        yield
 
 
 def record_failure(email: str) -> None:
@@ -87,24 +126,32 @@ def _password_matches(user: User | None, raw_password: str) -> bool:
 def authenticate(email: str, raw_password: str) -> User:
     """Return the active user or raise A10_INVALID_CREDENTIALS / 429; counts failures."""
     email = normalize_email(email)
-    check_login_allowed(email)
-    user = User.objects.filter(email=email).first()
-    ok = _password_matches(user, raw_password)
-    if user is None or not ok or not user.is_active:
-        record_failure(email)
+    with _serialised(email):
+        check_login_allowed(email)
+        user = User.objects.filter(email=email).first()
+        ok = _password_matches(user, raw_password)
+        good = user is not None and ok and user.is_active
+        if good:
+            clear_failures(email)
+        else:
+            record_failure(email)  # committed with the transaction; raised after it ends
+    if not good or user is None:
         raise invalid_credentials()
-    clear_failures(email)
     return user
 
 
 def reauthenticate(user: User, raw_password: str) -> None:
     """Password re-check for a logged-in user (password change, google_login link)."""
     email = normalize_email(user.email)
-    check_login_allowed(email)
-    if not _password_matches(user, raw_password):
-        record_failure(email)
+    with _serialised(email):
+        check_login_allowed(email)
+        ok = _password_matches(user, raw_password)
+        if ok:
+            clear_failures(email)
+        else:
+            record_failure(email)
+    if not ok:
         raise invalid_credentials()
-    clear_failures(email)
 
 
 def apply_session_expiry(request: HttpRequest) -> None:
@@ -112,8 +159,8 @@ def apply_session_expiry(request: HttpRequest) -> None:
     now = int(timezone.now().timestamp())
     login_at = int(request.session.get(LOGIN_AT_KEY, now))
     request.session[LOGIN_AT_KEY] = login_at
-    remaining = max(1, login_at + int(SESSION_LIFETIME.total_seconds()) - now)
-    request.session.set_expiry(remaining)
+    # An absolute datetime: later session writes by other code cannot push the end date out.
+    request.session.set_expiry(datetime.fromtimestamp(login_at, tz=UTC) + SESSION_LIFETIME)
 
 
 def start_session(request: HttpRequest, user: User) -> None:
