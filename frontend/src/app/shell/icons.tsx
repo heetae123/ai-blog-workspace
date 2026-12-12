@@ -4,7 +4,8 @@ import type { IconKey } from '../registry/types'
 const PATHS: Record<IconKey, string> = {
   home: 'M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5',
   'new-post': 'M12 5v14M5 12h14',
-  recent: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4',
+  // A plain clock face; 'history' below is the counter-clockwise arrow, so the two differ at a glance.
+  recent: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 1.500',
   posts: 'M6 3.5h9l3 3v14H6zM9 11h6M9 15h6',
   drafts: 'M5 19l1-4L16.5 4.5l3 3L9 18zM14.5 6.5l3 3',
   category: 'M3.5 6.5h6l2 2h9v10h-17z',
@@ -22,6 +23,8 @@ const PATHS: Record<IconKey, string> = {
   users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.500a3.5 3.5 0 0 1 0 6.500M18 14a6.5 6.5 0 0 1 3.5 6',
   health: 'M3 12h4l2.5-6 4 12 2.5-6H21',
   backup: 'M12 4v10M8 10l4 4 4-4M5 17v3h14v-3',
+  trash: 'M4 7h16M9.5 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10 11v5M14 11v5',
+  bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500a2 2 0 0 0 4 0',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 7a2 2 0 1 0 0-.01M9 17a2 2 0 1 0 0-.01',
 }
 

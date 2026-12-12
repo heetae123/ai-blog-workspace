@@ -486,6 +486,16 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 - "환경 설정"의 소유: 화면 설정은 A01(`/settings`), 계정·외부 연결은 A10(`/settings/account`), 시스템 관리 화면은 A11(`/admin/*`).
 - **S3/S4 추가(A07):** 홈의 발행 상태는 `GET /publish/summary`(`PublishSummary`)로 읽는다. `GET /publish/status`는 `post_id`가 필수인 글 단위 조회로 정했다. "발행 이력" 화면(`a07.history`)의 조회는 `GET /publish/history`다(17.7).
 
+### 11.3 UX 1단계 개정 (2026-12-12, 사용자 요청)
+
+근거와 목표는 `docs/ux/UX_PHASE1.md`. 메뉴 구성(11.1 표)은 그대로 두고 다음을 바꾼다. 아래가 각 모듈 절의 같은 내용보다 우선한다.
+
+- 공통 틀(A01): 화면 전환 때 `document.title`을 `<화면 이름> · AI Blog Workspace`로 바꾸고 본문으로 초점을 옮기며 새 제목을 `aria-live`로 알린다. 메뉴의 현재 위치(`aria-current`)는 하나만 켠다. 모바일 메뉴와 우측 패널은 열 때 안으로, 닫을 때 연 버튼으로 초점을 돌려준다. 입력·컨트롤 경계는 별도 토큰으로 대비 3:1 이상. `learning` 그룹 표시 이름은 "글 관리".
+- A02: 편집기 머리에 "발행" 버튼(→ `/publish/github?post_id=<id>`)을 둔다. 우측 패널 발행 정보는 유지한다. 저장된 글은 편집기에서 분류·태그를 정한다(`PATCH /posts/{id}`의 `category_id`·`tag_ids`, 태그는 그 자리에서 `POST /tags`로 만들 수 있다). 저장 상태의 주 문구는 "저장됨"이고 Drive 상태는 보조 문구다.
+- A07: `/publish/github`를 `post_id` 없이 열면 맨 위에 발행할 글 목록과 3단계 안내(GitHub 연결 → 저장소 정하기 → 미리보기·발행)를 보인다. 연결로 보낼 때 `return_to`에 현재 발행 화면을 넣는다. 화면 문구에 hash·revision 같은 내부 용어를 쓰지 않는다(서버 계약 17.4는 그대로).
+- A03: 글 카드 제목은 편집기(`/posts/:postId/edit`)로 가고 상세는 보조 링크다. 목록 필터(분류·태그·상태·정렬·검색)는 URL 검색 인자로 둔다(`/posts?category=<id>`, `/posts?tag=<id>`). 분류·태그 화면의 글 수는 그 목록으로 가는 링크다. 글 상세의 주 버튼은 "편집"과 "발행"이다.
+- A08: 글은 있는데 관계가 없으면 관계 없는 글까지 기본으로 보인다(18.4의 빈 상태는 글이 하나도 없을 때만). 고급 필터는 접어 둔다.
+
 ## 12. A10 인증 계약 (AUD-P1-02, AUD-P1-20, AUD-P2-29, 작성자 제안)
 
 ### 12.1 세션·CSRF·로그인
@@ -1194,7 +1204,7 @@ def enqueue_due_uploads(now: datetime | None = None) -> int: ...
 - 열기: `GET /posts/{id}`와 `GET /posts/{id}/document`(`recheck` 없음) → `validateDocument` → 편집기 적재. `source=VERIFIED_CACHE`면 `verified_at`과 "Drive 재확인" 버튼(`recheck=true`)을 보이고, `REMOTE_CHANGED`면 Drive 동기화 확인으로 안내한다(A02-R06).
 - 읽기 전용으로 여는 경우: 검증 실패 문서(9.1, 자동 저장 금지), 휴지통 글, 다른 탭이 편집 잠금을 가진 글(16.5). 503 `A03_DOCUMENT_UNAVAILABLE`은 `details.reason`별 안내와 다시 시도를 보인다.
 - 제목은 본문과 별개 입력이다. 변경 1초 뒤 `PATCH /posts/{id}`(`base_revision`)로 보내며 16.4의 같은 대기열을 탄다.
-- 우측 패널 payload: 목차(제목 노드 목록, 눌러 이동), 연결 자료(A06 목록·연결·해제), 저장 정보(revision, 저장 시각, 읽은 출처, Drive 상태), 발행 정보(A07 `PublishStatus`, 발행 화면 `/publish/github?post_id=<id>`로 이동). 발행 미리보기·승인 화면과 서버는 A07 소유다(17.4).
+- 우측 패널 payload: 목차(제목 노드 목록, 눌러 이동), 연결 자료(A06 목록·연결·해제), 저장 정보(revision, 저장 시각, 읽은 출처, Drive 상태), 발행 정보(A07 `PublishStatus`, 발행 화면 `/publish/github?post_id=<id>`로 이동). 편집기 머리의 "발행" 버튼과 분류·태그 지정은 11.3. 발행 미리보기·승인 화면과 서버는 A07 소유다(17.4).
 
 ### 16.2 기능별 구현 경로와 패키지 (AUD-P2-12)
 

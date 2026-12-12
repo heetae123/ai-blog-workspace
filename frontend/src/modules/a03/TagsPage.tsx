@@ -70,26 +70,8 @@ export default function TagsPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">태그 관리</h1>
+      <h1 className="page-title">태그</h1>
       <p className="text page-lead">태그는 글 하나에 여러 개 붙일 수 있습니다. 같은 이름의 태그는 하나만 만들 수 있습니다.</p>
-
-      <form className="card form a03-section" onSubmit={(e) => void create(e)} aria-label="태그 만들기">
-        <h2 className="card-title">새 태그 만들기</h2>
-        <div className="field">
-          <label htmlFor="a03-t-name">태그 이름</label>
-          <input id="a03-t-name" type="text" maxLength={110} value={name} onChange={(e) => setName(e.target.value)} />
-          <p className="hint">맨 앞의 #과 앞뒤·중복 공백은 자동으로 정리됩니다. 쉼표는 쓸 수 없습니다.</p>
-          {preview !== '' && preview !== name.trim() && (
-            <p className="hint" data-testid="tag-preview">
-              저장될 이름: {preview}
-            </p>
-          )}
-          {name.includes(',') && <p className="field-error">쉼표(,)는 태그 이름에 쓸 수 없습니다.</p>}
-        </div>
-        <button type="submit" className="btn" disabled={busy || preview === '' || name.includes(',')}>
-          태그 만들기
-        </button>
-      </form>
 
       {notice && (
         <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
@@ -109,14 +91,18 @@ export default function TagsPage() {
           }
         />
       )}
-      {query.data && tags.length === 0 && <EmptyState title="아직 태그가 없습니다.">위 양식에서 첫 태그를 만들어 보세요.</EmptyState>}
+      {query.data && tags.length === 0 && <EmptyState title="아직 태그가 없습니다.">아래 양식에서 첫 태그를 만들어 보세요.</EmptyState>}
       {tags.length > 0 && (
         <ul className="a03-list" aria-label="태그 목록">
           {tags.map((t) => (
             <li key={t.id} className="card a03-row">
               <div className="a03-row-main">
                 <p className="a03-row-name">{t.name}</p>
-                <p className="hint">글 {t.post_count}개</p>
+                <p className="hint">
+                  <Link to={`/posts?tag=${t.id}`} aria-label={`${t.name} 태그의 글 ${t.post_count}개 보기`}>
+                    글 {t.post_count}개
+                  </Link>
+                </p>
               </div>
               <div className="actions">
                 <button type="button" className="btn btn-quiet" onClick={() => setEditing(t)} aria-label={`이름 변경 ${t.name}`}>
@@ -130,6 +116,32 @@ export default function TagsPage() {
           ))}
         </ul>
       )}
+
+      <form className="card form a03-section" onSubmit={(e) => void create(e)} aria-label="태그 만들기">
+        <h2 className="card-title">새 태그 만들기</h2>
+        <div className="field">
+          <label htmlFor="a03-t-name">태그 이름</label>
+          <input
+            id="a03-t-name"
+            type="text"
+            maxLength={110}
+            value={name}
+            aria-invalid={name.includes(',')}
+            aria-describedby={name.includes(',') ? 'a03-t-hint a03-t-error' : 'a03-t-hint'}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <p id="a03-t-hint" className="hint">맨 앞의 #과 앞뒤·중복 공백은 자동으로 정리됩니다. 쉼표는 쓸 수 없습니다.</p>
+          {preview !== '' && preview !== name.trim() && (
+            <p className="hint" data-testid="tag-preview">
+              저장될 이름: {preview}
+            </p>
+          )}
+          {name.includes(',') && <p id="a03-t-error" className="field-error" role="alert">쉼표(,)는 태그 이름에 쓸 수 없습니다.</p>}
+        </div>
+        <button type="submit" className="btn" disabled={busy || preview === '' || name.includes(',')}>
+          태그 만들기
+        </button>
+      </form>
 
       {editing && (
         <RenameDialog
@@ -154,7 +166,7 @@ export default function TagsPage() {
         >
           <p className="text">
             글은 삭제되지 않습니다.{' '}
-            {deleting.post_count > 0 ? `이 태그가 붙은 글 ${deleting.post_count}개에서 태그가 빠지고, 글마다 수정본 번호가 하나씩 올라갑니다.` : '이 태그가 붙은 글이 없습니다.'}
+            {deleting.post_count > 0 ? `이 태그가 붙은 글 ${deleting.post_count}개에서 태그가 빠지고, 각 글에 수정 기록이 하나씩 남습니다.` : '이 태그가 붙은 글이 없습니다.'}
           </p>
         </ConfirmDialog>
       )}

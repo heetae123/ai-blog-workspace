@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, Outlet, useBlocker, useLocation, useMatches, useNavigate } from 'react-router'
+import { Link, Outlet, useBlocker, useLocation, useMatches, useNavigate, useNavigationType } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCsrf, postLogout } from '../../shared/api/auth'
 import { ApiError } from '../../shared/api/client'
@@ -16,6 +16,7 @@ import { RightPanel } from './RightPanel'
 import { Sidebar } from './Sidebar'
 import { clampPanelWidth, loadUiState, PANEL_DEFAULT, saveUiState, type UiState } from './uiState'
 
+const APP_TITLE = 'AI Blog Workspace'
 const ROLE_LABEL = { ADMIN: '관리자', USER: '일반 사용자' } as const
 
 type PendingAction = { run: () => void | Promise<void> }
@@ -54,6 +55,7 @@ export function Shell() {
   const queryClient = useQueryClient()
   const matches = useMatches()
   const sidebarId = useId()
+  const navType = useNavigationType()
   usePreferenceEffects()
 
   // ---- LocalStorage UI state (per account) ----
@@ -158,6 +160,23 @@ export function Shell() {
   const [drawerAt, setDrawerAt] = useState<string | null>(null)
   const drawerOpen = drawerAt === location.pathname
   const setDrawerOpen = useCallback((open: boolean) => setDrawerAt(open ? location.pathname : null), [location.pathname])
+  const drawerBtnRef = useRef<HTMLButtonElement>(null)
+  const drawerOpenedAt = useRef<string | null>(null)
+  const wasDrawerOpen = useRef(false)
+  // Opening moves focus into the drawer; closing in place (Escape, backdrop, toggle, same-page link) gives it
+  // back to the toggle. A close caused by navigating is left to the route-change focus move (main).
+  useEffect(() => {
+    if (drawerOpen) {
+      wasDrawerOpen.current = true
+      drawerOpenedAt.current = location.pathname
+      document.getElementById(sidebarId)?.querySelector<HTMLElement>('a[href]')?.focus()
+      return
+    }
+    if (wasDrawerOpen.current) {
+      wasDrawerOpen.current = false
+      if (drawerOpenedAt.current === location.pathname) drawerBtnRef.current?.focus()
+    }
+  }, [drawerOpen, location.pathname, sidebarId])
   useEffect(() => {
     if (!drawerOpen) return
     const onKey = (e: KeyboardEvent) => {
@@ -178,6 +197,19 @@ export function Shell() {
     routeId && panelReg
       ? (ui.panels[routeId] ?? { open: panelReg.defaultOpen && !panelOverlay, width: PANEL_DEFAULT })
       : null
+  const panelOpen = panelState?.open ?? false
+  const panelBtnRef = useRef<HTMLButtonElement>(null)
+  const panelHeadingRef = useRef<HTMLHeadingElement>(null)
+  const prevPanel = useRef<{ routeId: string | null; open: boolean } | null>(null)
+  // A user-driven open moves focus into the panel; a close returns it to the "열기" button.
+  // The first render and route changes do not move focus.
+  useEffect(() => {
+    const prev = prevPanel.current
+    prevPanel.current = { routeId, open: panelOpen }
+    if (!prev || prev.routeId !== routeId || prev.open === panelOpen) return
+    if (panelOpen) panelHeadingRef.current?.focus()
+    else panelBtnRef.current?.focus()
+  }, [routeId, panelOpen])
   const [payloadBox, setPayloadBox] = useState<{ routeId: string | null; value: unknown }>({ routeId: null, value: undefined })
   const setPanelOpen = useCallback(
     (open: boolean) => {
@@ -211,6 +243,71 @@ export function Shell() {
     [setNavigationGuard, panelReg, panelState?.open, setPanelOpen, setPayload],
   )
 
+  // ---- route change: tab title, focus, announcement ----
+  const mainRef = useRef<HTMLElement>(null)
+  const liveRef = useRef<HTMLDivElement>(null)
+  const prevNav = useRef<{ pathname: string; routeId: string | null } | null>(null)
+  const pathname = location.pathname
+  const menuLabel = route?.menu?.label
+  useEffect(() => {
+    const prev = prevNav.current
+    prevNav.current = { pathname, routeId }
+    const changed = prev !== null && prev.pathname !== pathname
+    const apply = (label: string | null | undefined, announce: boolean) => {
+      const title = label ? `${label} · ${APP_TITLE}` : APP_TITLE
+      document.title = title
+      if (announce && liveRef.current) liveRef.current.textContent = title
+    }
+    let cleanup: (() => void) | undefined
+    if (menuLabel) apply(menuLabel, changed)
+    else {
+      // No menu entry (e.g. /posts/7): use the page's own h1 once it has rendered.
+      const readH1 = () => mainRef.current?.querySelector('h1')?.textContent?.trim() || null
+      const h1 = readH1()
+      if (h1) apply(h1, changed)
+      else {
+        document.title = APP_TITLE
+        const main = mainRef.current
+        const done = (label: string | null) => {
+          observer?.disconnect()
+          clearTimeout(timer)
+          apply(label, changed)
+        }
+        const observer = main
+          ? new MutationObserver(() => {
+              const found = readH1()
+              if (found) done(found)
+            })
+          : undefined
+        if (main) observer?.observe(main, { childList: true, subtree: true, characterData: true })
+        const timer = setTimeout(() => done(null), 3000)
+        cleanup = () => {
+          observer?.disconnect()
+          clearTimeout(timer)
+        }
+      }
+    }
+    if (changed) {
+      // The editor swaps /posts/new for /posts/:id/edit by replace after the first save; that must not pull focus away.
+      const sameModule = prev.routeId !== null && routeId !== null && prev.routeId.split('.')[0] === routeId.split('.')[0]
+      const el = document.activeElement
+      const typing =
+        el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+      if (!(navType === 'REPLACE' && sameModule) && !typing) mainRef.current?.focus({ preventScroll: true })
+    }
+    return cleanup
+  }, [pathname, routeId, menuLabel, navType])
+
+  const overlayPanelOpen = panelOverlay && panelOpen
+  useEffect(() => {
+    if (!overlayPanelOpen || drawerOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setPanelOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [overlayPanelOpen, drawerOpen, setPanelOpen])
+
   const settingsRoute = registry.routeById.get('a10.account')
   const notificationsRoute = registry.routeById.get('a11.notifications')
   const leaving = pendingAction !== null || blocker.state === 'blocked'
@@ -233,11 +330,13 @@ export function Shell() {
   return (
     <WorkspaceCtx.Provider value={workspace}>
       <div className={`ws${ui.sidebarCollapsed ? ' ws--collapsed' : ''}${drawerOpen ? ' ws--drawer-open' : ''}`}>
-        <a className="skip-link" href="#main">
+        <div ref={liveRef} className="ws-sr-only" role="status" aria-live="polite" aria-atomic="true" />
+        <a className="skip-link" href="#main" inert={drawerOpen || undefined}>
           본문으로 건너뛰기
         </a>
         <header className="ws-header">
           <button
+            ref={drawerBtnRef}
             type="button"
             className="btn btn-quiet btn-icon ws-drawer-btn"
             aria-label={drawerOpen ? '메뉴 닫기' : '메뉴 열기'}
@@ -257,10 +356,10 @@ export function Shell() {
           >
             <MenuIcon />
           </button>
-          <Link className="ws-brand" to="/">
+          <Link className="ws-brand" to="/" inert={drawerOpen || undefined}>
             AI Blog Workspace
           </Link>
-          <div className="ws-header-end">
+          <div className="ws-header-end" inert={drawerOpen || undefined}>
             {unread !== undefined && unread > 0 &&
               (notificationsRoute ? (
                 <Link
@@ -296,12 +395,19 @@ export function Shell() {
             badges={badges}
             collapsed={ui.sidebarCollapsed}
             collapsedGroups={ui.collapsedGroups}
+            onNavigate={() => setDrawerOpen(false)}
             onToggleGroup={(g) =>
               updateUi((s) => ({ ...s, collapsedGroups: { ...s.collapsedGroups, [g]: !(s.collapsedGroups[g] === true) } }))
             }
           />
           {drawerOpen && <button type="button" className="ws-backdrop" aria-label="메뉴 닫기" tabIndex={-1} onClick={() => setDrawerOpen(false)} />}
-          <main id="main" className="ws-main" tabIndex={-1}>
+          <main
+            ref={mainRef}
+            id="main"
+            className="ws-main"
+            tabIndex={-1}
+            inert={drawerOpen || overlayPanelOpen ? true : undefined}
+          >
             {notice && (
               <Banner kind="error" onDismiss={() => setNotice(null)}>
                 {notice}
@@ -309,7 +415,7 @@ export function Shell() {
             )}
             {panelReg && panelState && !panelState.open && (
               <div className="ws-panel-open-row">
-                <button type="button" className="btn btn-quiet" onClick={() => setPanelOpen(true)}>
+                <button ref={panelBtnRef} type="button" className="btn btn-quiet" onClick={() => setPanelOpen(true)}>
                   {panelReg.title} 열기
                 </button>
               </div>
@@ -320,6 +426,7 @@ export function Shell() {
             <RightPanel
               routeId={routeId}
               registration={panelReg}
+              headingRef={panelHeadingRef}
               payload={payloadBox.routeId === routeId ? payloadBox.value : undefined}
               width={panelState.width}
               onWidth={setPanelWidth}

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
+import { searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
@@ -16,6 +17,13 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    fs: {
+      // A01-R11 reads docs/contracts/module-registry.ts as raw text; allow that one folder only.
+      allow: [
+        searchForWorkspaceRoot(process.cwd()),
+        fileURLToPath(new URL('../docs/contracts', import.meta.url)),
+      ],
+    },
     proxy: {
       '/api': {
         target: process.env.VITE_DEV_API_TARGET ?? 'http://127.0.0.1:8000',

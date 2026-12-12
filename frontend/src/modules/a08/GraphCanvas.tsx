@@ -25,6 +25,15 @@ interface Props {
   onOpen: (id: string) => void
 }
 
+const ARIA_LABELS = {
+  'node.a11yDescription.default': '이 글을 선택하려면 Enter를 누르세요.',
+  'controls.ariaLabel': '그래프 조작',
+  'controls.zoomIn.ariaLabel': '확대',
+  'controls.zoomOut.ariaLabel': '축소',
+  'controls.fitView.ariaLabel': '전체 보기',
+  'controls.interactive.ariaLabel': '끌어서 옮기기 켜기/끄기',
+}
+
 /** The canvas is a visual aid only; the list view is the accessible equivalent. */
 export default function GraphCanvas({ graph, scope, userId, selectedId, onSelect, onOpen }: Props) {
   const storageKey = positionsKey(APP_ENV, userId)
@@ -81,7 +90,7 @@ export default function GraphCanvas({ graph, scope, userId, selectedId, onSelect
         onNodeClick={(_, node) => onSelect(node.id)}
         onNodeDoubleClick={(_, node) => onOpen(node.id)}
         proOptions={{ hideAttribution: true }}
-        ariaLabelConfig={{ 'node.a11yDescription.default': '이 글을 선택하려면 Enter를 누르세요.' }}
+        ariaLabelConfig={ARIA_LABELS}
       >
         <Background />
         <Controls showInteractive={false} />

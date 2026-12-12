@@ -35,8 +35,41 @@ describe('A03 post list', () => {
     expect(screen.getByText('작성 완료', { selector: '.badge' })).toBeInTheDocument()
     expect(screen.getByText('즐겨찾기', { selector: '.badge' })).toBeInTheDocument()
     expect(screen.getByText(/Drive 저장 대기 중/)).toBeInTheDocument()
-    expect(screen.getByText(/이전 수정본만 발행됨/)).toBeInTheDocument()
+    expect(screen.getByText(/발행 후 수정됨/)).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/\b(DRAFT|ACTIVE|SYNCED|UPDATED_DESC|trashed)\b/)
+  })
+
+  it('A03-R02 card title opens the editor in one click and keeps a secondary detail link; card heading is h2', async () => {
+    const user = userEvent.setup()
+    const a02 = registerModule({
+      id: 'a02',
+      routes: [{ id: 'a02.editor', path: '/posts/:postId/edit', load: async () => ({ default: () => <p>편집기 화면</p> }), layout: 'workspace', access: 'authenticated', roles: ['ADMIN', 'USER'], enabled: true }],
+    })
+    installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post()]) }))
+    renderApp({ path: '/posts', modules: [...withoutEditor, a02] })
+    const title = await screen.findByRole('link', { name: '첫 번째 글' })
+    expect(title).toHaveAttribute('href', `/posts/${ids.p1}/edit`)
+    expect(title.closest('h2')).not.toBeNull()
+    expect(screen.getByRole('link', { name: '자세히 첫 번째 글' })).toHaveAttribute('href', `/posts/${ids.p1}`)
+    await user.click(title)
+    await screen.findByText('편집기 화면')
+  })
+
+  it('A03-R02 URL params deep-link the list filters and changing a filter updates the URL', async () => {
+    const user = userEvent.setup()
+    const api = installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post()]) }))
+    renderApp({ path: `/posts?category=${ids.c2}&tag=${ids.t1}&state=ACTIVE&favorite=1` })
+    await screen.findByText('첫 번째 글')
+    const url = api.last('GET /posts')?.url ?? ''
+    expect(url).toContain(`category_id=${ids.c2}`)
+    expect(url).toContain(`tag_id=${ids.t1}`)
+    expect(url).toContain('editing_state=ACTIVE')
+    expect(url).toContain('favorite=true')
+    expect(screen.getByLabelText('분류')).toHaveValue(ids.c2)
+    expect(screen.getByLabelText('즐겨찾기만 보기')).toBeChecked()
+    await user.selectOptions(screen.getByLabelText('정렬'), 'TITLE_ASC')
+    await waitFor(() => expect(api.last('GET /posts')?.url).toContain('sort=TITLE_ASC'))
+    expect(screen.getByLabelText('분류')).toHaveValue(ids.c2)
   })
 
   it('A03-R02 search sends q, highlights matches as marks and never renders HTML', async () => {
@@ -304,6 +337,27 @@ describe('A03 post detail', () => {
     expect(screen.getByRole('link', { name: '발행' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p1}`)
   })
 
+  it('A03-R03 primary actions 편집 and 발행 come first; the rest sit in a "더 보기" disclosure; no internal terms in the main view', async () => {
+    const a02 = registerModule({
+      id: 'a02',
+      routes: [{ id: 'a02.editor', path: '/posts/:postId/edit', load: async () => ({ default: () => <p>편집기 화면</p> }), layout: 'workspace', access: 'authenticated', roles: ['ADMIN', 'USER'], enabled: true }],
+    })
+    installFakeApi(loggedInApi({ ...lookups(), [`GET /posts/${ids.p1}`]: { body: post({ slug: 'my-slug' }) } }))
+    renderApp({ path: `/posts/${ids.p1}`, modules: [...withoutEditor, a02] })
+    const edit = await screen.findByRole('link', { name: '편집' })
+    expect(edit).toHaveAttribute('href', `/posts/${ids.p1}/edit`)
+    const publish = screen.getByRole('link', { name: '발행' })
+    expect(edit.compareDocumentPosition(publish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const more = screen.getByText('더 보기').closest('details')!
+    expect(more).not.toHaveAttribute('open')
+    expect(within(more).getByRole('button', { name: '복제하기' })).toBeInTheDocument()
+    expect(edit.closest('details')).toBeNull()
+    const details = screen.getByText('자세한 정보').closest('details')!
+    expect(details).not.toHaveAttribute('open')
+    expect(within(details).getByText('my-slug')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/슬러그|수정본 번호/)
+  })
+
   it('A03-R03 shows meta in Korean: slug, category, tags, editing/sync/publish status', async () => {
     installFakeApi(
       loggedInApi({
@@ -395,7 +449,7 @@ describe('A03 dashboard', () => {
     expect(screen.getByText('현재 내용 발행됨')).toBeInTheDocument()
     const recent = screen.getByRole('region', { name: '최근 수정한 글' })
     expect(within(recent).getAllByRole('listitem')).toHaveLength(5)
-    expect(screen.getByRole('region', { name: '이어서 작성하기' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '이어 쓰기' })).toBeInTheDocument()
   })
 
   it('A03-R05 empty dashboard has a first-post action; error has retry', async () => {

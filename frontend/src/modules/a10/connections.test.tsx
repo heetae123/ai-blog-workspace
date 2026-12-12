@@ -261,3 +261,26 @@ describe('A10 connections', () => {
     expect(await screen.findByText('연결할 수 있는 외부 서비스가 없습니다.')).toBeInTheDocument()
   })
 })
+
+describe('A10 return_to', () => {
+  it('shows a back link for a safe return_to and passes it when starting GitHub', async () => {
+    const user = userEvent.setup()
+    const api = installFakeApi(
+      loggedInApi({
+        'GET /auth/connections': page(threeNotConnected()),
+        'POST /auth/connections/github/start': { body: { provider: 'GITHUB', authorization_url: 'https://github.com/login/oauth/authorize?x=1', expires_at: '2026-12-12T01:00:00Z' } },
+      }),
+    )
+    renderApp({ path: `/settings/connections?return_to=${encodeURIComponent('/publish/github?post_id=abc')}` })
+    expect(await screen.findByRole('link', { name: '돌아가기' })).toHaveAttribute('href', '/publish/github?post_id=abc')
+    await user.click(await screen.findByRole('button', { name: 'GitHub 연결' }))
+    await waitFor(() => expect(api.last('POST /auth/connections/github/start')?.body).toEqual({ return_to: '/publish/github?post_id=abc' }))
+  })
+
+  it('ignores an unsafe return_to', async () => {
+    installFakeApi(loggedInApi({ 'GET /auth/connections': page(threeNotConnected()) }))
+    renderApp({ path: `/settings/connections?return_to=${encodeURIComponent('//evil.example')}` })
+    await screen.findByRole('heading', { name: 'GitHub' })
+    expect(screen.queryByRole('link', { name: '돌아가기' })).toBeNull()
+  })
+})

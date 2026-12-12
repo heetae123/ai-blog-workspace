@@ -85,3 +85,17 @@ export async function submitUnpublish(body: {
 }): Promise<Job> {
   return (await apiFetch<Job>('/jobs', { method: 'POST', body: { kind: 'GITHUB_UNPUBLISH', ...body } })).data
 }
+
+export type PostPickerPage = S['PostPage']
+
+/** Posts the publish picker lists (own call: modules never import each other). Trash is excluded server-side by default. */
+export async function listPostsForPicker(opts: { q?: string; cursor?: string }, signal?: AbortSignal): Promise<PostPickerPage> {
+  const sp = new URLSearchParams({ limit: '20', sort: opts.q ? 'RELEVANCE' : 'UPDATED_DESC' })
+  if (opts.q) sp.set('q', opts.q)
+  if (opts.cursor) sp.set('cursor', opts.cursor)
+  return (await apiFetch<PostPickerPage>(`/posts?${sp.toString()}`, { signal })).data
+}
+
+export async function getJob(id: string, signal?: AbortSignal): Promise<Job> {
+  return (await apiFetch<Job>(`/jobs/${enc(id)}`, { signal })).data
+}

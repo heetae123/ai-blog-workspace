@@ -12,7 +12,7 @@ interface Props {
   onDiscard: () => void
 }
 
-/** Preview + hash-bound approval. The Markdown is shown as plain text only (never rendered as HTML). */
+/** Preview + approval of exactly this content (the hash is sent on submit, never shown). The Markdown is shown as plain text only (never rendered as HTML). */
 export function PreviewView({ preview, busy, onPublish, onDiscard }: Props) {
   const [approved, setApproved] = useState(false)
   const checkId = useId()
@@ -21,7 +21,6 @@ export function PreviewView({ preview, busy, onPublish, onDiscard }: Props) {
   const warnCount = preview.issues.filter((i) => i.severity === 'WARNING').length + preview.warnings.filter((w) => w.severity === 'WARNING').length
   const fileLink = safeHttpsUrl(preview.file_url)
   const totalSize = preview.files.reduce((n, f) => n + f.size, 0)
-  const hashLabel = preview.preview_hash.slice(0, 12)
 
   return (
     <section className="card a07-section" aria-labelledby="a07-preview-title">
@@ -57,18 +56,8 @@ export function PreviewView({ preview, busy, onPublish, onDiscard }: Props) {
           <dd>{MODE_LABEL[preview.mode]}</dd>
         </div>
         <div className="row">
-          <dt>수정본 번호</dt>
-          <dd>{preview.revision}</dd>
-        </div>
-        <div className="row">
           <dt>미리보기 만료</dt>
           <dd>{formatDateTime(preview.expires_at)}</dd>
-        </div>
-        <div className="row">
-          <dt>미리보기 승인 코드</dt>
-          <dd className="a07-wrap">
-            <code>{hashLabel}</code>
-          </dd>
         </div>
       </dl>
       {fileLink && (
@@ -127,7 +116,7 @@ export function PreviewView({ preview, busy, onPublish, onDiscard }: Props) {
         <div className="field-check">
           <input id={checkId} type="checkbox" checked={approved} disabled={busy || preview.blocked} onChange={(e) => setApproved(e.target.checked)} />
           <label htmlFor={checkId}>
-            위 파일 {preview.files.length}개와 경고 {warnCount}건, 저장소 공개 여부를 확인했고 이 미리보기(승인 코드 {hashLabel})를 그대로 발행하는 데 동의합니다.
+            위 파일 {preview.files.length}개와 경고 {warnCount}건, 저장소 공개 여부를 확인했고 이 미리보기 내용 그대로 올리는 데 동의합니다.
           </label>
         </div>
         <div className="actions">

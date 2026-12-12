@@ -120,12 +120,12 @@ export function StatusPanel({ status: s, canWrite }: Props) {
       )}
       <dl className="rows a07-rows">
         <div className="row">
-          <dt>저장소에 올라간 수정본</dt>
-          <dd>{s.published_revision === null ? '없음' : s.published_revision}</dd>
+          <dt>저장소에 올라간 저장본</dt>
+          <dd>{s.published_revision === null ? '없음' : `${s.published_revision}번째 저장`}</dd>
         </div>
         <div className="row">
-          <dt>마지막으로 요청한 수정본</dt>
-          <dd>{s.revision === null ? '없음' : s.revision}</dd>
+          <dt>마지막으로 요청한 저장본</dt>
+          <dd>{s.revision === null ? '없음' : `${s.revision}번째 저장`}</dd>
         </div>
         <div className="row">
           <dt>파일 경로</dt>
@@ -140,7 +140,7 @@ export function StatusPanel({ status: s, canWrite }: Props) {
           </dd>
         </div>
         <div className="row">
-          <dt>커밋</dt>
+          <dt>변경 기록(커밋)</dt>
           <dd>{shortSha(s.commit_sha)}</dd>
         </div>
         {s.pr_number !== null && (

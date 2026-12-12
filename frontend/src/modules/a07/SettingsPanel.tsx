@@ -206,7 +206,7 @@ export function SettingsPanel({ settings }: { settings: PublishSettings }) {
         {field('a07-owner', '소유자(계정 또는 조직)', 'owner', '예: my-account', 'my-account')}
         {field('a07-repo', '저장소 이름', 'repo', '새 저장소는 만들지 않습니다. GitHub에 이미 있는 저장소만 쓸 수 있습니다.', 'my-blog')}
         {field('a07-branch', '브랜치', 'branch', '이 브랜치에 글을 올립니다. 강제로 덮어쓰지 않습니다.')}
-        {field('a07-posts-dir', '글 폴더', 'posts_dir', '글 파일(.md)이 놓일 폴더입니다. 비워 두면 저장소 맨 위입니다. 파일 이름은 글 주소(slug).md입니다.')}
+        {field('a07-posts-dir', '글 폴더', 'posts_dir', '글 파일(.md)이 놓일 폴더입니다. 비워 두면 저장소 맨 위입니다. 파일 이름은 ‘글 주소.md’입니다.')}
         {field('a07-assets-dir', '첨부 파일 폴더', 'assets_dir', '글 폴더 안쪽이어야 합니다. 예: posts/assets')}
         <fieldset className="a07-fieldset">
           <legend>반영 방식</legend>
@@ -220,7 +220,7 @@ export function SettingsPanel({ settings }: { settings: PublishSettings }) {
         </fieldset>
         <div className="a07-frontmatter">
           <p className="hint">
-            글 파일 맨 위(front matter)에는 다음 항목이 정해진 순서로 자동 기록됩니다: 제목, 주소(slug), 글 ID, 수정본 번호, 분류, 태그, 만든 시각, 수정 시각. 항목은 바꿀 수 없습니다.
+            글 파일 맨 위(front matter)에는 다음 항목이 정해진 순서로 자동 기록됩니다: 제목, 글 주소, 글 ID, 저장 횟수, 분류, 태그, 만든 시각, 수정 시각. 항목은 바꿀 수 없습니다.
           </p>
         </div>
         <div className="actions">

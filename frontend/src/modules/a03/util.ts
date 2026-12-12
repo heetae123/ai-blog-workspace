@@ -7,7 +7,7 @@ const MESSAGES: Record<string, string> = {
   REVISION_CONFLICT: '다른 곳에서 이 글이 먼저 수정되었습니다. 최신 내용을 불러온 뒤 다시 시도해 주세요.',
   A03_POST_TRASHED: '휴지통에 있는 글은 수정할 수 없습니다. 먼저 복원해 주세요.',
   A03_NAME_CONFLICT: '같은 이름이 이미 있습니다.',
-  A03_SLUG_CONFLICT: '이 슬러그는 다른 글이 이미 사용하고 있습니다. 다른 값을 입력해 주세요.',
+  A03_SLUG_CONFLICT: '이 주소 이름은 다른 글이 이미 사용하고 있습니다. 다른 값을 입력해 주세요.',
   A03_CATEGORY_DEPTH: '분류는 대분류와 소분류, 두 단계까지만 만들 수 있습니다.',
   A03_CATEGORY_NOT_EMPTY: '하위 분류가 있는 분류는 삭제할 수 없습니다. 하위 분류를 먼저 삭제하거나 다른 분류로 옮겨 주세요.',
   A03_LIMIT_EXCEEDED: '만들 수 있는 개수 한도를 넘었습니다. 쓰지 않는 항목을 정리한 뒤 다시 시도해 주세요.',
@@ -59,7 +59,7 @@ export function syncLabel(post: Pick<Post, 'revision' | 'synced_revision'>): { t
 export function publishLabel(post: Pick<Post, 'revision' | 'published_revision'>): { text: string; kind: 'ok' | 'warn' | 'muted' } {
   if (post.published_revision === null) return { text: '발행 안 됨', kind: 'muted' }
   if (post.published_revision === post.revision) return { text: '현재 내용 발행됨', kind: 'ok' }
-  return { text: '이전 수정본만 발행됨 (수정 후 다시 발행 필요)', kind: 'warn' }
+  return { text: '발행 후 수정됨 (다시 발행 필요)', kind: 'warn' }
 }
 
 /** "대분류 › 소분류" for display; empty id is "분류 없음". */

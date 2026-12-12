@@ -21,7 +21,9 @@ export async function layoutReport(page: Page, opts: { checkTargets: boolean }):
         const r = el.getBoundingClientRect()
         if (r.width === 0 || r.height === 0) return false
         const cs = getComputedStyle(el)
-        return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0
+        // Screen-reader-only text (1px box clipped to nothing) is hidden on purpose, not squeezed.
+        const srOnly = r.width <= 1 && r.height <= 1 && cs.overflow === 'hidden'
+        return !srOnly && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0
       }
       const label = (el: Element): string => {
         const t = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30)

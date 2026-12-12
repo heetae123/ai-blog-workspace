@@ -86,9 +86,9 @@ export default function HistoryPage() {
                     <dd className="a07-wrap">{file ? <a href={file} target="_blank" rel="noreferrer noopener">{e.path}</a> : e.path}</dd>
                   </div>
                   <div className="row">
-                    <dt>수정본 · 커밋</dt>
+                    <dt>저장 시점 · 변경 기록</dt>
                     <dd>
-                      {e.revision ?? '없음'} · {shortSha(e.commit_sha)}
+                      {e.revision === null ? '없음' : `${e.revision}번째 저장`} · {shortSha(e.commit_sha)}
                     </dd>
                   </div>
                   {e.pr_number !== null && (

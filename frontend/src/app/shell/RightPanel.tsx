@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, type CSSProperties } from 'react'
+import { lazy, Suspense, useMemo, type CSSProperties, type RefObject } from 'react'
 import { LoadingState } from '../../shared/ui/StateViews'
 import { ErrorBoundary } from '../ErrorBoundary'
 import type { RightPanelRegistration } from '../registry/types'
@@ -11,14 +11,16 @@ interface Props {
   width: number
   onWidth: (width: number) => void
   onClose: () => void
+  /** Lets the shell move focus to the heading when the user opens the panel. */
+  headingRef?: RefObject<HTMLHeadingElement | null>
 }
 
-export function RightPanel({ routeId, registration, payload, width, onWidth, onClose }: Props) {
+export function RightPanel({ routeId, registration, payload, width, onWidth, onClose, headingRef }: Props) {
   const Content = useMemo(() => lazy(registration.load), [registration])
   return (
     <aside className="ws-panel" aria-label={registration.title} data-route={routeId} style={{ '--panel-width': `${width}px` } as CSSProperties}>
       <div className="ws-panel-bar">
-        <h2 className="ws-panel-title">{registration.title}</h2>
+        <h2 ref={headingRef} className="ws-panel-title" tabIndex={-1}>{registration.title}</h2>
         <div className="ws-panel-tools">
           <button type="button" className="btn btn-quiet btn-icon" aria-label="패널 좁게" disabled={width <= PANEL_MIN} onClick={() => onWidth(width - PANEL_STEP)}>
             −

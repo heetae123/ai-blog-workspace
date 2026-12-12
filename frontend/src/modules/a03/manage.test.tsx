@@ -28,13 +28,21 @@ describe('A03 categories', () => {
     expect(within(parent).getByRole('option', { name: '개발 아래의 소분류' })).toBeInTheDocument()
   })
 
+  it('A03-R01 post count is a link to the filtered post list; h1 is the menu label', async () => {
+    installFakeApi(loggedInApi({ 'GET /categories': page(tree()) }))
+    renderApp({ path: '/categories' })
+    await screen.findByText('프론트엔드')
+    expect(screen.getByRole('heading', { level: 1, name: '분류' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '프론트엔드 분류의 글 5개 보기' })).toHaveAttribute('href', `/posts?category=${ids.c2}`)
+  })
+
   it('A03-R01 delete warning says posts become uncategorized and revisions rise; then DELETE', async () => {
     const user = userEvent.setup()
     const api = installFakeApi(loggedInApi({ 'GET /categories': page(tree()), [`DELETE /categories/${ids.c2}`]: { status: 204 } }))
     renderApp({ path: '/categories' })
     await user.click(await screen.findByRole('button', { name: '삭제 프론트엔드' }))
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText(/글 5개는 ‘분류 없음’으로 바뀌고, 글마다 수정본 번호가 하나씩 올라갑니다/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/글 5개는 ‘분류 없음’으로 바뀌고, 각 글에 수정 기록이 하나씩 남습니다/)).toBeInTheDocument()
     expect(within(dialog).getByText(/글은 삭제되지 않습니다/)).toBeInTheDocument()
     expect(api.count(`DELETE /categories/${ids.c2}`)).toBe(0)
     await user.click(within(dialog).getByRole('button', { name: '분류 삭제' }))
@@ -97,7 +105,9 @@ describe('A03 tags', () => {
     installFakeApi(loggedInApi({ 'GET /tags': page([tag({ id: ids.t1, name: 'react', post_count: 3 }), tag({ id: ids.t2, name: '테스트', post_count: 0 })]) }))
     renderApp({ path: '/tags' })
     await screen.findByText('react')
-    expect(screen.getByText('글 3개')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: '태그' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'react 태그의 글 3개 보기' })).toHaveTextContent('글 3개')
+    expect(screen.getByRole('link', { name: 'react 태그의 글 3개 보기' })).toHaveAttribute('href', `/posts?tag=${ids.t1}`)
     expect(screen.getByText('글 0개')).toBeInTheDocument()
   })
 
@@ -141,7 +151,7 @@ describe('A03 tags', () => {
     expect(screen.getByRole('button', { name: '태그 만들기' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: '삭제 react' }))
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText(/글 4개에서 태그가 빠지고, 글마다 수정본 번호가 하나씩 올라갑니다/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/글 4개에서 태그가 빠지고, 각 글에 수정 기록이 하나씩 남습니다/)).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: '태그 삭제' }))
     await waitFor(() => expect(api.count(`DELETE /tags/${ids.t1}`)).toBe(1))
   })
