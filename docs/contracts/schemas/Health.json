@@ -2,8 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/Health.json",
   "title": "Health",
+  "description": "A11 admin health (ADMIN only). Every figure is measured; a value that cannot be measured is null or UNKNOWN, never 0.",
   "type": "object",
   "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "OK",
+        "DEGRADED",
+        "FAILED"
+      ],
+      "description": "FAILED when db is FAILED; DEGRADED when a process is stale or missing, the backup is stale or failed, or the log sink dropped records; otherwise OK."
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "TEST",
+        "STAGING",
+        "PROD"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
     "db": {
       "type": "string",
       "enum": [
@@ -12,13 +34,166 @@
         "UNKNOWN"
       ]
     },
+    "db_latency_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
     "worker": {
       "type": "string",
       "enum": [
         "OK",
         "FAILED",
         "UNKNOWN"
-      ]
+      ],
+      "description": "OK = a worker heartbeat within 45 s; FAILED = heartbeats exist but all are stale; UNKNOWN = no worker heartbeat was ever recorded."
+    },
+    "processes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One heartbeat row (A09-Core process heartbeat table).",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "worker",
+              "sync_scheduler",
+              "asset_scheduler"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "STALE"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_beat_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "age_seconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "instance",
+          "state",
+          "started_at",
+          "last_beat_at",
+          "age_seconds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "missing_processes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "worker",
+          "sync_scheduler",
+          "asset_scheduler"
+        ]
+      },
+      "description": "Expected processes without any heartbeat row."
+    },
+    "queue": {
+      "type": "object",
+      "description": "Job counts over all owners (no job content).",
+      "properties": {
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "running": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "retrying": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "review_required": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "oldest_pending_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "required": [
+        "pending",
+        "running",
+        "retrying",
+        "review_required",
+        "failed",
+        "oldest_pending_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "Number of active users per Connection.status. Read from the DB only; no external call.",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "GOOGLE_DRIVE",
+              "GITHUB"
+            ]
+          },
+          "connected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reauth_required": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_connected": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "provider",
+          "connected",
+          "reauth_required",
+          "error",
+          "not_connected"
+        ],
+        "additionalProperties": false
+      }
     },
     "scope": {
       "type": "string",
@@ -26,7 +201,8 @@
         "APP",
         "CONTAINER",
         "HOST"
-      ]
+      ],
+      "description": "What cpu_pct and memory_* measure. The backend container's cgroup is CONTAINER; never presented as host figures."
     },
     "cpu_pct": {
       "type": [
@@ -42,6 +218,20 @@
       ],
       "minimum": 0
     },
+    "memory_limit_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "disk_total_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
     "disk_free_bytes": {
       "type": [
         "integer",
@@ -49,18 +239,111 @@
       ],
       "minimum": 0
     },
+    "data_dir_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Bytes used under AIBW_DATA_DIR (cached up to 10 minutes); null when not measured."
+    },
+    "backup": {
+      "type": "object",
+      "description": "Same values as BackupPage.summary.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "SUCCESS",
+            "FAILED",
+            "UNKNOWN"
+          ]
+        },
+        "last_success_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_restore_test_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stale": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "last_success_at",
+        "last_restore_test_at",
+        "stale"
+      ],
+      "additionalProperties": false
+    },
+    "log_sink": {
+      "type": "object",
+      "description": "DB log sink of the answering backend process; dropped counts records lost since process start.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "thread",
+            "sync",
+            "off"
+          ]
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mode",
+        "dropped"
+      ],
+      "additionalProperties": false
+    },
     "checked_at": {
       "type": "string",
       "format": "date-time"
     }
   },
   "required": [
+    "status",
+    "environment",
+    "version",
     "db",
+    "db_latency_ms",
     "worker",
+    "processes",
+    "missing_processes",
+    "queue",
+    "connections",
     "scope",
     "cpu_pct",
     "memory_bytes",
+    "memory_limit_bytes",
+    "disk_total_bytes",
     "disk_free_bytes",
+    "data_dir_bytes",
+    "backup",
+    "log_sink",
     "checked_at"
   ],
   "additionalProperties": false

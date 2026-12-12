@@ -5,10 +5,14 @@
   "type": "object",
   "properties": {
     "code": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^A04_[A-Z0-9_]+$",
+      "description": "Warning code from the list in MODULE_CONTRACTS.md section 9.3."
     },
     "path": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^(|/.*|L[1-9][0-9]*(:C[1-9][0-9]*)?)$",
+      "description": "Location in the SOURCE: RFC 6901 JSON Pointer into the Document for JSON sources (for example /doc/content/3/content/0), L<line>[:C<column>] (1-based) for Markdown sources, or empty for whole-document warnings."
     },
     "message": {
       "type": "string"
@@ -19,7 +23,8 @@
         "INFO",
         "WARNING",
         "BLOCKING"
-      ]
+      ],
+      "description": "INFO = lossless normalization, no approval. WARNING = approvable loss (user confirms with source_hash). BLOCKING = result must not be applied or published; output is omitted."
     }
   },
   "required": [

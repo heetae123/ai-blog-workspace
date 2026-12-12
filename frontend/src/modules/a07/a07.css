@@ -1,0 +1,143 @@
+.a07-section {
+  margin-bottom: 16px;
+}
+
+.a07-actions {
+  margin-top: 16px;
+}
+
+.a07-wrap {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.a07-rows {
+  margin-bottom: 12px;
+}
+
+.a07-form {
+  max-width: 560px;
+  margin-top: 12px;
+}
+
+.a07-form .field select,
+.a07-form .field input[type='text'] {
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.a07-fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.a07-fieldset .field-check {
+  min-height: 44px;
+}
+
+.a07-h3 {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+  word-break: keep-all;
+}
+
+.a07-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.a07-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.a07-item .badge {
+  flex: none;
+}
+
+.a07-pre {
+  margin: 0 0 12px;
+  padding: 12px;
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.a07-approve {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.a07-approve .field-check {
+  align-items: flex-start;
+  min-height: 44px;
+}
+
+.a07-remote {
+  margin-top: 16px;
+}
+
+.a07-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.a07-count {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.a07-count dt {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  word-break: keep-all;
+}
+
+.a07-count dd {
+  margin: 4px 0 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.a07-event-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.a07-event-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 8px 0 0;
+}
+
+.a07-event-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 480px) {
+  .rows.a07-rows {
+    grid-template-columns: 1fr;
+  }
+}

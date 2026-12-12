@@ -1,0 +1,41 @@
+{
+  "name": "@aibw/converter",
+  "version": "1.0.0",
+  "description": "AI Blog Workspace shared document converter (Markdown <-> Tiptap JSON <-> HTML). No DOM dependency.",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "fixtures"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.cli.json && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "fixtures:update": "node scripts/build.mjs && node scripts/update-fixtures.mjs"
+  },
+  "dependencies": {
+    "markdown-it": "15.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "esbuild": "0.28.2",
+    "typescript": "~7.0.2",
+    "vitest": "5.1.2"
+  }
+}

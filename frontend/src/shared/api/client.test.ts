@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, apiFetch, getHealth } from './client'
+import { rememberCsrfToken } from './csrf'
 
 const health = {
   status: 'OK',
@@ -26,7 +27,30 @@ describe('api client', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+    rememberCsrfToken(null)
     document.cookie = 'aibw_test_csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+  })
+
+  it('A10-R01 CSRF_FAILED on an unsafe request refreshes the token from GET /auth/csrf and retries once', async () => {
+    const err = { code: 'CSRF_FAILED', message: 'csrf', trace_id: 't', retryable: false }
+    fetchMock
+      .mockImplementationOnce(() => Promise.resolve(json(err, 403)))
+      .mockImplementationOnce(() => Promise.resolve(json({ csrf_token: 'fresh-token' })))
+      .mockImplementationOnce(() => Promise.resolve(json({ ok: true })))
+    const { data } = await apiFetch('/posts', { method: 'POST', body: { a: 1 } })
+    expect(data).toEqual({ ok: true })
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(['/api/v1/posts', '/api/v1/auth/csrf', '/api/v1/posts'])
+    expect(((fetchMock.mock.calls[2][1] as RequestInit).headers as Headers).get('X-CSRFToken')).toBe('fresh-token')
+  })
+
+  it('A10-R01 a second CSRF_FAILED is reported, and GET requests are never retried', async () => {
+    const err = { code: 'CSRF_FAILED', message: 'csrf', trace_id: 't', retryable: false }
+    fetchMock.mockImplementation((url: string) => Promise.resolve(String(url).endsWith('/auth/csrf') ? json({ csrf_token: 'x' }) : json(err, 403)))
+    await expect(apiFetch('/posts', { method: 'POST', body: {} })).rejects.toMatchObject({ code: 'CSRF_FAILED' })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    fetchMock.mockClear()
+    await expect(apiFetch('/posts')).rejects.toBeInstanceOf(ApiError)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('sends X-CSRFToken on POST but not on GET', async () => {

@@ -1,0 +1,14 @@
+[
+  {
+    "severity": "WARNING",
+    "code": "A04_FOOTNOTE_UNSUPPORTED",
+    "path": "L1",
+    "message": "각주는 지원하지 않아 글자 그대로 두었습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_FOOTNOTE_UNSUPPORTED",
+    "path": "L3",
+    "message": "각주는 지원하지 않아 글자 그대로 두었습니다."
+  }
+]

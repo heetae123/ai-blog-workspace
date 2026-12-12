@@ -324,3 +324,13 @@ A01에서 구현하지 않는 것: 실제 문서 편집 기능, 문서 변환 �
 A02 문서 편집기 상세 기획을 진행한다. 빈 문서 작성, 블록 편집, Markdown 모드, 미리보기, 지원 블록, 문서 데이터 구조, 자료 연결, 자동/임시 저장, 버전 및 변환 계약, 오류 및 테스트를 논의한다. A02의 실제 세부 기능과 UI는 본 문서에서 확정하지 않는다.
 
 A01 상세 기획의 완료는 구현 완료를 뜻하지 않는다. 전체 모듈 상세 기획과 선행 계약이 완료되기 전까지 코드 개발을 시작하지 않는 사용자 확정 순서를 유지한다.
+
+## 구현 기준 (S1 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P2-09·AUD-P2-05를 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 11절과 `../contracts/module-registry.ts`가 기준이며 이 절과 다르면 계약을 따른다.
+
+- 등록 타입: `module-registry.ts`. 메뉴 그룹·순서·아이콘 키·배지 출처, 경로, lazy 페이지, 레이아웃(`workspace`·`bare`), 접근 조건과 역할, 우측 패널(lazy, payload 통로), 이탈 경고 등록(`WorkspaceContext.setNavigationGuard`), 중복 검증(`ValidateRegistry`)을 표현한다. `frontend/src/app/registry/types.ts`는 이 파일과 같은 내용을 유지한다.
+- 화면 경로 표는 11.1절이다. 모듈은 `frontend/src/modules/<id>/registration.ts` 하나로 등록하고, 아직 구현되지 않은 단계의 경로는 등록하지 않는다(빈 메뉴를 만들지 않음).
+- 조회 대응표는 11.2절이다. S1에서 쓸 수 있는 것은 `/auth/me`·`/auth/csrf`·`/auth/logout`·`/auth/preferences`·`/jobs/summary`이고, `/dashboard`·`/posts`(S2), `/notifications`(S5), `/storage/drive/status`(S2), `/publish/status`(S4)는 해당 단계에서 구현된다. 그 전에는 요소별 오류·재시도 상태를 보이고 가상 수치를 넣지 않는다.
+- 사용자 설정 기본값: theme `system`, language `ko`, font_scale `1.0`, notifications `true`. 초기화는 기본값 PATCH. 화면 문구는 한국어만 제공한다.
+- 남긴 것: "발행 이력" 조회와 홈의 발행 집계(S4), 검색 결과의 일치 부분 표시(S2), 영어 번역 범위(사용자 결정).

@@ -1,0 +1,110 @@
+# PROD override (MODULE_CONTRACTS 21.2): same shape as STAGING, but NO build. Images are the ones
+# verified on STAGING, referenced by image ID (sha256:...), and deploy.sh refuses any other ID.
+#   docker compose -p aibw-prod --env-file "$AIBW_PROD_ENV_FILE" -f compose.yaml -f compose.prod.yaml ...
+# Run only through scripts/ops/deploy.sh by the operator (agents never run PROD, AUD-12).
+x-app-env: &app-env
+  # The plain secret variables stay empty (compose.yaml default); the backend reads *_FILE (config/env.py)
+  # and refuses a non-empty plain value outside TEST.
+  DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+  POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+  AIBW_TOKEN_ENC_KEYS_FILE: /run/secrets/token_enc_keys
+  AIBW_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+  AIBW_GITHUB_CLIENT_SECRET_FILE: /run/secrets/github_client_secret
+
+x-app-secrets: &app-secrets
+  - django_secret_key
+  - postgres_password
+  - token_enc_keys
+  - google_client_secret
+  - github_client_secret
+
+x-backend-image: &backend-image ${AIBW_BACKEND_IMAGE:?set AIBW_BACKEND_IMAGE (sha256:...)}
+
+secrets:
+  django_secret_key:
+    file: ${AIBW_SECRETS_DIR:?set AIBW_SECRETS_DIR}/django_secret_key
+  postgres_password:
+    file: ${AIBW_SECRETS_DIR:?set AIBW_SECRETS_DIR}/postgres_password
+  token_enc_keys:
+    file: ${AIBW_SECRETS_DIR:?set AIBW_SECRETS_DIR}/token_enc_keys
+  google_client_secret:
+    file: ${AIBW_SECRETS_DIR:?set AIBW_SECRETS_DIR}/google_client_secret
+  github_client_secret:
+    file: ${AIBW_SECRETS_DIR:?set AIBW_SECRETS_DIR}/github_client_secret
+
+services:
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: !reset null
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  backend:
+    image: *backend-image
+    build: !reset null
+    restart: unless-stopped
+    environment: *app-env
+    secrets: *app-secrets
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+
+  worker:
+    # Replica 1 only (MODULE_CONTRACTS 19.3).
+    image: *backend-image
+    build: !reset null
+    restart: unless-stopped
+    environment: *app-env
+    secrets: *app-secrets
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  scheduler:
+    image: *backend-image
+    build: !reset null
+    restart: unless-stopped
+    environment: *app-env
+    secrets: *app-secrets
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  asset-scheduler:
+    image: *backend-image
+    build: !reset null
+    restart: unless-stopped
+    environment: *app-env
+    secrets: *app-secrets
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  frontend:
+    image: ${AIBW_FRONTEND_IMAGE:?set AIBW_FRONTEND_IMAGE (sha256:...)}
+    build: !reset null
+    restart: unless-stopped
+    ports:
+      # Loopback IPv4 only. No 0.0.0.0, no [::], no tunnels (21.2).
+      - "127.0.0.1:${AIBW_HTTP_PORT:-8080}:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M

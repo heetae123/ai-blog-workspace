@@ -1,0 +1,8 @@
+[
+  {
+    "severity": "WARNING",
+    "code": "A04_EXTERNAL_IMAGE_LINKED",
+    "path": "L1",
+    "message": "외부 이미지는 내려받지 않고 주소만 연결했습니다."
+  }
+]

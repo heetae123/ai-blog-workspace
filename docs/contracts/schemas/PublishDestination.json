@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishDestination.json",
+  "title": "PublishDestination",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Destination identifier used as JobRequest.destination_id (AUD-P1-01). Identifies the tuple owner/repo/branch/posts_dir/assets_dir; changing mode keeps the id."
+    },
+    "owner": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$",
+      "description": "GitHub user or organization login."
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$"
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^(?![/.-])(?!.*(\\.\\.|//|@\\{|\\.lock(/|$)))[A-Za-z0-9._/-]+(?<![/.])$",
+      "description": "Existing branch that receives publications. Never force-updated."
+    },
+    "posts_dir": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^$|^(?![/.])(?!.*(//|/\\.))[A-Za-z0-9._/-]+(?<!/)$",
+      "description": "Repository-relative directory for post Markdown files; empty string = repository root. No leading/trailing slash, no '.' or '..' segments, no segment starting with a dot."
+    },
+    "assets_dir": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^$|^(?![/.])(?!.*(//|/\\.))[A-Za-z0-9._/-]+(?<!/)$",
+      "description": "Repository-relative directory for published assets; same rules as posts_dir."
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "DIRECT",
+        "PR"
+      ],
+      "description": "DIRECT = commit to branch. PR = commit to a work branch and open a pull request."
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "GITHUB_REPOSITORY_VIEW"
+      ]
+    },
+    "active": {
+      "type": "boolean",
+      "description": "Exactly one destination per user is active. Past destinations stay for history and unpublish."
+    },
+    "private": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Repository visibility at the last verification. null when unknown."
+    },
+    "html_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "verified_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last time access and push permission were verified against GitHub."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "owner",
+    "repo",
+    "branch",
+    "posts_dir",
+    "assets_dir",
+    "mode",
+    "profile",
+    "active",
+    "private",
+    "html_url",
+    "verified_at",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

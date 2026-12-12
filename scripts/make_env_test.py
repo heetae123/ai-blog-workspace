@@ -6,6 +6,7 @@ production credentials. Refuses to overwrite an existing file.
 
 from __future__ import annotations
 
+import base64
 import secrets
 import sys
 from pathlib import Path
@@ -25,6 +26,8 @@ def main() -> int:
             line = "DJANGO_SECRET_KEY=" + secrets.token_urlsafe(50)
         elif line.startswith("POSTGRES_PASSWORD="):
             line = "POSTGRES_PASSWORD=" + secrets.token_urlsafe(24)
+        elif line.startswith("AIBW_TOKEN_ENC_KEYS="):
+            line = "AIBW_TOKEN_ENC_KEYS=" + base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
         lines.append(line)
     TARGET.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"created {TARGET.name} (TEST only, git-ignored)")

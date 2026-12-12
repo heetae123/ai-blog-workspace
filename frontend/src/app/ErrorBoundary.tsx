@@ -2,6 +2,8 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 interface Props {
   children: ReactNode
+  /** When this value changes (for example the route), a shown error is cleared. */
+  resetKey?: string
 }
 interface State {
   failed: boolean
@@ -19,6 +21,10 @@ export class ErrorBoundary extends Component<Props, State> {
     console.error('UI error caught by ErrorBoundary', error, info.componentStack)
   }
 
+  componentDidUpdate(prev: Props): void {
+    if (this.state.failed && prev.resetKey !== this.props.resetKey) this.reset()
+  }
+
   private reset = () => {
     this.setState((s) => ({ failed: false, resetKey: s.resetKey + 1 }))
   }
@@ -28,9 +34,14 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="card" role="alert">
           <p className="text">화면을 표시하지 못했습니다.</p>
-          <button type="button" className="btn" onClick={this.reset}>
-            다시 불러오기
-          </button>
+          <div className="actions">
+            <button type="button" className="btn" onClick={this.reset}>
+              다시 불러오기
+            </button>
+            <a className="btn btn-quiet" href="/">
+              홈으로 이동
+            </a>
+          </div>
         </div>
       )
     }

@@ -46,3 +46,16 @@ A04-01 B JSON 단일 원본 / A04-02 C 원본 보존·미리보기·손실 경�
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S1 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P1-09·AUD-P2-23을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드)·9절, 스키마는 `Node`·`Document`·`Warning`·`ConversionRequest`·`ConversionResult`가 기준이며 이 절과 다르면 계약을 따른다.
+
+- 위치: `packages/converter/`(TypeScript, DOM 의존 없음). 브라우저는 `@aibw/converter`, 서버는 `dist/cli.mjs`를 Node 하위 프로세스로 호출한다(9.6절의 stdin/stdout JSON 규약, 종료 코드 0·2·3, 10초 제한).
+- 노드·서식 카탈로그는 9.1절이다(노드 24종, 서식 6종). 카탈로그 위반은 경고가 아니라 422 `A04_DOCUMENT_INVALID`.
+- Markdown 방언은 GFM + `$…$`·`$$` 수식 + ` ```mermaid ` + GitHub alert + `asset://<uuid>`(9.2절). 원시 HTML은 통과시키지 않는다.
+- 손실 등급은 INFO(정규화)·WARNING(승인 가능 손실)·BLOCKING(출력 생략)이고 상황별 코드는 9.3절 표다. BLOCKING이면 `blocked=true`이고 `document`·`content`를 주지 않는다.
+- profile: `DEFAULT`(모드 전환·가져오기·내보내기·미리보기), `GITHUB_REPOSITORY_VIEW`(발행물, `asset_paths` 필요). front matter는 A07이 붙인다.
+- HTML 정화 지점은 변환기 출력 하나이고 허용 태그·속성·주소는 9.4절이다. 수식·Mermaid는 브라우저에서 그린다(KaTeX `trust: false`, Mermaid `securityLevel: "strict"`).
+- 한도: Markdown 1 MiB, Document 2 MiB, 깊이 32, 노드 20,000개, 서버 10초(9.5절). `converter_version`은 `<semver>+schema.<n>`.
+- 시험 추적: A04-R01(JCS hash 결정성), A04-R02(노드·서식별 golden fixture와 왕복), A04-R03(경고 등급·BLOCKING 시 출력 없음·원본 불변), A04-R04(XSS·위험 주소·과대 입력·깊이), A04-R06(같은 fixture를 브라우저 빌드와 CLI가 통과, timeout·비정상 종료 처리), A04-R07(가져오기 경고·외부 이미지 미다운로드). A04-R05(GitHub 화면 확인)는 STAGING에서 하며 미검증으로 기록한다.

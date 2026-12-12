@@ -8,9 +8,6 @@
       "type": "string",
       "format": "uuid"
     },
-    "title": {
-      "type": "string"
-    },
     "type": {
       "type": "string",
       "enum": [
@@ -19,22 +16,93 @@
         "DRIVE_FILE"
       ]
     },
-    "asset_id": {
+    "title": {
       "type": "string",
-      "format": "uuid"
+      "minLength": 1,
+      "maxLength": 300
     },
     "url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2000
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "URL: the registered http/https address. DRIVE_FILE: https://drive.google.com/open?id=<drive_file_id> built by the server. FILE: null. The server never requests it."
+    },
+    "asset_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "FILE only."
+    },
+    "drive_file_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{10,128}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "DRIVE_FILE only. Stored as given; the server does not access the file (MODULE_CONTRACTS.md section 15.6)."
+    },
+    "source": {
       "type": "string",
-      "format": "uri"
+      "maxLength": 300,
+      "description": "Where it comes from (site, book, course). Free text."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 200
     },
     "note": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 2000
+    },
+    "post_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Posts linked to this reference (trashed posts included)."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "linked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Present only in GET /posts/{id}/references results."
     }
   },
   "required": [
     "id",
+    "type",
     "title",
-    "type"
+    "url",
+    "asset_id",
+    "drive_file_id",
+    "source",
+    "author",
+    "note",
+    "post_count",
+    "created_at",
+    "updated_at"
   ],
   "additionalProperties": false
 }

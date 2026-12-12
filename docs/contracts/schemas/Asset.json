@@ -3,24 +3,72 @@
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/Asset.json",
   "title": "Asset",
   "type": "object",
+  "description": "Uploaded file (image or attachment). Content is immutable; only title and trash state change.",
   "properties": {
     "id": {
       "type": "string",
       "format": "uuid"
     },
     "title": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "Display name. Defaults to the uploaded file name."
+    },
+    "file_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^/\\\\\\u0000-\\u001f]+$",
+      "description": "Sanitized original file name with the extension that matches the sniffed type. Used for Content-Disposition."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "IMAGE",
+        "FILE"
+      ],
+      "description": "IMAGE = png, jpeg, gif or webp (may be used by image nodes and shown inline). FILE = attachment only."
     },
     "mime": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Type decided by the server from magic bytes and extension (MODULE_CONTRACTS.md section 15.2). The client Content-Type is ignored."
     },
     "size": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 1,
+      "description": "Bytes."
     },
     "hash": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}$"
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256 of the file bytes. Unique per owner: uploading the same bytes again returns this asset."
+    },
+    "width": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Pixels, IMAGE only."
+    },
+    "height": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Pixels, IMAGE only."
     },
     "state": {
       "type": "string",
@@ -29,13 +77,82 @@
         "READY",
         "FAILED",
         "REVIEW_REQUIRED"
+      ],
+      "description": "State of the Drive original copy, not of local availability: PENDING = stored locally, Drive upload not verified yet; READY = Drive copy verified; FAILED = last ASSET_UPLOAD job failed; REVIEW_REQUIRED = the job waits for a user decision. The asset is usable in documents and downloads in every state."
+    },
+    "job_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last ASSET_UPLOAD job, if any."
+    },
+    "inline": {
+      "type": "boolean",
+      "description": "True when GET /assets/{id}/download?disposition=inline is honoured (IMAGE kinds only)."
+    },
+    "publishable": {
+      "type": "boolean",
+      "description": "True when the asset may be included in a GitHub publication (not trashed and within the publish size limit)."
+    },
+    "usage_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Posts (including trashed posts) whose current revision uses this asset."
+    },
+    "reference_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "FILE references that point to this asset."
+    },
+    "trashed": {
+      "type": "boolean"
+    },
+    "trashed_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
       ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
     }
   },
   "required": [
     "id",
     "title",
-    "state"
+    "file_name",
+    "kind",
+    "mime",
+    "size",
+    "hash",
+    "width",
+    "height",
+    "state",
+    "job_id",
+    "inline",
+    "publishable",
+    "usage_count",
+    "reference_count",
+    "trashed",
+    "trashed_at",
+    "created_at",
+    "updated_at"
   ],
   "additionalProperties": false
 }

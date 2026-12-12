@@ -21,13 +21,39 @@
     },
     "active": {
       "type": "boolean"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_login_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "has_password": {
+      "type": "boolean",
+      "description": "False only if the account has no usable password (Google login only)."
+    },
+    "google_login_linked": {
+      "type": "boolean"
     }
   },
   "required": [
     "id",
     "email",
     "role",
-    "active"
+    "active",
+    "created_at",
+    "last_login_at",
+    "has_password",
+    "google_login_linked"
   ],
   "additionalProperties": false
 }

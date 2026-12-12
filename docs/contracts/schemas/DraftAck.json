@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/DraftAck.json",
+  "title": "DraftAck",
+  "type": "object",
+  "description": "Acknowledgement of PUT /posts/{id}/draft (AUD-P1-04). Carries no document: the editor never replaces its content from a save response.",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Revision after this write (unchanged when changed is false)."
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Document content hash: SHA-256 of the RFC 8785 canonical JSON of the normalized Document (same value as ConversionResult.output_hash of a JSON to JSON conversion). Never a hash of file bytes."
+    },
+    "saved_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "changed": {
+      "type": "boolean",
+      "description": "False when the normalized document equals the current revision; no new revision was created."
+    }
+  },
+  "required": [
+    "post_id",
+    "revision",
+    "content_hash",
+    "saved_at",
+    "changed"
+  ],
+  "additionalProperties": false
+}

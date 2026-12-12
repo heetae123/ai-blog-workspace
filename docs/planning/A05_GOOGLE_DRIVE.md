@@ -44,3 +44,19 @@ A05-01 C 고유 ID 중심 + 제목·분류 정보 / A05-02 C 중요·발행 버�
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S2 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P1-05·AUD-P1-17·AUD-P1-18과 S1에서 넘어온 항목(확인 화면의 외부 본문 조회, `review.details` 키, `drive.file` 충분 여부)을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드)·14절이 기준이며 이 절과 다르면 계약을 따른다.
+
+- scope는 `drive.file` 하나다. 원본 폴더는 앱이 만들고(Picker 없음) 사용자는 이름만 정한다: `PUT /storage/drive/folder`, 없으면 첫 동기화가 기본 이름으로 만든다. 기존 Drive 파일 선택(A06)은 S3에서 따로 정한다(14.1).
+- 배치: `<root>/posts/<post_uuid>/document.json`(글마다 하나, 같은 파일 ID 갱신), `…/versions/<revision>.json`(보존 버전), `<root>/assets/…`(A06). 모든 대상은 DB에 적은 Drive 파일 ID로 찾는다(14.2).
+- 원본 파일 내용은 `PostOriginal` 스키마다(형식 버전, 글 ID, revision, `content_hash`, `converter_version`, 본문, 메타 스냅샷). 조립은 A03 `build_original`, A05는 바이트를 그대로 올린다. 본문 hash는 `content_hash`, 파일 바이트 hash는 `file_sha256`으로 이름을 나눴다(14.3).
+- 어댑터 `DriveAdapter` Protocol(`about`, `generate_ids`, `create_folder`, `create_file`, `update_file`, `get_file`, `download`, `list_children`, `list_revisions`, `trash_file`)을 `google_drive.py`(Drive API v3 REST, `urllib`)와 `fake_drive.py`(TEST, `settings.AIBW_DATA_DIR/fake_drive/<owner_id>/`, 실패 주입·외부 수정 조작)가 구현한다(14.4).
+- 작업: `DRIVE_SYNC`·`VERSION_PRESERVE`·`VERSION_RESTORE` 실행기를 `DriveConfig.ready()`에서 등록한다. `DRIVE_SYNC` 단계는 `load_snapshot` → `ensure_folders` → `check_remote` → `upload` → `verify` → `record`이고, 검증 뒤 A03 `reconcile_verified`를 부른다. 생성은 미리 받은 파일 ID로 해서 응답을 잃어도 중복 파일이 생기지 않는다(14.5).
+- 상태: `GET /storage/drive/status`는 연결 상태(A10), 폴더, 전체 집계 또는 글별 상태·`job_id`를 준다. 401을 받으면 `report_connection_result(AUTH_FAILED)` → `REAUTH_REQUIRED` → 예약 동기화 보류 → 재연결 뒤 자동 재개(14.6).
+- 충돌: 마지막 검증본의 지문(`sha256Checksum` 또는 `headRevisionId`)과 다르면 `REVIEW_REQUIRED`. 이유별 선택지와 `review.details` 키는 14.7. 비교용 Drive 본문은 `GET /posts/{id}/drive/remote`.
+- 버전: 자동 사본 없음. `POST /posts/{id}/versions`(IMPORTANT)와 `request_preserve_version`(PUBLISHED)만 만든다. `GET /posts/{id}/versions/{revision}`으로 본문을 미리 보고, 복원은 `VersionRestore`(`base_revision`, `preserve_current`, `idempotency_key`)를 받아 새 revision을 만든다. Drive 자체 리비전은 앱 버전이 아니다(14.8).
+- DB를 잃었을 때: `manage.py rebuild_posts_from_drive --email <email>`이 원본을 읽어 A03 `restore_from_original`을 부른다(13.4).
+- 시험 추적: A05-R01(제목 변경 뒤 같은 파일 ID, 다른 사용자 404), A05-R02(sha256 검증, 응답 유실 뒤 재시도에 중복 없음, 옛 작업이 새 revision을 덮지 않음), A05-R03(여러 번 저장해도 파일 하나, 보존 버전만 사본, 같은 revision은 사본 하나에 표시 둘, 복원은 새 revision), A05-R04(401 → 재인증 상태와 보류·재개, 429 재시도, 403 확인, 외부 수정·삭제 확인과 각 결정). A05-R05(실제 Drive)는 STAGING에서 하며 미검증으로 기록한다(14.10).
+- 남긴 것: 중요 표시 해제·버전 삭제, 다른 Google 계정으로 원본 이전, 발행 revision의 PUBLISHED 보존 시점(S4·S5), `put_verified`·`trash_post_files` 세부(S3·S5).

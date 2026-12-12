@@ -23,3 +23,7 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+backend/var/
+# Release records are written per machine by scripts/ops/deploy.sh (STAGING) and read by the PROD
+# deploy; keeping them out of Git keeps the "clean working tree" pre-check meaningful.
+docs/ops/releases/*.json

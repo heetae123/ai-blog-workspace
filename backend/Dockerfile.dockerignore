@@ -1,0 +1,22 @@
+# Used by BuildKit for backend/Dockerfile (context = repository root).
+**
+!backend/
+!packages/converter/
+backend/.venv
+backend/var
+**/__pycache__
+**/*.pyc
+backend/.pytest_cache
+backend/.mypy_cache
+backend/.ruff_cache
+**/.env*
+backend/Dockerfile
+backend/Dockerfile.dockerignore
+backend/tests/
+backend/testenv.py
+backend/conftest.py
+backend/requirements-dev.txt
+packages/converter/node_modules
+packages/converter/dist
+packages/converter/tests
+packages/converter/fixtures

@@ -1,0 +1,38 @@
+[
+  {
+    "severity": "WARNING",
+    "code": "A04_LINK_REMOVED",
+    "path": "L1",
+    "message": "허용되지 않는 링크 주소라 링크를 빼고 글자만 남겼습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_LINK_REMOVED",
+    "path": "L1",
+    "message": "허용되지 않는 링크 주소라 링크를 빼고 글자만 남겼습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_LINK_REMOVED",
+    "path": "L1",
+    "message": "허용되지 않는 링크 주소라 링크를 빼고 글자만 남겼습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_LINK_REMOVED",
+    "path": "L1",
+    "message": "허용되지 않는 링크 주소라 링크를 빼고 글자만 남겼습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_IMAGE_SRC_REMOVED",
+    "path": "L3",
+    "message": "허용되지 않는 이미지 주소라 이미지를 빼고 대체 글자만 남겼습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_IMAGE_SRC_REMOVED",
+    "path": "L3",
+    "message": "허용되지 않는 이미지 주소라 이미지를 빼고 대체 글자만 남겼습니다."
+  }
+]

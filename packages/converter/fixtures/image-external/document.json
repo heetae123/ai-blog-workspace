@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "image",
+        "attrs": {
+          "asset_id": null,
+          "src": "https://example.com/a.png",
+          "alt": "외부",
+          "title": null
+        }
+      }
+    ]
+  },
+  "asset_ids": []
+}

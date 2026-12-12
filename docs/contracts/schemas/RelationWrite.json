@@ -3,6 +3,7 @@
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/RelationWrite.json",
   "title": "RelationWrite",
   "type": "object",
+  "description": "Create a relation. source_id == target_id is 422 A08_SELF_RELATION; an existing (type, source, target) after normalization is 409 A08_RELATION_DUPLICATE.",
   "properties": {
     "source_id": {
       "type": "string",
@@ -21,8 +22,27 @@
         "TOOL"
       ]
     },
+    "label": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 50
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "note": {
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 500
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

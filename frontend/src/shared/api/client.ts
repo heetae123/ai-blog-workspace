@@ -1,4 +1,4 @@
-import { readCsrfToken } from './csrf'
+import { readCsrfToken, rememberCsrfToken } from './csrf'
 import type { ApiErrorBody, ServiceHealth } from './types'
 
 export const API_BASE = '/api/v1'
@@ -7,6 +7,8 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const PROXY_GATEWAY_STATUSES = new Set([502, 503, 504])
 /** Client-side cap so a hung request never leaves the UI loading forever. */
 export const DEFAULT_TIMEOUT_MS = 10_000
+/** For calls the server answers synchronously after slow external work (Drive, GitHub, large documents); nginx allows 120 s. */
+export const SLOW_TIMEOUT_MS = 120_000
 
 export class ApiError extends Error {
   readonly status: number
@@ -14,6 +16,8 @@ export class ApiError extends Error {
   readonly traceId: string | null
   readonly retryable: boolean
   readonly details: Record<string, unknown> | null
+  /** Parsed Retry-After header (seconds) when the server sent one, otherwise null. */
+  readonly retryAfterSeconds: number | null
 
   constructor(init: {
     status: number
@@ -22,6 +26,7 @@ export class ApiError extends Error {
     traceId?: string | null
     retryable?: boolean
     details?: Record<string, unknown> | null
+    retryAfterSeconds?: number | null
   }) {
     super(init.message)
     this.name = 'ApiError'
@@ -30,6 +35,7 @@ export class ApiError extends Error {
     this.traceId = init.traceId ?? null
     this.retryable = init.retryable ?? false
     this.details = init.details ?? null
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null
   }
 }
 
@@ -47,12 +53,20 @@ function isErrorBody(v: unknown): v is ApiErrorBody {
   )
 }
 
+function parseRetryAfter(value: string | null): number | null {
+  if (value === null) return null
+  const n = Number(value.trim())
+  return Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null
+}
+
 export interface ApiFetchOptions extends Omit<RequestInit, 'body' | 'credentials'> {
   body?: unknown
   /** Statuses (besides 2xx) that are returned as normal results. */
   acceptStatuses?: number[]
   /** Request timeout in ms (default DEFAULT_TIMEOUT_MS). */
   timeoutMs?: number
+  /** On 403 CSRF_FAILED for an unsafe method, fetch a fresh token (GET /auth/csrf) and retry once. Default true. */
+  csrfRetry?: boolean
 }
 
 export interface ApiResult<T> {
@@ -60,7 +74,33 @@ export interface ApiResult<T> {
   status: number
 }
 
+/**
+ * JSON API request. An unsafe request that fails with CSRF_FAILED (token missing or rotated, e.g. after a
+ * login in another tab) gets one fresh token from GET /auth/csrf and is sent once more (MODULE_CONTRACTS 12.1).
+ */
 export async function apiFetch<T = unknown>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<ApiResult<T>> {
+  const { csrfRetry = true, ...rest } = options
+  const method = (rest.method ?? 'GET').toUpperCase()
+  try {
+    return await apiFetchOnce<T>(path, rest)
+  } catch (err) {
+    const retry = csrfRetry && UNSAFE_METHODS.has(method) && err instanceof ApiError && err.code === 'CSRF_FAILED'
+    if (!retry) throw err
+    await refreshCsrfToken(rest.signal ?? undefined)
+    return apiFetchOnce<T>(path, rest)
+  }
+}
+
+/** GET /auth/csrf and remember the token. Used by every unsafe request that retries once after CSRF_FAILED (12.1). */
+export async function refreshCsrfToken(signal?: AbortSignal): Promise<void> {
+  const { data } = await apiFetchOnce<{ csrf_token: string }>('/auth/csrf', { signal })
+  rememberCsrfToken(data.csrf_token)
+}
+
+async function apiFetchOnce<T = unknown>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<ApiResult<T>> {
@@ -151,6 +191,7 @@ export async function apiFetch<T = unknown>(
   }
 
   const headerTrace = response.headers.get('X-Trace-Id')
+  const retryAfterSeconds = parseRetryAfter(response.headers.get('Retry-After'))
   if (parsed && isErrorBody(json)) {
     throw new ApiError({
       status: response.status,
@@ -159,6 +200,7 @@ export async function apiFetch<T = unknown>(
       traceId: json.trace_id || headerTrace,
       retryable: json.retryable,
       details: isRecord(json.details) ? json.details : null,
+      retryAfterSeconds,
     })
   }
   if (PROXY_GATEWAY_STATUSES.has(response.status)) {

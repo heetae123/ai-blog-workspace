@@ -9,7 +9,16 @@
       "format": "uuid"
     },
     "title": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 250,
+      "description": "May be empty (the UI shows a placeholder)."
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\s/\\\\?#%]+$",
+      "description": "Stable identifier unique per owner (MODULE_CONTRACTS.md section 13.2). Not changed automatically when the title changes."
     },
     "category_id": {
       "anyOf": [
@@ -27,18 +36,51 @@
       "items": {
         "type": "string",
         "format": "uuid"
-      }
+      },
+      "maxItems": 20,
+      "uniqueItems": true
     },
     "revision": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Content revision. Increases by 1 when the document, title, slug, category_id or tag_ids change. Flags (favorite, archived, trashed, editing_state) never change it."
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Document content hash: SHA-256 of the RFC 8785 canonical JSON of the normalized Document (same value as ConversionResult.output_hash of a JSON to JSON conversion). Never a hash of file bytes. Hash of the document at `revision`."
+    },
+    "synced_revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last revision whose Drive original was uploaded and verified (reported by A05). Null when never synced. revision > synced_revision means unsynced changes exist."
+    },
+    "published_revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Revision of the last verified GitHub publication (reported through the A03 port by the publish flow, S4/S5). Null when not published. The post is 'published current' when it equals revision."
     },
     "editing_state": {
       "type": "string",
       "enum": [
         "DRAFT",
         "ACTIVE"
-      ]
+      ],
+      "description": "User-controlled work state: DRAFT = still writing, ACTIVE = finished writing. Independent of Drive sync and publication."
     },
     "favorite": {
       "type": "boolean"
@@ -49,21 +91,47 @@
     "trashed": {
       "type": "boolean"
     },
-    "updated_at": {
+    "trashed_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time of the last revision change. Flag changes do not touch it."
+    },
+    "match": {
+      "$ref": "PostMatch.json",
+      "description": "Present only in GET /posts results when q is given."
     }
   },
   "required": [
     "id",
     "title",
+    "slug",
     "category_id",
     "tag_ids",
     "revision",
+    "content_hash",
+    "synced_revision",
+    "published_revision",
     "editing_state",
     "favorite",
     "archived",
     "trashed",
+    "trashed_at",
+    "created_at",
     "updated_at"
   ],
   "additionalProperties": false

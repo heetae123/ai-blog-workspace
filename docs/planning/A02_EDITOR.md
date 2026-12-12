@@ -49,3 +49,19 @@ A03 draft/document API, A04 convert API, A05 versions API(중요 버전 지정),
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S3·S4 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P1-11·AUD-P2-10·AUD-P2-12를 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 16절(관련: 9절 변환, 13.3·13.4·13.8 저장, 15절 자산)이 기준이며 이 절이나 위 2절과 다르면 계약을 따른다. A02는 서버 코드가 없다. 폴더는 `frontend/src/modules/a02/`다.
+
+- 패키지(AUD-P2-12): Tiptap 3.x의 공식 무료 확장(`@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-list`, `@tiptap/extension-table`, `@tiptap/extension-code-block-lowlight`, `@tiptap/suggestion`, `@tiptap/extensions`), `lowlight` 3.x, `katex` 0.19.x, `mermaid` 12.x. 이미지·첨부·강조 설명·수식·Mermaid·`unsupportedBlock`·슬래시 메뉴는 직접 만든다. Tiptap 유료 기능과 Tiptap Markdown 확장은 쓰지 않고, 9.1 카탈로그 밖 확장은 켜지 않는다(16.2).
+- 모드(AUD-P1-11): RICH·MARKDOWN·PREVIEW. Markdown 모드의 원문은 저장 주기마다 변환해 손실이 없으면 자동 적용되어 평소대로 임시 저장된다. 손실(WARNING)이 있으면 적용하지 않고 "Markdown 변경 미적용" 상태로 두며 복구 버퍼와 이탈 경고가 이를 포함한다. 사용자가 경고를 보고 승인해야 적용된다(16.3).
+- 자동 저장: 2초·최대 10초, 글마다 요청 하나, `base_revision`은 직전 응답 값, 같은 hash면 생략. 409는 hash가 같으면 받아들이고 다르면 충돌 화면. 60초 Drive 동기화는 서버(A03)가 건다. 수동 저장은 임시 저장 뒤 `DRIVE_SYNC` 요청(16.4).
+- 복구 버퍼(AUD-P2-10): IndexedDB `aibw-recovery-<env>`의 `drafts`, 키 `[user_id, post_key]`. 기준 revision·hash·모드·문서·미적용 원문을 기록하고 서버 ACK의 hash가 같을 때만 지운다. 기준 revision이 서버와 같을 때만 복구를 제안하고 다르면 비교 화면으로 보낸다. 30일·50개 보존(16.5).
+- 여러 탭: 한 글은 한 탭에서만 편집한다(Web Locks, 넘겨받기 가능). 작성자 제안이며 사용자 결정 대상이다(16.5).
+- 충돌 화면: 서버본과 내 본문을 나란히 보이고 서버본 사용·내 본문으로 덮어쓰기·새 글로 저장 중에서 고른다. 자동 병합 없음(16.6).
+- 미리보기: 변환기 HTML만 넣고 KaTeX·Mermaid·lowlight로 그린다. Mermaid 결과는 `<img>`로 보인다. CSP를 `style-src 'self' 'unsafe-inline'`, `img-src … blob: https: http:`로 바꿔야 한다(공통 영역, 9.4·16.7의 값과 근거). `unsafe-eval`은 허용하지 않는다.
+- 이미지·첨부는 `POST /assets`로 올린 뒤 `asset_id`로 넣는다. 최소 단축키 목록은 16.8.
+- 이탈 경고는 A01 `NavigationGuard`를 그대로 쓴다(`module-registry.ts` 변경 없음). 발행 미리보기·승인 화면은 A07 소유이고 편집기는 그 화면으로 보낸다.
+- 시험 추적: A02-R01~R06의 사례는 16.8 끝에 있다.
+- 남긴 것: 자동 병합, 본문 차이 강조 표시, 서로 다른 기기 사이의 편집 잠금, Mermaid가 `unsafe-eval` 없이 모든 도식을 그리는지의 실측.

@@ -32,14 +32,22 @@ jobs:
       POSTGRES_DB: aibw_test
       POSTGRES_USER: aibw_test
       POSTGRES_PASSWORD: aibw-test-only
+      AIBW_TOKEN_ENC_KEYS: YWlidy10ZXN0LW9ubHktZmVybmV0LWtleS0wMDAwMDA=
+      AIBW_EXTERNAL_MODE: fake
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: build shared converter CLI (A04 bridge tests run it)
+        working-directory: packages/converter
+        run: npm ci && npm run build
       - run: python -m pip install -r requirements-dev.txt -r ../tests/contract/requirements.txt
       - run: python -m pytest -q ../tests/contract -p no:cacheprovider
       - run: python ../scripts/check_stubs.py --mode test
@@ -49,7 +57,18 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: mypy .
       - run: python manage.py makemigrations --check --dry-run
-      - run: python -m pytest -q
+      # Coverage (21.9): measured with coverage.py (line) over apps and shared; migrations, tests and
+      # manage.py are excluded by scripts/check_coverage.py. Report-only until a baseline exists;
+      # then add --enforce. Frontend (Vitest v8) coverage needs @vitest/coverage-v8 and is not wired yet.
+      - run: python -m pip install "coverage>=7.6,<8"
+      - run: coverage run --source=apps,shared -m pytest -q
+      - run: coverage json -o coverage.json
+      - name: coverage report (90% group, 80% group, per-app floor 70%)
+        run: python ../scripts/check_coverage.py --backend coverage.json
+      - uses: actions/upload-artifact@v5
+        with:
+          name: backend-coverage
+          path: backend/coverage.json
       - run: pip-audit -r requirements.txt -r ../tests/contract/requirements.txt
 
   frontend:
@@ -58,15 +77,122 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: shared converter (A04) checks and build for the @aibw/converter alias
+        working-directory: packages/converter
+        run: npm ci && npm run typecheck && npm run test && npm run build && npm audit --audit-level=high
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
       - run: npm run build
       - run: npm audit --audit-level=high
+
+  # E2E (21.8, 21.9): Playwright against Compose TEST (fake externals, throwaway data, no real accounts).
+  # Accounts are created per run by tests/e2e/global-setup.ts with random passwords.
+  e2e:
+    # Pinned: Playwright 1.57 has no Chromium build for ubuntu-latest (26.04) yet.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      COMPOSE: docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - name: generate TEST env (random secrets, git-ignored)
+        run: python scripts/make_env_test.py
+      - name: start Compose TEST
+        # Wait only on services that have a healthcheck: worker and schedulers disable theirs (their
+        # liveness is the A09 heartbeat), and some Compose versions refuse `--wait` on those.
+        run: |
+          $COMPOSE up -d --build
+          $COMPOSE up -d --wait --wait-timeout 600 db backend frontend
+          $COMPOSE ps
+      - name: install Playwright and Chromium
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm audit --audit-level=high
+      - name: run E2E (desktop 1280x800 and mobile 390x844)
+        working-directory: tests/e2e
+        run: npx playwright test
+      - name: Compose state and logs on failure
+        if: failure()
+        run: |
+          $COMPOSE ps -a
+          $COMPOSE logs --no-color --tail 200 backend worker scheduler asset-scheduler frontend
+      - name: stack logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color --tail=300 > e2e-stack.log || true
+      - name: upload traces and screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-traces
+          path: |
+            tests/e2e/test-results
+            tests/e2e/playwright-report
+            Test Report/screenshots/e2e
+            e2e-stack.log
+          if-no-files-found: ignore
+      - name: stop Compose TEST (throwaway data)
+        if: always()
+        run: $COMPOSE down -v || true
+
+  # Ops scripts (21.9): lint, syntax, and logic tests with fake docker/curl shims. No real PROD,
+  # no operator PC, no real accounts. The TEST backup -> restore round trip and the E2E job need a
+  # running Compose TEST stack and are added with the A12 E2E work (not in this job).
+  ops:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: aibw_test
+          POSTGRES_USER: aibw_test
+          POSTGRES_PASSWORD: aibw-test-only
+        ports: ["55480:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aibw_test" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      APP_ENV: TEST
+      DJANGO_SECRET_KEY: ci-test-only-not-a-secret
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "55480"
+      POSTGRES_DB: aibw_test
+      POSTGRES_USER: aibw_test
+      POSTGRES_PASSWORD: aibw-test-only
+      AIBW_TOKEN_ENC_KEYS: YWlidy10ZXN0LW9ubHktZmVybmV0LWtleS0wMDAwMDA=
+      AIBW_EXTERNAL_MODE: fake
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: shellcheck and syntax
+        run: |
+          for f in scripts/ops/*.sh; do bash -n "$f"; done
+          shellcheck -x -P SCRIPTDIR scripts/ops/*.sh
+      - name: compose files validate (config only, nothing is started)
+        run: |
+          printf 'APP_ENV=TEST\nPOSTGRES_DB=d\nPOSTGRES_USER=u\nPOSTGRES_PASSWORD=p\nDJANGO_SECRET_KEY=k\nAIBW_TOKEN_ENC_KEYS=k\nAIBW_PUBLIC_ORIGIN=http://127.0.0.1:18580\nAIBW_EXTERNAL_MODE=fake\n' > "$RUNNER_TEMP/test.env"
+          printf 'APP_ENV=STAGING\nAIBW_VERSION=ci\nPOSTGRES_DB=d\nPOSTGRES_USER=u\nAIBW_PUBLIC_ORIGIN=http://127.0.0.1:8081\nAIBW_EXTERNAL_MODE=real\nAIBW_SECRETS_DIR=/nonexistent\n' > "$RUNNER_TEMP/staging.env"
+          printf 'APP_ENV=PROD\nAIBW_BACKEND_IMAGE=sha256:0000000000000000000000000000000000000000000000000000000000000001\nAIBW_FRONTEND_IMAGE=sha256:0000000000000000000000000000000000000000000000000000000000000002\nPOSTGRES_DB=d\nPOSTGRES_USER=u\nAIBW_PUBLIC_ORIGIN=http://127.0.0.1:8080\nAIBW_EXTERNAL_MODE=real\nAIBW_SECRETS_DIR=/nonexistent\n' > "$RUNNER_TEMP/prod.env"
+          for e in test staging prod; do docker compose --env-file "$RUNNER_TEMP/$e.env" -f compose.yaml -f compose.$e.yaml config -q; done
+      - run: python -m pip install -r backend/requirements-dev.txt -r tests/contract/requirements.txt
+      - name: ops script logic tests and A12 commands (real PostgreSQL)
+        working-directory: backend
+        run: python -m pytest -q -p no:cacheprovider tests/a12

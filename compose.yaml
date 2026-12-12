@@ -2,13 +2,16 @@
 #   docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test.yaml up -d --build
 # Project name, volumes, ports and credentials differ per environment. This separation prevents
 # mistakes; it is not a security boundary (AUD-03 — OS-user isolation is applied before PROD exists).
+# Secrets (DJANGO_SECRET_KEY, POSTGRES_PASSWORD, AIBW_TOKEN_ENC_KEYS, client secrets) are optional
+# plain values here only so STAGING/PROD can replace them with Compose secrets (*_FILE, 21.2);
+# compose.test.yaml makes the TEST values mandatory again and the backend refuses to start without one.
 services:
   db:
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -19,11 +22,14 @@ services:
     # No published port: only the backend reaches the database.
 
   backend:
-    build: ./backend
-    environment:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment: &backend-env
       APP_ENV: ${APP_ENV:?set APP_ENV}
       APP_VERSION: ${APP_VERSION:-0.1.0-dev}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
@@ -31,21 +37,81 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      AIBW_PUBLIC_ORIGIN: ${AIBW_PUBLIC_ORIGIN:?set AIBW_PUBLIC_ORIGIN}
+      AIBW_EXTERNAL_MODE: ${AIBW_EXTERNAL_MODE:?set AIBW_EXTERNAL_MODE}
+      AIBW_TOKEN_ENC_KEYS: ${AIBW_TOKEN_ENC_KEYS:-}
+      AIBW_GOOGLE_CLIENT_ID: ${AIBW_GOOGLE_CLIENT_ID:-}
+      AIBW_GOOGLE_CLIENT_SECRET: ${AIBW_GOOGLE_CLIENT_SECRET:-}
+      AIBW_GITHUB_CLIENT_ID: ${AIBW_GITHUB_CLIENT_ID:-}
+      AIBW_GITHUB_CLIENT_SECRET: ${AIBW_GITHUB_CLIENT_SECRET:-}
+      AIBW_DATA_DIR: /data
+    volumes:
+      - app-data:/data
     depends_on:
       db:
         condition: service_healthy
     # No published port: the browser reaches the API through the frontend proxy (/api/).
 
+  worker:
+    # A09-Core durable job worker (same image and environment as the backend).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "run_worker"]
+    # Restart if the worker process exits unexpectedly (S1 review M-1).
+    restart: unless-stopped
+    environment: *backend-env
+    volumes:
+      - app-data:/data
+    healthcheck:
+      disable: true
+    stop_grace_period: 30s
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  scheduler:
+    # A03 sync scheduler: enqueues due Drive syncs through A09 (MODULE_CONTRACTS 13).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "run_sync_scheduler"]
+    restart: unless-stopped
+    environment: *backend-env
+    volumes:
+      - app-data:/data
+    healthcheck:
+      disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  asset-scheduler:
+    # A06 upload scheduler: files ASSET_UPLOAD jobs through A09 (MODULE_CONTRACTS 15.3, 21.2).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "run_asset_scheduler"]
+    restart: unless-stopped
+    environment: *backend-env
+    volumes:
+      - app-data:/data
+    healthcheck:
+      disable: true
+    stop_grace_period: 30s
+    depends_on:
+      backend:
+        condition: service_healthy
+
   frontend:
     build:
-      context: ./frontend
-      args:
-        # Must match the backend's CSRF cookie name for this environment (aibw_<env>_csrftoken).
-        VITE_CSRF_COOKIE_NAME: ${AIBW_CSRF_COOKIE_NAME:?set AIBW_CSRF_COOKIE_NAME}
+      context: .
+      dockerfile: frontend/Dockerfile
     depends_on:
       backend:
         condition: service_healthy
 
 volumes:
   db-data:
+  app-data:

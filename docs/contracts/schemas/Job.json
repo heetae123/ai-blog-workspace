@@ -42,29 +42,309 @@
     },
     "attempt": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Number of attempts started so far in the current run (0 before the first claim)."
     },
     "step": {
-      "type": "string"
+      "type": "string",
+      "description": "Name of the step currently running or last reached."
     },
     "error": {
-      "$ref": "Error.json"
+      "$ref": "Error.json",
+      "description": "Last error. error.retryable says the error class is transient (automatic retry); Job.retryable says the user may call POST /jobs/{id}/retry now."
     },
     "updated_at": {
       "type": "string",
       "format": "date-time"
     },
     "retryable": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "True exactly when allowed_actions contains RETRY."
+    },
+    "owner_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "destination_id": {
+      "type": "string"
+    },
+    "max_attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1 initial attempt + automatic retries (default 5)."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "Checkpoint summary. Result references stay server-side.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DONE",
+              "FAILED"
+            ]
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "attempt",
+          "finished_at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "allowed_actions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "RETRY",
+          "CANCEL",
+          "RESOLVE"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "Actions the server accepts for the caller in the current state."
+    },
+    "cancel_requested": {
+      "type": "boolean",
+      "description": "True after cancel was requested for a RUNNING job that has not reached a safe step yet."
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "EXTERNAL_MODIFIED",
+            "EXTERNAL_DELETED",
+            "CONFLICT",
+            "OUTCOME_UNKNOWN",
+            "PERMISSION_CHANGED"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "KEEP_MINE",
+              "ACCEPT_REMOTE",
+              "RETRY",
+              "ABORT"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Decisions the handler accepts for this reason. ABORT is always included."
+        },
+        "token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "description": "Opaque confirmation token. Regenerated each time the job enters REVIEW_REQUIRED; POST /jobs/{id}/resolve must echo it."
+        },
+        "message": {
+          "type": "string",
+          "description": "Korean sentence for the user. No external raw response."
+        },
+        "requested_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "details": {
+          "type": "object",
+          "description": "Handler-provided comparison summary (for example local_revision, local_hash, remote_hash, remote_modified_at, remote_label). No document body, no tokens. Keys are fixed per kind by the owning module in its stage."
+        }
+      },
+      "required": [
+        "reason",
+        "options",
+        "token",
+        "message",
+        "requested_at"
+      ],
+      "additionalProperties": false
+    },
+    "blocked_by": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Earlier active job with the same concurrency key that this PENDING job waits for."
+    },
+    "trace_id": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "next_attempt_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
     "id",
     "kind",
     "state",
+    "owner_id",
     "attempt",
-    "updated_at",
-    "retryable"
+    "max_attempts",
+    "steps",
+    "retryable",
+    "allowed_actions",
+    "cancel_requested",
+    "created_at",
+    "started_at",
+    "finished_at",
+    "next_attempt_at",
+    "updated_at"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "FAILED"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "REVIEW_REQUIRED"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "review"
+        ]
+      },
+      "else": {
+        "properties": {
+          "review": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "RETRYING"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": [
+              "SUCCESS",
+              "FAILED",
+              "CANCELLED"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancel_requested": {
+            "const": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "finished_at": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
 }

@@ -46,3 +46,21 @@ A01-C06/C12; /posts, /categories, /tags, /posts/{id}/draft, /document, /dashboar
 
 ## 6. 검토 필요 사항
 수치·스키마 필드·패키지 버전·프로토콜 상세 등 사용자 핵심 승인 외 구체화는 작성자 제안이며, 실제 도구 호환성과 보안/성능 검증 뒤 확정한다. 위 선행 계약과 테스트가 승인될 때까지 구현 완료로 간주하지 않는다.
+
+## 구현 기준 (S2 계약 보강, 작성자 제안)
+
+2026-12-12. AUD-P1-04·AUD-P1-12·AUD-P2-02·AUD-P2-06·AUD-P2-11·AUD-P2-14와 S1에서 넘어온 항목(검색 일치 표시, `editing_state`의 뜻)을 닫는 구현 기준이다. 상세는 `../contracts/MODULE_CONTRACTS.md` 8절(오류 코드)·13절이 기준이며 이 절이나 위 2절과 다르면 계약을 따른다(예: 2절의 `pg_trgm` 제안은 13.6의 부분 문자열 일치로 바뀌었다).
+
+- revision은 글마다 하나이고 본문·`title`·`slug`·`category_id`·`tag_ids`가 바뀔 때만 오른다. `favorite`·`archived`·`editing_state`·휴지통은 올리지 않고 `base_revision`도 받지 않는다. 409 `REVISION_CONFLICT`는 `current_revision`·`current_content_hash`·`current_updated_at`·`base_revision`을 준다. 내용이 현재와 같으면 409 대신 변화 없음으로 응답한다(13.3).
+- `content_hash`는 A04 `convert`(JSON → JSON)의 `output_hash`다. A03은 hash를 직접 계산하지 않는다. 파일 바이트 hash(`file_sha256`)와 이름을 나눴다.
+- `PUT /posts/{id}/draft`의 응답은 본문 없는 `DraftAck`다. snapshot은 글마다 최신 1개와 동기화 접수로 고정된 것만 남기고, `reconcile_verified`가 검증된 revision 이하를 지우며 읽기 캐시를 교체한다(13.4).
+- 읽기 순서: 미동기화 snapshot → 읽기 캐시(DB 테이블, `recheck` 선택) → Drive 원본(A05가 등록한 `OriginalStore`). 마지막 경로가 실패하면 503 `A03_DOCUMENT_UNAVAILABLE`.
+- Drive 동기화는 A03이 건다: `manage.py run_sync_scheduler`가 첫 미동기화 변경 60초 뒤 `DRIVE_SYNC`를 접수하고, 연결이 끊긴 동안은 기다렸다가 재연결 뒤 다시 접수한다. 화면의 "지금 저장"은 `POST /jobs`(13.5).
+- `editing_state`: `DRAFT` = 작성 중, `ACTIVE` = 작성 완료. 사용자만 바꾸며 발행·동기화와 무관하다. 휴지통 글은 조회만 되고 변경은 409 `A03_POST_TRASHED`. 복원 기한·자동 영구 삭제 없음(13.2).
+- 검색은 Python에서 정규화(NFKC·소문자)한 열에 대한 부분 문자열 일치이며 PostgreSQL 확장이 필요 없다. 한 글자·두 글자 검색어도 일치한다. 결과에는 `match`(일치한 곳, 제목·본문 조각)를 준다. 정렬 `sort`와 cursor 규칙은 13.6.
+- 분류는 깊이 2, 자식이 있으면 삭제 거부, 글이 있으면 분류 없음으로 바꾼다. 태그는 정규화 이름으로 유일하다. `PATCH /categories/{id}`는 `CategoryPatch`(13.7).
+- 새 글은 첫 입력 때 `POST /posts`(`idempotency_key` 필수, 제목 선택, revision 0)로 만든다. 복제·가져오기도 `idempotency_key`를 받는다. Markdown 가져오기는 WARNING 경고가 있으면 `approved_source_hash`가 맞아야 한다(13.8).
+- 홈의 `published_current`는 `Post.published_revision == revision`으로 A03이 센다. 값은 발행 흐름이 `set_published_revision`으로 알린다(S4·S5, 13.9).
+- 다른 모듈은 `apps/posts/interfaces.py`만 쓴다. A03은 A05를 import하지 않는다(13.10).
+- 시험 추적: A03-R01(깊이·이름 겹침·다른 사용자 ID 거부·삭제 영향), A03-R02(13.6의 검색 사례 전부, 필터·정렬·cursor), A03-R03(복제 범위, 휴지통 변경 거부, 복원, 표시가 revision을 올리지 않음), A03-R04(409 내용, 같은 내용 재전송, 같은 키 재전송, snapshot 보존·정리 규칙, 검증 뒤에만 캐시 교체, 읽기 순서, 예약 동기화 접수 조건), A03-R05(집계 정의, 옛 revision 발행 구분), A03-R06(가져오기 승인 hash·BLOCKING·입력 무수정). 영구 삭제 부분은 S5.
+- 남긴 것: 영구 삭제 절차(`purge_post`, S5), 자산 사용 기록(S3, AUD-P2-07), 제목 없이 시작 허용에 대한 사용자 확인, `published_revision`을 부르는 지점(S4·S5).

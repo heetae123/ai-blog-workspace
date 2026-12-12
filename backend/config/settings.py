@@ -3,14 +3,24 @@
 import os
 from pathlib import Path
 
-from config.env import parse_csv, require, require_app_env, validate_debug, validate_secret_key
+from config.env import (
+    load_token_keys,
+    parse_csv,
+    read_secret,
+    require_app_env,
+    validate_debug,
+    validate_external_mode,
+    validate_secret_key,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 APP_ENV = require_app_env(os.environ.get("APP_ENV"))
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0-dev")
 
-SECRET_KEY = validate_secret_key(APP_ENV, require(os.environ, "DJANGO_SECRET_KEY"))
+SECRET_KEY = validate_secret_key(
+    APP_ENV, read_secret(APP_ENV, os.environ, "DJANGO_SECRET_KEY", required=True)
+)
 DEBUG = validate_debug(APP_ENV, os.environ.get("DJANGO_DEBUG"))
 ALLOWED_HOSTS = parse_csv(os.environ.get("DJANGO_ALLOWED_HOSTS"), ["127.0.0.1", "localhost"])
 CSRF_TRUSTED_ORIGINS = parse_csv(os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS"), [])
@@ -23,7 +33,15 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
-    "apps.accounts",
+    "apps.accounts",  # A10
+    "apps.posts",  # A03
+    "apps.converter",  # A04
+    "apps.drive",  # A05
+    "apps.assets",  # A06
+    "apps.publish",  # A07
+    "apps.graph",  # A08
+    "apps.jobs",  # A09
+    "apps.adminops",  # A11
 ]
 
 MIDDLEWARE = [
@@ -64,13 +82,16 @@ DATABASES = {
         "PORT": os.environ.get("POSTGRES_PORT", ""),
         "NAME": os.environ.get("POSTGRES_DB", ""),
         "USER": os.environ.get("POSTGRES_USER", ""),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+        "PASSWORD": read_secret(APP_ENV, os.environ, "POSTGRES_PASSWORD", required=False),
         # Fail fast so /health reports DEGRADED instead of hanging when the DB is unreachable.
         "OPTIONS": {"connect_timeout": 3},
     }
 }
 
 AUTH_USER_MODEL = "accounts.User"
+# Largest non-file request body Django reads into memory. Above the converter's 4 MiB request limit
+# (MODULE_CONTRACTS 9.5) so the endpoint returns its own 413 code; files (A06) stream separately.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -118,13 +139,43 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "stream": "ext://sys.stdout",
             "formatter": "json",
-        }
+        },
+        # A11 log table (MODULE_CONTRACTS 20.3); never raises, drops and counts on overload.
+        "db": {"class": "apps.adminops.logsink.DbLogHandler", "level": "INFO"},
     },
-    "root": {"handlers": ["stdout"], "level": "INFO"},
+    "root": {"handlers": ["stdout", "db"], "level": "INFO"},
     "loggers": {
-        "django": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
-        "django.request": {"handlers": ["stdout"], "level": "ERROR", "propagate": False},
-        "apps": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
-        "shared": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
+        "django": {"handlers": ["stdout", "db"], "level": "INFO", "propagate": False},
+        "django.request": {"handlers": ["stdout", "db"], "level": "ERROR", "propagate": False},
+        "apps": {"handlers": ["stdout", "db"], "level": "INFO", "propagate": False},
+        "shared": {"handlers": ["stdout", "db"], "level": "INFO", "propagate": False},
     },
 }
+# A11 monitoring (MODULE_CONTRACTS 20): log sink mode thread|sync|off, processes expected to
+# send heartbeats, and hours after which the last successful backup counts as stale.
+AIBW_LOG_DB_MODE = os.environ.get("AIBW_LOG_DB_MODE", "thread")
+AIBW_EXPECTED_PROCESSES = os.environ.get(
+    "AIBW_EXPECTED_PROCESSES", "worker,sync_scheduler,asset_scheduler"
+)
+AIBW_BACKUP_STALE_HOURS = int(os.environ.get("AIBW_BACKUP_STALE_HOURS", "36"))
+
+# --- AI Blog Workspace runtime settings. Modules read these via django.conf.settings,
+# never os.environ directly. (PLAN.md section 3, MODULE_CONTRACTS 7 and 12)
+AIBW_PUBLIC_ORIGIN = os.environ.get("AIBW_PUBLIC_ORIGIN", "http://127.0.0.1:18580").rstrip("/")
+AIBW_EXTERNAL_MODE = validate_external_mode(APP_ENV, os.environ.get("AIBW_EXTERNAL_MODE"))
+AIBW_TOKEN_ENC_KEYS = load_token_keys(os.environ)
+AIBW_GOOGLE_CLIENT_ID = os.environ.get("AIBW_GOOGLE_CLIENT_ID", "")
+AIBW_GOOGLE_CLIENT_SECRET = read_secret(
+    APP_ENV, os.environ, "AIBW_GOOGLE_CLIENT_SECRET", required=False
+)
+AIBW_GITHUB_CLIENT_ID = os.environ.get("AIBW_GITHUB_CLIENT_ID", "")
+AIBW_GITHUB_CLIENT_SECRET = read_secret(
+    APP_ENV, os.environ, "AIBW_GITHUB_CLIENT_SECRET", required=False
+)
+# Local file storage root: uploaded assets, fake external stores (TEST), temp files.
+AIBW_DATA_DIR = Path(os.environ.get("AIBW_DATA_DIR", str(BASE_DIR / "var")))
+# Shared TypeScript converter (A04), run as a Node subprocess (AUD-02).
+AIBW_NODE_BIN = os.environ.get("AIBW_NODE_BIN", "node")
+AIBW_CONVERTER_CLI = os.environ.get(
+    "AIBW_CONVERTER_CLI", str(BASE_DIR.parent / "packages" / "converter" / "dist" / "cli.mjs")
+)

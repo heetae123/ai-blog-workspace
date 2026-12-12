@@ -2,17 +2,33 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/Backup.json",
   "title": "Backup",
+  "description": "One backup run as recorded from its BackupManifest. No file paths, no keys.",
   "type": "object",
   "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}T[0-9]{6}Z-(test|staging|prod)-[a-f0-9]{8}$"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "TEST",
+        "STAGING",
+        "PROD"
+      ]
+    },
     "state": {
       "type": "string",
       "enum": [
         "SUCCESS",
-        "FAILED",
-        "UNKNOWN"
+        "FAILED"
       ]
     },
-    "last_backup_at": {
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
       "anyOf": [
         {
           "type": "string",
@@ -23,22 +39,121 @@
         }
       ]
     },
-    "last_restore_test_at": {
-      "anyOf": [
-        {
+    "app_version": {
+      "type": "string"
+    },
+    "git_commit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-f0-9]{7,40}$"
+    },
+    "db_dump_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "data_archive_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "data_file_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "encrypted": {
+      "type": "boolean"
+    },
+    "location_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._ -]+$",
+      "description": "Operator-chosen name of the backup medium (for example external-disk-1). Never a file system path."
+    },
+    "error_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Failed step of the backup script (for example PG_DUMP_FAILED); null on SUCCESS."
+    },
+    "restore_test": {
+      "type": "object",
+      "description": "Result of the last restore test of this backup (MODULE_CONTRACTS.md section 21.6).",
+      "properties": {
+        "state": {
           "type": "string",
-          "format": "date-time"
+          "enum": [
+            "NOT_TESTED",
+            "PASSED",
+            "FAILED"
+          ]
         },
-        {
-          "type": "null"
+        "tested_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_environment": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "TEST",
+                "STAGING"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Environment the backup was restored into for the test. Never PROD."
         }
-      ]
+      },
+      "required": [
+        "state",
+        "tested_at",
+        "target_environment"
+      ],
+      "additionalProperties": false
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
     }
   },
   "required": [
+    "id",
+    "environment",
     "state",
-    "last_backup_at",
-    "last_restore_test_at"
+    "started_at",
+    "finished_at",
+    "app_version",
+    "git_commit",
+    "db_dump_bytes",
+    "data_archive_bytes",
+    "data_file_count",
+    "encrypted",
+    "location_label",
+    "error_code",
+    "restore_test",
+    "recorded_at"
   ],
   "additionalProperties": false
 }

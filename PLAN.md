@@ -1,80 +1,91 @@
-# PLAN — A00 최소 골격 (feature/a00-foundation)
+# PLAN — MVP-A 전체 모듈 구현 (feature/mvp-a-modules)
 
 - 작성일: 2026-12-12 (KST)
-- 기준: `docs/planning/A00_FOUNDATION.md` 2.0, 계약 v0.2, `docs/decisions/AUDIT_FINAL_DECISIONS.md`
-- 기준 커밋: `96cef92` (로컬 main, Push 안 함)
-- 사용자 선택 (2026-12-12): 문서 커밋 후 브랜치 작업 / 남은 기준 커밋 전 지적 중 A00에 직접 필요한 것은 작업 중에 닫기 / 첫 범위는 A00 최소 골격 / AUD-03 OS 사용자 격리는 PROD 구성 전에 적용
+- 요청 (2026-12-12): "모듈을 하나도 빠짐없이 다 만들고 그 이후에 PR을 나에게 보여줘"
+- 기준: `feature/a00-foundation` (`4373456`, draft PR #1) 위에 쌓는다. 기획 SSOT는 `docs/planning/A00~A12`, `docs/decisions/AUDIT_FINAL_DECISIONS.md`, `docs/contracts/`.
+- 진행 기록: `Test Report/build-log-mvp-a.md` (단계마다 갱신). A00 최소 골격 계획은 `Test Report/plan-a00-2026-12-12.md`.
 
-## 1. 목표
+## 1. 목표와 완료 기준
 
-React+Vite+TS 프론트엔드와 Django+DRF 백엔드, PostgreSQL을 Docker TEST 환경(127.0.0.1)에서 실제로 띄우고, 브라우저 → 프론트 → 백엔드 → DB 경로를 HTTP로 통과시킨다. 공통 오류 응답, Trace ID, 구조화 로그, 계약 검증, 테스트·검사 스크립트를 갖춘다.
+A01~A12를 모두 구현하고 A00의 남은 범위(STAGING·PROD 구성, 공통 화면 틀)를 채운다. 완료 기준:
 
-## 2. 범위
+1. OpenAPI 71개 operation(S1 계약 보강 후, 이후 단계에서 늘 수 있음) 전부가 실제로 구현되고, 응답이 JSON Schema로 검증된다(계약 시험).
+2. 각 모듈 기획서 §4의 `Axx-Rxx` 시험이 자동 시험으로 존재하고 통과한다(외부 실환경이 필요한 항목은 6절 규칙).
+3. Docker TEST에서 핵심 사용자 여정이 실제 상태 전이로 통과한다(E2E, MASTER_TEST_PLAN INT-xx 중 TEST에서 가능한 항목).
+4. `scripts/check.sh --audit` 전부 통과, 독립 검토 지적 반영.
+5. 사용자에게 PR 하나로 제시한다. 병합은 사용자가 한다(AUD-04).
 
-| 포함 | 제외 (다음 단계) |
-|---|---|
-| 백엔드 골격: 설정(환경 변수), 사용자 모델 지정, 공통 오류·오류 코드, Trace ID, JSON 로그, 서비스 상태 API | 모듈 기능(A01~A12), 로그인 API(A10), CSRF 발급 API |
-| 프론트 골격: app/modules/shared 구조, API 클라이언트, 오류 경계, 서비스 상태 화면 | 작업 공간 레이아웃(A01), 디자인 시스템 |
-| Docker: `compose.yaml` + `compose.test.yaml` (db, backend, frontend) | STAGING/PROD Compose, 운영 OS 사용자 격리(사용자 선택: PROD 구성 전) |
-| 계약: `/health` operation·`ServiceHealth` 스키마 추가, 계약 정적 검사, 응답 계약 테스트 | 타입 자동 생성 도구 선정 |
-| 검사 스크립트 `scripts/check.sh`, GitHub Actions 정의 파일 | 브랜치 보호 실제 설정(Push 이후) |
-| Stub 표식 규약과 탐지 스크립트 | A09-Core |
+## 2. 단계 (MODULE_DEPENDENCIES·A12 통합 순서)
 
-## 3. 기술 선택 (작성자 제안, 검토 필요)
-
-- Python 3.12, Django 5.2 LTS, DRF 3.16, psycopg 3, gunicorn, pytest·pytest-django, ruff, mypy(django-stubs)
-- Node 22, React 19, Vite, TypeScript, Vitest, React Testing Library
-- PostgreSQL 17 (alpine 이미지), nginx(alpine)로 프론트 정적 파일 제공 + `/api/` 프록시 → 같은 origin이라 CORS 불필요
-- API 기준 경로 `/api/v1` (OpenAPI `servers`)
-
-## 4. 감사 지적 처리 (A00에 직접 필요한 것)
-
-| 지적 | A00 조치 |
-|---|---|
-| AUD-P1-03 환경별 쿠키 | 세션·CSRF 쿠키 이름에 환경 접두사(`aibw_test_…`) |
-| AUD-P2-03 오류 코드 | 공통 오류 코드 목록과 DRF 오류 변환기. 모듈 코드는 `Axx_` 접두사 |
-| AUD-P1-06 Stub 규약 | Stub 표식·위치 규칙과 탐지 스크립트(STAGING 모드에서 실패) |
-| AUD-P1-13 A00 범위 | 이 계획서 2절과 6절의 소유 표 |
-| 사용자 모델 지정 | 첫 Migration 전에 UUID 기본 키 사용자 모델(`accounts.User`, role ADMIN/USER, AUD-06) |
-
-AUD-P1-01·02·04·05는 해당 모듈(A07·A10·A03·A05) 착수 전에 닫는다.
-
-## 5. 단계별 파일
-
-1. **계약** (A00): `docs/contracts/openapi.yaml`에 `GET /health`(`A00_get_health`, 인증 불필요) 추가, `schemas/ServiceHealth.json` 신규, `MODULE_CONTRACTS.md`에 공통 오류 코드 표.
-2. **백엔드** (`backend/`): `pyproject.toml`, `requirements*.txt`, `manage.py`, `config/{settings,urls,wsgi,asgi}.py`, `shared/{errors,trace,logging,health}.py`, `apps/accounts/`(사용자 모델·Migration), 테스트, `Dockerfile`.
-3. **프론트** (`frontend/`): Vite 설정(개발 프록시), `src/app/`(App, ErrorBoundary), `src/shared/api/`(client, types), `src/modules/`(빈 자리), 테스트, `Dockerfile`, `nginx.conf`.
-4. **인프라**: `compose.yaml`, `compose.test.yaml`, `.env.test.example`, `scripts/make_env_test.py`(로컬 `.env.test` 생성, Git 제외), `.gitignore`, `.dockerignore`.
-5. **검사**: `tests/contract/`(OpenAPI·스키마 정적 검사), `scripts/check_stubs.py`, `scripts/check.sh`, `.github/workflows/ci.yml`.
-6. **보고**: `Test Report/build-log-2026-12-12.md`, 검토 후 `Test Report/2026-12-12-review.md`.
-
-## 6. 경로 소유 (A00 기준, CODEOWNERS로 옮길 수 있는 형태)
-
-| 경로 | 소유 | 비고 |
+| 단계 | 모듈 | 핵심 산출물 |
 |---|---|---|
-| `backend/config/`, `backend/shared/`, `frontend/src/app/`, `frontend/src/shared/` | A00 | 모듈 등록 연결 지점은 A01(프론트)·각 모듈(백엔드 App) PR에서 승인 후 변경 |
-| `backend/apps/accounts/` | A10 (A00이 모델만 선점) | |
-| `backend/apps/<module>/`, `frontend/src/modules/<module>/` | 해당 모듈 | |
-| `compose*.yaml`, `infra/`, `scripts/`, `.github/` | A00 → A12 | |
-| `tests/contract/` | A00 | 모듈별 계약 시험 추가는 해당 모듈 |
-| `docs/contracts/` | A00 관리, 변경은 사용자 승인 | |
+| S1 | A10 인증, A01 작업 공간, A04 변환, A09-Core | 로그인·세션·CSRF·환경설정·OAuth 연결 틀 / 레이아웃·메뉴·모듈 등록 / 공통 TS 변환기(브라우저·서버) / 작업 테이블·worker·상태 전이·재시도 |
+| S2 | A03 게시글, A05 Drive | 게시글·분류·태그·검색·임시 저장·읽기 캐시·가져오기 / Drive 어댑터·동기화·버전 |
+| S3 | A06 자료 | 업로드·자산·참고 자료·게시글 연결 |
+| S4 | A02 편집기, A07 발행, A08 그래프 | Tiptap 편집·Markdown·미리보기·자동 저장 / GitHub 어댑터·발행·철회 / 관계·그래프 |
+| S5 | A09-Orchestration, A11 관리, A12 통합 | 저장·발행·삭제 워크플로 / 관리·모니터링·알림 / STAGING·PROD Compose, 백업·복원·배포 스크립트, E2E |
 
-## 7. 검증 항목
+각 단계: ① 계약 보강(그 단계 모듈의 남은 감사 지적을 작성자 제안으로 닫음) → ② 구현(모듈별 병렬, 자기 폴더만) → ③ 통합 검증(check.sh, Docker TEST, E2E) → ④ 독립 검토 → ⑤ 수정 → 로컬 커밋.
 
-| ID | 항목 | 방법 |
+## 3. 공통 규칙 (모든 모듈 에이전트가 따름)
+
+### 폴더와 소유
+- 백엔드: `backend/apps/<app>/` — accounts(A10), posts(A03), converter(A04), drive(A05), assets(A06), publish(A07), graph(A08), jobs(A09), adminops(A11). 앱은 이미 `INSTALLED_APPS`와 `config/urls.py`(`api/v1/`)에 등록돼 있다. 공통 파일(`config/`, `shared/`)은 바꾸지 않는다. 필요하면 보고한다.
+- 프론트: `frontend/src/modules/<a01..a11>/`. 화면 등록은 A01이 만든 레지스트리(`frontend/src/app/registry`)에 모듈별 등록 파일 하나로 한다.
+- 공통 변환기: `packages/converter/` (A04 소유, TypeScript, DOM 의존 없음). 프론트는 별칭 `@aibw/converter`로 쓰고, 백엔드는 빌드된 CLI(`packages/converter/dist/cli.mjs`)를 Node 하위 프로세스로 호출한다(AUD-02, 작성자 선택: 실행 프로세스 방식).
+- 계약 파일(`docs/contracts/`)은 단계 ①에서만 바꾼다. 구현 중 계약 변경이 필요하면 보고한다.
+
+### 모듈 간 호출 (AUD-P1-06)
+- 다른 모듈은 `apps/<app>/interfaces.py`의 공개 함수·`Protocol`·`dataclass`로만 부른다. 다른 앱의 모델·테이블을 직접 import해 쓰지 않는다(읽기 전용 FK 참조는 허용, 삭제 동작은 PROTECT 기본).
+- 다단계 작업은 A09-Core의 `enqueue(JobRequest)`와 `register_handler(kind, handler)`를 쓴다. A09-Core는 다른 모듈을 import하지 않는다.
+
+### 외부 서비스 (Google Drive, GitHub, Google 로그인)
+- 각 모듈은 외부 호출을 어댑터 `Protocol` 뒤에 둔다: `apps/drive/adapters/`, `apps/publish/adapters/`, `apps/accounts/oauth/`.
+- 실제 어댑터(`google_*.py`, `github_*.py`)를 공식 API 규격대로 작성한다. 실제 계정 시험은 사용자가 시험 계정을 준비한 뒤 STAGING에서 한다(D-14).
+- TEST 환경용 시험 어댑터(`fake_*.py`)는 계약을 끝까지 구현한 대체물이다(파일 시스템·DB에 저장, 실패 주입 가능). 설정 `AIBW_EXTERNAL_MODE=fake|real`. **fake는 APP_ENV=TEST에서만 허용**하고 STAGING·PROD는 시작 시 거부한다. fake는 Stub이 아니므로 `STUB:` 표식을 달지 않는다(MODULE_CONTRACTS 7절에 규칙 추가).
+
+### 데이터·계약
+- 모든 HTTP 응답은 OpenAPI의 해당 스키마와 일치해야 하며, 모듈마다 응답 계약 시험(`docs/contracts/schemas`로 검증)을 둔다.
+- 오류는 `shared.errors`의 공통 코드 또는 `Axx_` 모듈 코드(`AppError`)만 쓴다.
+- 변경 요청은 `idempotency_key`·`base_revision` 규칙(MODULE_CONTRACTS 4절)을 따른다. 소유자 검사는 서버에서 한다(실제 사용자 1명이어도 유지, AUD-06).
+- 시각은 timezone-aware, 응답은 ISO 8601.
+
+### 시험
+- 백엔드는 실제 PostgreSQL(`compose.testdb.yaml`, 127.0.0.1:55480). 병렬 작업 충돌을 피하려고 에이전트마다 `POSTGRES_DB=aibw_test_<app>`을 쓴다(시험 DB 이름이 `test_aibw_test_<app>`이 됨).
+- 픽스처가 최종 상태를 손으로 주입해 실제 상태 전이를 건너뛰지 않는다. 핵심 흐름은 실제 API 호출로 상태를 만든다.
+- 각 모듈 기획서 §4의 `Axx-Rxx`마다 시험 이름이나 docstring에 ID를 적는다.
+- 프론트는 Vitest + Testing Library. 화면은 빈·긴 이름·오류·로딩 상태를 포함한다. 한국어 문구, `word-break: keep-all`, 버튼 44px 이상, 390px에서 가로 넘침 없음.
+
+### 기술 선택 (작성자 제안, 검토 필요)
+- 프론트: React Router 7, TanStack Query 5, Tiptap(StarterKit·Table·Image·CodeBlockLowlight 등), KaTeX, Mermaid, @xyflow/react(그래프)
+- 변환기: TypeScript, `markdown-it`(Markdown → 토큰) + 자체 Tiptap JSON 매핑, 자체 Markdown 직렬화기
+- 작업 실행: PostgreSQL 작업 테이블 + `python manage.py run_worker`(Compose `worker` 서비스), `SELECT … FOR UPDATE SKIP LOCKED`
+- GitHub 인증: GitHub OAuth App(`repo` 범위)으로 저장소 목록·발행(AUD-P1-20, 미확정 B-02의 작성자 제안)
+- E2E: Playwright(설치된 Chrome 또는 CI의 Chromium)
+
+## 4. 남은 감사 지적을 닫는 위치
+
+| 지적 | 단계 | 담당 |
 |---|---|---|
-| TS-01 | 백엔드 lint·타입 | `ruff check`, `mypy` |
-| TS-02 | 백엔드 단위 시험 (PostgreSQL) | pytest: 오류 변환(401/403/404/405/422/500), Trace ID 생성·전달·위조 거부, 로그 JSON·비밀값 가림, 상태 API |
-| TS-03 | 응답 계약 | 상태 API와 오류 응답을 `docs/contracts/schemas`로 검증 |
-| TS-04 | 계약 정적 검사 | OpenAPI validator, 스키마 메타 검사, `$ref` 해석 |
-| TS-05 | 프론트 타입·시험·빌드 | `tsc --noEmit`, Vitest(클라이언트 오류 해석, CSRF 헤더, 화면의 성공/실패 표시), `vite build` |
-| TS-06 | 실제 HTTP 통합 | Docker TEST에서 `127.0.0.1:18080` → nginx → Django → PostgreSQL. 상태 API 200, 없는 경로 404 JSON, Trace ID 헤더 |
-| TS-07 | 환경 격리 기본 | 포트가 127.0.0.1에만 묶임, DB 포트 비공개, 쿠키 이름 접두사, `.env.test` Git 제외 |
-| TS-08 | 첫 Migration | 빈 DB에 `migrate` 성공, 사용자 모델 UUID 기본 키 |
-| TS-09 | Stub 탐지 | TEST 모드 통과, STAGING 모드에서 표식 있으면 실패 |
-| TS-10 | 의존성 취약점 | `pip-audit`, `npm audit --audit-level=high` |
-| TS-11 | 화면 확인 | 데스크톱·390px 스크린샷으로 상태 화면 확인(한글 줄바꿈, 실패 상태 표시) |
+| AUD-P1-02 외부 연결 시작·CSRF, AUD-P1-20 GitHub 인증, AUD-P2-29 인증 세부 | S1 | A10 |
+| AUD-P1-09 노드·서식 목록·손실 등급, AUD-P2-23 HTML 정화 | S1 | A04 |
+| AUD-P1-07 작업 접수 포트, AUD-P1-19 사용자 확인 입력, AUD-P2-26 작업 계약 | S1 | A09-Core |
+| AUD-P2-09 화면 등록 타입, AUD-P2-05 조회 계약 | S1 | A01 |
+| AUD-P1-04 revision·409, AUD-P1-12 동기화 주체·중간 임시본, AUD-P2-02·06·11·14 | S2 | A03 |
+| AUD-P1-05 Drive 원본 파일 스키마, AUD-P1-17 폴더·Picker, AUD-P1-18 재연결 | S2 | A05 |
+| AUD-P2-07 자산 사용 기록, AUD-P2-24 내려받기 | S3 | A06 |
+| AUD-P1-11 Markdown 모드 자동 저장, AUD-P2-10 복구 버퍼, AUD-P2-12 | S4 | A02 |
+| AUD-P1-01 발행 요청 계약, AUD-P2-25 PR 닫힘, AUD-P2-28 | S4 | A07 |
+| AUD-P2-27 관계·그래프 계약 | S4 | A08 |
+| AUD-P1-08 삭제 절차 나머지, AUD-P2-21·30·31, AUD-P2-19 커버리지 | S5 | A09·A11·A12 |
 
-## 8. 하지 않는 것
+## 5. Git
 
-Push, Release, 운영(PROD) 환경 생성, 외부 API 호출, 실제 비밀값 사용.
+- 브랜치 `feature/mvp-a-modules`에서 단계마다 로컬 커밋한다. 에이전트는 병합하지 않는다.
+- 전체 완료 후 Push하고 PR 하나를 만들어 사용자에게 보여 준다. 병합은 사용자가 한다.
+
+## 6. 하지 않는 것·한계
+
+- 운영(PROD) 데이터 생성·변경, 운영 배포·복원 실행(AUD-12: 스크립트만 작성하고 TEST·STAGING에서 시험).
+- 실제 Google·GitHub 계정 시험: 시험 계정이 없으므로 실제 어댑터는 작성·단위 시험(HTTP 모의)까지 하고, 실계정 시험(INT-04·07·20 등)은 "미검증"으로 기록한다.
+- 운영 OS 사용자 격리(AUD-03): 절차서와 검증 스크립트를 작성하고, 실제 OS 사용자 생성은 사용자가 한다.

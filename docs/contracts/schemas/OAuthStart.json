@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/OAuthStart.json",
+  "title": "OAuthStart",
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": "string",
+      "enum": [
+        "GOOGLE_LOGIN",
+        "GOOGLE_DRIVE",
+        "GITHUB"
+      ]
+    },
+    "authorization_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Provider authorization URL including state and PKCE challenge. The browser navigates to it (top-level). Never contains client secrets or tokens."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The state is single use and expires at this time (10 minutes)."
+    }
+  },
+  "required": [
+    "provider",
+    "authorization_url",
+    "expires_at"
+  ],
+  "additionalProperties": false
+}

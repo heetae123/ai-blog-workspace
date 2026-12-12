@@ -8,3 +8,4 @@ djangorestframework-stubs==3.18.2
 jsonschema==4.26.0
 pip-audit==2.10.1
 types-jsonschema==4.26.0.20261006
+referencing==0.37.0

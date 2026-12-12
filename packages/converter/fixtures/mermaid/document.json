@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "mermaid",
+        "attrs": {
+          "code": "graph TD\n  A[시작] --> B{선택}"
+        }
+      }
+    ]
+  },
+  "asset_ids": []
+}

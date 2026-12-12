@@ -30,13 +30,30 @@ _KV_SECRET = re.compile(
     r"(?P<key>(?:password|passwd|token|secret|api[_-]?key|authorization))(?P<sep>\s*[=:]\s*)(?:Bearer\s+)?\S+",
     re.IGNORECASE,
 )
+# ``Authorization: token ghp_x`` / ``Basic abc``: the scheme word hides the value from _KV_SECRET.
+_AUTH_SCHEME = re.compile(
+    r"(?P<key>authorization)(?P<sep>\s*[=:]\s*)(?:Bearer|token|Basic)\s+\S+", re.IGNORECASE
+)
+# JSON / dict-repr keys such as "access_token": "x" or 'refresh_token': 'x'.
+_JSON_SECRET = re.compile(
+    r"""(?P<key>["'][^"'\s]*(?:password|passwd|token|secret|api[_-]?key|authorization|cookie|session)[^"'\s]*["'])"""
+    r"""(?P<sep>\s*:\s*)(?:"[^"]*"|'[^']*'|[^\s,}\]]+)""",
+    re.IGNORECASE,
+)
+_COOKIE_HEADER = re.compile(r"(?P<key>(?:set-)?cookie)(?P<sep>\s*:\s*)[^\r\n]*", re.IGNORECASE)
 _BEARER = re.compile(r"Bearer\s+\S+", re.IGNORECASE)
+# Bare provider tokens (GitHub classic / fine-grained) wherever they appear.
+_BARE_TOKEN = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,})")
 
 
 def redact_text(text: str) -> str:
     """Mask secret-looking values in free text (message / traceback)."""
+    text = _COOKIE_HEADER.sub(lambda m: f"{m['key']}{m['sep']}{REDACTED}", text)
+    text = _AUTH_SCHEME.sub(lambda m: f"{m['key']}{m['sep']}{REDACTED}", text)
+    text = _JSON_SECRET.sub(lambda m: f'{m["key"]}{m["sep"]}"{REDACTED}"', text)
     text = _KV_SECRET.sub(lambda m: f"{m['key']}{m['sep']}{REDACTED}", text)
-    return _BEARER.sub(f"Bearer {REDACTED}", text)
+    text = _BEARER.sub(f"Bearer {REDACTED}", text)
+    return _BARE_TOKEN.sub(REDACTED, text)
 
 
 def _is_secret_key(key: str) -> bool:

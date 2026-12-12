@@ -1,0 +1,38 @@
+[
+  {
+    "severity": "WARNING",
+    "code": "A04_UNDERLINE_DROPPED",
+    "path": "/doc/content/0/content/1",
+    "message": "Markdown에는 밑줄이 없어 밑줄을 빼고 글자만 냈습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_HARD_BREAK_DROPPED",
+    "path": "/doc/content/1/content/1",
+    "message": "제목 안의 줄바꿈을 공백으로 바꿨습니다."
+  },
+  {
+    "severity": "WARNING",
+    "code": "A04_TABLE_CELL_FLATTENED",
+    "path": "/doc/content/2/content/1/content/0",
+    "message": "표 칸의 여러 문단을 <br>로 이어 붙였습니다."
+  },
+  {
+    "severity": "INFO",
+    "code": "A04_WHITESPACE_NORMALIZED",
+    "path": "/doc/content/3",
+    "message": "빈 문단이나 서식 경계의 공백을 정리했습니다."
+  },
+  {
+    "severity": "INFO",
+    "code": "A04_WHITESPACE_NORMALIZED",
+    "path": "/doc/content/4",
+    "message": "빈 문단이나 서식 경계의 공백을 정리했습니다."
+  },
+  {
+    "severity": "INFO",
+    "code": "A04_WHITESPACE_NORMALIZED",
+    "path": "/doc/content/5",
+    "message": "빈 문단이나 서식 경계의 공백을 정리했습니다."
+  }
+]
