@@ -12,9 +12,10 @@
       "type": "integer",
       "minimum": 0
     },
-    "hash": {
+    "content_hash": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}$"
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Document content hash: SHA-256 of the RFC 8785 canonical JSON of the normalized Document (same value as ConversionResult.output_hash of a JSON to JSON conversion). Never a hash of file bytes."
     },
     "document": {
       "$ref": "Document.json"
@@ -27,17 +28,53 @@
       "type": "string",
       "enum": [
         "DB",
+        "VERIFIED_CACHE",
         "DRIVE"
-      ]
+      ],
+      "description": "Where this body was actually read from: DB = unsynced draft snapshot, VERIFIED_CACHE = last Drive-verified read cache, DRIVE = fetched from the Drive original in this request."
+    },
+    "verified_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "recheck": {
+      "type": "string",
+      "enum": [
+        "RECHECKED",
+        "NOT_RECHECKED",
+        "RECHECK_FAILED",
+        "REMOTE_CHANGED"
+      ],
+      "description": "Only for VERIFIED_CACHE. RECHECKED = the Drive original still matches the cache; NOT_RECHECKED = not asked (recheck=false); RECHECK_FAILED = Drive could not be reached or authorized; REMOTE_CHANGED = the Drive original differs from the cache (resolve through Drive sync review)."
     }
   },
   "required": [
     "post_id",
     "revision",
-    "hash",
+    "content_hash",
     "document",
     "saved_at",
     "source"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "const": "VERIFIED_CACHE"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "then": {
+        "required": [
+          "verified_at",
+          "recheck"
+        ]
+      }
+    }
+  ]
 }

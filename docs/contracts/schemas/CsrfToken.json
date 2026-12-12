@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/CsrfToken.json",
+  "title": "CsrfToken",
+  "type": "object",
+  "properties": {
+    "csrf_token": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Value to send in the X-CSRFToken header. Same token as the aibw_<env>_csrftoken cookie set by this response (masked form). Rotated at login; re-read after POST /auth/login."
+    },
+    "header_name": {
+      "const": "X-CSRFToken"
+    }
+  },
+  "required": [
+    "csrf_token",
+    "header_name"
+  ],
+  "additionalProperties": false
+}

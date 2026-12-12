@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PostDeletionPlan.json",
+  "title": "PostDeletionPlan",
+  "description": "What a permanent delete of one post will remove and keep, plus the one-time confirmation token for POST /jobs (POST_DELETE).",
+  "type": "object",
+  "properties": {
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "trashed": {
+      "type": "boolean"
+    },
+    "unsynced": {
+      "type": "boolean",
+      "description": "True when the current revision is not verified in Drive; that text exists only locally and is deleted too."
+    },
+    "resume": {
+      "type": "boolean",
+      "description": "True when an earlier POST_DELETE passed its commit point without finishing; a new job continues it."
+    },
+    "drive": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "string",
+          "enum": [
+            "NONE",
+            "PRESENT"
+          ],
+          "description": "PRESENT when A05 has a file mapping for the post."
+        },
+        "connection_status": {
+          "type": "string",
+          "enum": [
+            "NOT_CONNECTED",
+            "CONNECTED",
+            "REAUTH_REQUIRED",
+            "ERROR"
+          ]
+        },
+        "version_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "files",
+        "connection_status",
+        "version_count"
+      ],
+      "additionalProperties": false
+    },
+    "publications": {
+      "type": "array",
+      "items": {
+        "$ref": "PublishStatus.json"
+      },
+      "description": "Publish records of the post (kept after deletion). GitHub files are not touched by POST_DELETE; removable_paths is the input of a separate GITHUB_UNPUBLISH."
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "relations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "asset_usages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exclusive_assets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Assets used by this post only. They stay in the asset library."
+        },
+        "reference_links": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "relations",
+        "asset_usages",
+        "exclusive_assets",
+        "reference_links"
+      ],
+      "additionalProperties": false
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "NOT_TRASHED",
+              "PUBLISH_ACTIVE",
+              "DELETE_ACTIVE"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "confirm_token": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "One-time token bound to owner, post and revision; null while blockers exist."
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "post_id",
+    "title",
+    "revision",
+    "trashed",
+    "unsynced",
+    "resume",
+    "drive",
+    "publications",
+    "counts",
+    "blockers",
+    "confirm_token",
+    "expires_at"
+  ],
+  "additionalProperties": false
+}

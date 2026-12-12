@@ -1,0 +1,20 @@
+[
+  {
+    "severity": "INFO",
+    "code": "A04_WHITESPACE_NORMALIZED",
+    "path": "/doc/content/3",
+    "message": "빈 문단이나 서식 경계의 공백을 정리했습니다."
+  },
+  {
+    "severity": "INFO",
+    "code": "A04_WHITESPACE_NORMALIZED",
+    "path": "/doc/content/4",
+    "message": "빈 문단이나 서식 경계의 공백을 정리했습니다."
+  },
+  {
+    "severity": "INFO",
+    "code": "A04_WHITESPACE_NORMALIZED",
+    "path": "/doc/content/5",
+    "message": "빈 문단이나 서식 경계의 공백을 정리했습니다."
+  }
+]

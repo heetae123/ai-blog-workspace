@@ -14,7 +14,8 @@
     },
     "source_hash": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}$"
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256 of the source: RFC 8785 (JCS) canonical JSON of the Document for JSON sources; UTF-8 bytes of the Markdown text after CRLF/CR -> LF for Markdown sources."
     },
     "document": {
       "$ref": "Document.json"
@@ -27,12 +28,88 @@
       "items": {
         "$ref": "Warning.json"
       }
+    },
+    "converter_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+\\+schema\\.[0-9]+$",
+      "description": "<semver of packages/converter>+schema.<Document.schema_version>, for example 1.0.0+schema.1."
+    },
+    "output_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256 of the output computed the same way (canonical Document or UTF-8 content). Present exactly when blocked is false."
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "DEFAULT",
+        "GITHUB_REPOSITORY_VIEW"
+      ]
+    },
+    "blocked": {
+      "type": "boolean",
+      "description": "True when any warning has severity BLOCKING. Then document, content and output_hash are omitted."
     }
   },
   "required": [
     "target",
+    "profile",
     "source_hash",
-    "warnings"
+    "warnings",
+    "blocked",
+    "converter_version"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "blocked": {
+            "const": false
+          }
+        },
+        "required": [
+          "blocked"
+        ]
+      },
+      "then": {
+        "required": [
+          "output_hash"
+        ],
+        "if": {
+          "properties": {
+            "target": {
+              "const": "JSON"
+            }
+          },
+          "required": [
+            "target"
+          ]
+        },
+        "then": {
+          "required": [
+            "document"
+          ],
+          "properties": {
+            "content": false
+          }
+        },
+        "else": {
+          "required": [
+            "content"
+          ],
+          "properties": {
+            "document": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "document": false,
+          "content": false,
+          "output_hash": false
+        }
+      }
+    }
+  ]
 }

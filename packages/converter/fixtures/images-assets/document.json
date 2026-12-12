@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "image",
+        "attrs": {
+          "asset_id": "0b1c2d3e-0000-4000-8000-000000000001",
+          "src": null,
+          "alt": "대체 글",
+          "title": "그림 제목"
+        }
+      },
+      {
+        "type": "image",
+        "attrs": {
+          "asset_id": "0b1c2d3e-0000-4000-8000-000000000002",
+          "src": null,
+          "alt": "",
+          "title": null
+        }
+      },
+      {
+        "type": "attachment",
+        "attrs": {
+          "asset_id": "0b1c2d3e-0000-4000-8000-000000000003",
+          "name": "보고서.pdf"
+        }
+      }
+    ]
+  },
+  "asset_ids": [
+    "0b1c2d3e-0000-4000-8000-000000000001",
+    "0b1c2d3e-0000-4000-8000-000000000002",
+    "0b1c2d3e-0000-4000-8000-000000000003"
+  ]
+}

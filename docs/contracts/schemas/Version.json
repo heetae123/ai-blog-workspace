@@ -8,27 +8,48 @@
       "type": "integer",
       "minimum": 0
     },
-    "hash": {
+    "content_hash": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}$"
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Document content hash: SHA-256 of the RFC 8785 canonical JSON of the normalized Document (same value as ConversionResult.output_hash of a JSON to JSON conversion). Never a hash of file bytes."
     },
-    "kind": {
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "IMPORTANT",
+          "PUBLISHED"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "note": {
       "type": "string",
-      "enum": [
-        "AUTO",
-        "IMPORTANT",
-        "PUBLISHED"
-      ]
+      "maxLength": 200
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 250,
+      "description": "Post title at that revision."
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
     },
     "created_at": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "When the snapshot was preserved."
     }
   },
   "required": [
     "revision",
-    "hash",
-    "kind",
+    "content_hash",
+    "labels",
+    "title",
+    "size_bytes",
     "created_at"
   ],
   "additionalProperties": false

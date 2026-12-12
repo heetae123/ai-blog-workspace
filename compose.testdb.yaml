@@ -1,0 +1,14 @@
+# Throwaway PostgreSQL for backend unit tests (pytest creates test_aibw_test itself).
+# Matches backend/testenv.py defaults; loopback only; test-only credentials, not secrets.
+#   docker compose -p aibw-testdb -f compose.testdb.yaml up -d
+services:
+  testdb:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: aibw_test
+      POSTGRES_USER: aibw_test
+      POSTGRES_PASSWORD: aibw-test-only
+    ports:
+      - "127.0.0.1:55480:5432"
+    tmpfs:
+      - /var/lib/postgresql/data

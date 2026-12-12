@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ServiceHealth.json",
+  "title": "ServiceHealth",
+  "description": "A00 liveness/readiness for the local service. No secrets, no host metrics (A11 Health covers admin detail).",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "OK",
+        "DEGRADED"
+      ]
+    },
+    "db": {
+      "type": "string",
+      "enum": [
+        "OK",
+        "FAILED"
+      ]
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "TEST",
+        "STAGING",
+        "PROD"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "status",
+    "db",
+    "environment",
+    "version",
+    "checked_at"
+  ],
+  "additionalProperties": false
+}

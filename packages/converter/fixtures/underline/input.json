@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "text", "text": "밑줄 " },
+          { "type": "text", "text": "강조", "marks": [{ "type": "underline" }, { "type": "bold" }] },
+          { "type": "text", "text": " 끝" }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": { "level": 2 },
+        "content": [
+          { "type": "text", "text": "제목" },
+          { "type": "hardBreak" },
+          { "type": "text", "text": "둘째 줄" }
+        ]
+      },
+      {
+        "type": "table",
+        "content": [
+          { "type": "tableRow", "content": [{ "type": "tableHeader", "attrs": { "align": null }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "머리" }] }] }] },
+          { "type": "tableRow", "content": [{ "type": "tableCell", "attrs": { "align": null }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "하나" }] }, { "type": "paragraph", "content": [{ "type": "text", "text": "둘" }] }] }] }
+        ]
+      },
+      { "type": "paragraph" },
+      { "type": "paragraph" },
+      { "type": "paragraph", "content": [{ "type": "text", "text": " 공백 ", "marks": [{ "type": "bold" }] }] }
+    ]
+  },
+  "asset_ids": []
+}

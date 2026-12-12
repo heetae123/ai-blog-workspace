@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/VersionRestore.json",
+  "title": "VersionRestore",
+  "type": "object",
+  "properties": {
+    "base_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The post revision the user is looking at. 409 REVISION_CONFLICT when it is not the current revision."
+    },
+    "preserve_current": {
+      "type": "boolean",
+      "default": true,
+      "description": "Preserve the current revision as an IMPORTANT version before restoring."
+    },
+    "idempotency_key": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Client-generated key. Same key + same request returns the first result; same key + different request is 409 DUPLICATE_REQUEST. Kept 24 hours."
+    }
+  },
+  "required": [
+    "base_revision",
+    "idempotency_key"
+  ],
+  "additionalProperties": false
+}

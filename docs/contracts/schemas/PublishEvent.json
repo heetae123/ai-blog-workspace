@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishEvent.json",
+  "title": "PublishEvent",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string",
+      "description": "Post title at the time of the event."
+    },
+    "destination_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "destination_label": {
+      "type": "string",
+      "description": "owner/repo@branch"
+    },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "PUBLISH",
+        "UNPUBLISH"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "DIRECT",
+        "PR"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "PUBLISHED",
+        "PR_OPENED",
+        "PR_MERGED",
+        "PR_CLOSED",
+        "UNPUBLISHED",
+        "FAILED",
+        "CANCELLED",
+        "EXTERNAL_REMOVED",
+        "EXTERNAL_MODIFIED"
+      ],
+      "description": "One row per fact: job end (PUBLISHED, PR_OPENED, UNPUBLISHED, FAILED, CANCELLED) or refresh finding (PR_MERGED, PR_CLOSED, EXTERNAL_REMOVED, EXTERNAL_MODIFIED)."
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\\\s]+$"
+    },
+    "commit_sha": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pr_number": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pr_url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "file_url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "job_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "post_id",
+    "title",
+    "destination_id",
+    "destination_label",
+    "operation",
+    "mode",
+    "outcome",
+    "revision",
+    "path",
+    "commit_sha",
+    "pr_number",
+    "pr_url",
+    "file_url",
+    "job_id",
+    "error_code",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

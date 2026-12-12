@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/RelationPatch.json",
+  "title": "RelationPatch",
+  "type": "object",
+  "description": "Partial update. Endpoints cannot be replaced (delete and create instead).",
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "PRE_REQUISITE",
+        "SUBCONCEPT",
+        "RELATED",
+        "TOOL"
+      ]
+    },
+    "label": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 50
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "note": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 500
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reverse": {
+      "const": true,
+      "description": "Swap source and target (directed types only, 422 for RELATED)."
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "minProperties": 1
+}

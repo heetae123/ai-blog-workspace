@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": "python"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "def hello():\n    print(\"안녕\")"
+          }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": null
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "언어 없는 코드"
+          }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": "md"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "```\n백틱을 포함한 코드\n```"
+          }
+        ]
+      }
+    ]
+  },
+  "asset_ids": []
+}

@@ -25,12 +25,69 @@
           "type": "null"
         }
       ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "CONNECTED",
+        "REAUTH_REQUIRED",
+        "ERROR",
+        "NOT_CONNECTED"
+      ]
+    },
+    "account_label": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 254
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "External account shown to the user (Google email or GitHub login). Null when NOT_CONNECTED."
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "Scopes actually granted by the provider. Empty when NOT_CONNECTED."
+    },
+    "connected_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(A\\d\\d_[A-Z0-9_]+|[A-Z_]+)$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last failure code when status is REAUTH_REQUIRED or ERROR, otherwise null."
     }
   },
   "required": [
     "provider",
     "connected",
-    "last_checked_at"
+    "last_checked_at",
+    "status",
+    "account_label",
+    "scopes",
+    "connected_at",
+    "error_code"
   ],
   "additionalProperties": false
 }

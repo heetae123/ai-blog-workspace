@@ -1,0 +1,29 @@
+# Secrets and local environment files (never commit real values)
+.env
+.env.*
+!.env.*.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+frontend/dist/
+coverage/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+backend/var/
+# Release records are written per machine by scripts/ops/deploy.sh (STAGING) and read by the PROD
+# deploy; keeping them out of Git keeps the "clean working tree" pre-check meaningful.
+docs/ops/releases/*.json

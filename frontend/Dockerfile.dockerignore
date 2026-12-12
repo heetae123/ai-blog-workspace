@@ -1,0 +1,11 @@
+# Used by BuildKit for frontend/Dockerfile (context = repository root).
+**
+!frontend/
+!packages/converter/
+**/node_modules
+frontend/dist
+frontend/tools
+**/.env*
+packages/converter/dist
+packages/converter/tests
+packages/converter/fixtures

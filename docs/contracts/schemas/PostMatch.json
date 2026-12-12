@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PostMatch.json",
+  "title": "PostMatch",
+  "type": "object",
+  "description": "Search match display data (AUD-P2-14). Segments are plain text; the client escapes them.",
+  "properties": {
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "TITLE",
+          "TAG",
+          "CATEGORY",
+          "BODY"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Where the search terms matched."
+    },
+    "title": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "hit"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The whole title split into plain-text segments; hit marks matched parts. Empty when the title is empty."
+    },
+    "snippet": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "hit"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 40,
+      "description": "Plain-text excerpt (at most 160 characters in total) around the first body match; empty when the body did not match. Render as text, never as HTML."
+    }
+  },
+  "required": [
+    "fields",
+    "title",
+    "snippet"
+  ],
+  "additionalProperties": false
+}

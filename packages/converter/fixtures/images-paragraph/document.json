@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "앞 글"
+          }
+        ]
+      },
+      {
+        "type": "image",
+        "attrs": {
+          "asset_id": "0b1c2d3e-0000-4000-8000-000000000001",
+          "src": null,
+          "alt": "하나",
+          "title": null
+        }
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "뒤 글"
+          }
+        ]
+      }
+    ]
+  },
+  "asset_ids": [
+    "0b1c2d3e-0000-4000-8000-000000000001"
+  ]
+}

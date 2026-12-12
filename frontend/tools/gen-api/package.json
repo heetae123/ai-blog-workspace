@@ -1,0 +1,11 @@
+{
+  "name": "gen-api",
+  "private": true,
+  "version": "0.0.0",
+  "description": "OpenAPI type generator. Separate package because openapi-typescript needs the TypeScript 5 JS API while the app uses TypeScript 7 (no JS API).",
+  "type": "module",
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

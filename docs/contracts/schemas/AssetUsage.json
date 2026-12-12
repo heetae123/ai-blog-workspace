@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AssetUsage.json",
+  "title": "AssetUsage",
+  "type": "object",
+  "description": "Where an asset is used (AUD-P2-07). Usage records are owned by A06 and written through the A03 asset usage sink.",
+  "properties": {
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "posts": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trashed": {
+            "type": "boolean"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "True when the post's current revision uses the asset. False = only an earlier revision did (does not block trashing)."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Last revision of that post that used the asset."
+          }
+        },
+        "required": [
+          "post_id",
+          "title",
+          "trashed",
+          "current",
+          "revision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "references": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "properties": {
+          "reference_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference_id",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "trashable": {
+      "type": "boolean",
+      "description": "True when DELETE /assets/{id} would succeed now (no current use, no FILE reference)."
+    }
+  },
+  "required": [
+    "asset_id",
+    "posts",
+    "references",
+    "trashable"
+  ],
+  "additionalProperties": false
+}

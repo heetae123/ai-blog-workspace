@@ -6,24 +6,65 @@
   "properties": {
     "nodes": {
       "type": "array",
+      "maxItems": 500,
       "items": {
-        "$ref": "Post.json"
+        "$ref": "GraphNode.json"
       }
     },
     "edges": {
       "type": "array",
+      "maxItems": 2000,
       "items": {
         "$ref": "Relation.json"
-      }
+      },
+      "description": "Only relations whose two endpoints are both in nodes."
     },
     "truncated": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "True when total_nodes or total_edges exceeds what was returned."
+    },
+    "total_nodes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Nodes in the requested scope before the limit."
+    },
+    "total_edges": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Relations in the requested scope before the limit."
+    },
+    "center_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "depth": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
     "nodes",
     "edges",
-    "truncated"
+    "truncated",
+    "total_nodes",
+    "total_edges",
+    "center_id",
+    "depth"
   ],
   "additionalProperties": false
 }

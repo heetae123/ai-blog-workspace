@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/JobSummary.json",
+  "title": "JobSummary",
+  "type": "object",
+  "description": "Counts for the caller's own jobs (header badge and home card).",
+  "properties": {
+    "active": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "PENDING + RUNNING + RETRYING"
+    },
+    "failed": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "FAILED within the retention window"
+    },
+    "review_required": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "active",
+    "failed",
+    "review_required",
+    "generated_at"
+  ],
+  "additionalProperties": false
+}

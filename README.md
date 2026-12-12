@@ -130,7 +130,8 @@ flowchart TD
 | 데이터 | 소유 모듈 | 저장 위치 |
 |---|---|---|
 | 게시글 식별자·분류·검색용 파생 텍스트·미동기화 본문 | A03 | PostgreSQL |
-| 원본·버전·파일 매핑 | A05 | Drive + PostgreSQL 매핑 |
+| 마지막 Drive 검증 본문 읽기 캐시(권위 저장소 아님, AUD-09) | A03 | 로컬(물리 위치 후속 설계) |
+| 원본(같은 파일 갱신)·중요/발행 버전·파일 매핑(AUD-08) | A05 | Drive + PostgreSQL 매핑 |
 | 업로드 staging·자료 관리 | A06 | 보호된 로컬 볼륨, Drive, PostgreSQL |
 | 발행 대상·commit/PR·버전 | A07 | PostgreSQL + GitHub 파생 파일 |
 | 관계 | A08 | PostgreSQL |
@@ -142,6 +143,32 @@ flowchart TD
 Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성공했다고 다른 쪽도 성공한 것으로 보지 않습니다.
 
 ---
+
+## 🛠️ 로컬 실행 (MVP-A, TEST)
+
+MVP-A 모듈 A01~A12가 모두 구현되어 있습니다(`feature/mvp-a-modules`). TEST 환경은 Google·Drive·GitHub를 가짜 어댑터로 대신하므로 실계정 없이 전체 흐름(글 작성 → Drive 저장 → GitHub 발행 → 영구 삭제 → 철회)을 돌려 볼 수 있습니다. 계획은 [`PLAN.md`](./PLAN.md), 결과는 [`build-log-mvp-a.md`](./Test%20Report/build-log-mvp-a.md)에 있습니다.
+
+```bash
+python scripts/make_env_test.py            # .env.test 생성 (TEST 전용 임의 값, Git 제외)
+docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test.yaml up -d --build
+# 브라우저: http://127.0.0.1:18580  ·  API: http://127.0.0.1:18580/api/v1/health
+docker compose -p aibw-test down           # 중지 (볼륨 유지)
+```
+
+백엔드 시험용 DB(실제 PostgreSQL, 시험 전용 계정, 데이터는 메모리에만):
+
+```bash
+docker compose -p aibw-testdb -f compose.testdb.yaml up -d   # 127.0.0.1:55480
+python -m venv backend/.venv && backend/.venv/Scripts/python -m pip install -r backend/requirements-dev.txt   # Linux·macOS는 .venv/bin/python
+(cd frontend && npm ci)
+```
+
+검사: `scripts/check.sh` (계약 정적 검사, Stub 표식, 변환기, 백엔드 ruff·mypy·Migration·pytest, 프론트 typecheck·lint·test·build), `scripts/check.sh --audit`은 의존성 취약점 검사까지 합니다. 백엔드 시험은 SQLite 대신 위의 실제 PostgreSQL을 씁니다.
+
+E2E(Playwright, 1280×800·390×844, 위 TEST 스택 대상): `cd tests/e2e && npm ci && PW_CHANNEL=chrome npx playwright test` — 자세한 것은 [`tests/e2e/README.md`](./tests/e2e/README.md). STAGING·PROD 배포·백업·복원은 [`docs/ops/RUNBOOK.md`](./docs/ops/RUNBOOK.md), 운영 격리는 [`docs/ops/PROD_ISOLATION.md`](./docs/ops/PROD_ISOLATION.md).
+
+- 포트는 모두 `127.0.0.1`에만 묶이며 DB와 백엔드는 밖으로 열지 않습니다. 세션·CSRF 쿠키 이름에 환경 접두사(`aibw_test_`)를 붙여 환경끼리 섞이지 않게 합니다.
+- STAGING·PROD 구성(`compose.staging.yaml`·`compose.prod.yaml`, 비밀은 파일로만)과 운영 스크립트는 준비되어 있습니다. 운영 OS 사용자 격리(AUD-03)는 `verify_isolation.sh`가 통과하기 전에는 PROD를 만들지 않습니다.
 
 ## 🪟 작업 공간 (A01)
 
@@ -171,7 +198,7 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 | **A02** | 문서 편집기 | Tiptap · 블록 + Markdown + 미리보기 · DB 자동 임시 저장 + Drive 원본 동기화 + 수동 GitHub 발행 | [📄](./docs/planning/A02_EDITOR.md) |
 | **A03** | 게시글·분류·검색 | 2단 카테고리 + 태그 · 본문 검색 · 휴지통·즐겨찾기·보관·복제 | [📄](./docs/planning/A03_POSTS.md) |
 | **A04** | 문서 변환 | JSON 단일 원본 · 손실 경고와 원본 보호 | [📄](./docs/planning/A04_CONVERTER.md) |
-| **A05** | Google Drive | ID 중심 + 제목 분류 · 중요·발행 버전 보존 + 자동 버전 수 제한 | [📄](./docs/planning/A05_GOOGLE_DRIVE.md) |
+| **A05** | Google Drive | ID 중심 + 제목 분류 · 같은 원본 갱신, 중요·발행 버전만 보존(감사 후 AUD-08로 변경) | [📄](./docs/planning/A05_GOOGLE_DRIVE.md) |
 | **A06** | 자료·첨부 | 파일 + URL + Drive 선택 · 공용 자료 보관함과 게시글 연결 | [📄](./docs/planning/A06_ASSETS_REFERENCES.md) |
 | **A07** | GitHub 발행 | 직접 commit과 PR 모두 지원 · 단일 활성 발행 대상(변경 가능) | [📄](./docs/planning/A07_GITHUB_PUBLISH.md) |
 | **A08** | 지식 그래프 | 수동 관계 종류 · 전체/분류/중심 그래프 · 관계 CRUD | [📄](./docs/planning/A08_KNOWLEDGE_GRAPH.md) |
@@ -182,6 +209,8 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 
 각 모듈 문서의 상태는 "핵심 사용자 결정 확정, 세부 기술 설계 제안(구현 전 계약 검토 필요)"이며, 구현과 테스트는 아직 실행하지 않았습니다.
 
+> **감사 후 사용자 결정 (2026-12-11):** 기획 감사([`docs/audit/`](./docs/audit/)) 뒤 12개 항목(AUD-01~12)을 확정했습니다. 발행물은 GitHub 저장소에서 직접 조회, 공통 TypeScript 변환기, 운영 OS 사용자 격리, 사용자 직접 병합, 저장소 목록·단일 Markdown 가져오기, 실제 사용자 1명, OAuth 게시 방식 검증, 같은 원본 갱신(자동 버전 사본 없음), 마지막 검증본 읽기 캐시, A09-Core 선행, 영구 삭제 시 GitHub 기본 유지, 운영 배포·복원 사용자 실행. 전문: [`AUDIT_FINAL_DECISIONS.md`](./docs/decisions/AUDIT_FINAL_DECISIONS.md).
+
 ---
 
 ## 📜 선행 계약
@@ -190,8 +219,8 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 
 | 계약 | 내용 |
 |---|---|
-| [`openapi.yaml`](./docs/contracts/openapi.yaml) | OpenAPI 3.1 · 경로 46개 · operation 62개 |
-| [`schemas/`](./docs/contracts/schemas/) | JSON Schema (Draft 2020-12) 50개: Post, Document, Job, DriveStatus, PublishStatus, Error 등 |
+| [`openapi.yaml`](./docs/contracts/openapi.yaml) | OpenAPI 3.1 · v0.3.0 · 경로 49개 · operation 66개 |
+| [`schemas/`](./docs/contracts/schemas/) | JSON Schema (Draft 2020-12) 56개: Post, Document, Job, DriveStatus, PublishStatus, Error 등 |
 | [`MODULE_CONTRACTS.md`](./docs/contracts/MODULE_CONTRACTS.md) | 모듈 간 계약 규칙: 목록·정렬, revision, 중복 키, 상태 의존 조건 |
 | [`module-registry.ts`](./docs/contracts/module-registry.ts) | A01 정적 Module Registry 타입 제안 |
 
@@ -205,6 +234,13 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 - JSON Schema 50개 모두 Draft 2020-12 메타 스키마 검사 통과
 - OpenAPI 전체 규격 validator, 실제 API 응답 검증, 구현·실행 테스트는 **아직 하지 않았습니다**
 
+**v0.2 재검사 (2026-12-11, 감사 후 결정 반영 뒤):**
+
+- `openapi-spec-validator` 오류 0, 경로 48개, operation 65개, operationId 중복 없음
+- JSON Schema 55개 모두 Draft 2020-12 메타 스키마 검사 통과, `$id` 중복 없음, 스키마 간 `$ref` 26개 미해결 0, 경로가 참조하는 컴포넌트 누락 0
+- 조건부 필드(읽기 캐시 응답, 버전 표시, 가져오기 파일명, 외부 삭제 작업) 통과·거부 시험이 의도대로 동작
+- Redocly·Spectral lint, 실제 API 응답 검증, 구현·실행 테스트는 **아직 하지 않았습니다** ([대응표](./docs/audit/DECISION_REFLECTION.md))
+
 </details>
 
 ### 검토가 필요한 작성자 제안
@@ -212,7 +248,7 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 아래 항목은 사용자 확정이 아니라 작성자가 구체화한 값이므로, 구현 전에 검토하고 승인해야 합니다. ([전체 목록](./docs/decisions/DECISION_REGISTER.md#작성자-구체화검토-필요))
 
 - API 경로, JSON 구조, 모듈 공개 포트, DB 필드와 상태 이름, UI 등록 타입, 검색 인덱스 방식(pg_trgm 등)
-- 저장 주기 초기값(2·10·60초), 자동 버전 20개, 파일 50MiB, 재시도 4회(2·4·8·16초), 로그 30일, 백업 7일·4주, RPO/RTO
+- 저장 주기 초기값(2·10·60초), 파일 50MiB, 재시도 4회(2·4·8·16초), 로그 30일, 백업 7일·4주, RPO/RTO
 - 로컬 포트 예시(8080/8081), 프록시·단일 origin, 패키지 후보, 그래프 노드 제한
 - 아직 정하지 않음: 백업 매체 위치, PC 사양과 자원 제한, OAuth 앱과 redirect URI, GitHub 발행 저장소·브랜치, 테스트용 외부 계정, 패키지 버전
 
@@ -289,8 +325,8 @@ flowchart LR
 |:---:|---|:---:|
 | 1 | 상위 개요, 제품 범위, A00~A12 상세 기획, 선행 계약 초안 | ✅ |
 | 2 | 기획서·선행 계약 검토와 승인 (작성자 제안 수치·필드 확정, 기술 검증, 누락 보강) | 🔜 다음 |
-| 3 | A00 공통 기반 구축, §15 체크리스트 검증, 사용자 승인과 기준 커밋 | ⏳ |
-| 4 | 모듈별 개발과 단위 테스트, PR·CI·독립 검토 | ⏳ |
+| 3 | A00 공통 기반 구축, §15 체크리스트 검증, 사용자 승인과 기준 커밋 | ✅ 골격 (PR #1) |
+| 4 | 모듈별 개발과 단위 테스트, PR·CI·독립 검토 | ✅ A01~A12 구현 (TEST, 검토 대기) |
 | 5 | STAGING 실제 외부 연동, E2E·복구 검증으로 **MVP-A 완성** → 로컬 PROD | ⏳ |
 | 6 | 하위 기획 B: 독립적인 RAG 연구·개발 | ⏳ |
 | 7 | RAG 품질 검증 후 A·B 연동 | ⏳ |
@@ -301,11 +337,11 @@ flowchart LR
 
 ### 통합 순서 (A12)
 
-개발은 병렬로 할 수 있지만, 통합은 모듈 번호가 아니라 **실제 의존성** 순서로 합니다. 실제 UI 연동은 A09가 완료된 뒤 최종 확인합니다.
+개발은 병렬로 할 수 있지만, 통합은 모듈 번호가 아니라 **실제 의존성** 순서로 합니다. A09는 공통 작업 기반(A09-Core)을 앞 단계에서 먼저 만들고, 워크플로 결합(A09-Orchestration)은 연동 모듈 뒤에 합니다(AUD-10). 실제 UI 연동은 A09-Orchestration이 완료된 뒤 최종 확인합니다.
 
 ```mermaid
 flowchart LR
-    S0["A00"] --> S1["A01 · A10 · A04"] --> S2["A03 · A05"] --> S3["A06"] --> S4["A02 · A07 · A08"] --> S5["A09"] --> S6["A11"] --> S7["A12"]
+    S0["A00"] --> S1["A01 · A10 · A04 · A09-Core"] --> S2["A03 · A05"] --> S3["A06"] --> S4["A02 · A07 · A08"] --> S5["A09-Orchestration"] --> S6["A11"] --> S7["A12"]
 ```
 
 ### 브랜치와 PR 흐름
@@ -327,7 +363,7 @@ flowchart TD
 - [`docs/archive/`](./docs/archive/)의 보관본은 히스토리 확인용이므로 지침으로 쓰지 않습니다.
 - **허용:** 담당 모듈 코드 작성·수정, 다른 모듈 코드 읽기, 테스트 환경 실행, 자기 작업 브랜치에 커밋·Push, PR 제출
 - **사전 승인:** 공통 파일·다른 모듈 변경, 의존성 추가·변경, 데이터 계약 변경, 프로젝트 구조 변경
-- **금지:** 운영 DB·인증 정보 접근, 운영 컨테이너 조작, 보호 브랜치 직접 Push, 자기 PR 승인, Force Push, 테스트 삭제·skip이나 검사 우회로 성공을 꾸미는 일, 다른 모듈의 내부 테이블 쓰기
+- **금지:** 운영 DB·인증 정보 접근, 운영 컨테이너 조작, 운영 배포·복원 실행, 자동 Merge, 보호 브랜치 직접 Push, 자기 PR 승인, Force Push, 테스트 삭제·skip이나 검사 우회로 성공을 꾸미는 일, 다른 모듈의 내부 테이블 쓰기
 - 구현 범위, 실제 테스트 결과, 실패, 미해결 항목을 사실대로 보고합니다.
 
 ---
@@ -346,12 +382,20 @@ flowchart LR
 
 ## 📂 저장소 구조
 
-현재는 기획 문서만 있습니다. A00-06에서 설계한 `frontend/`, `backend/`, `tests/`, `infra/`, `compose*.yaml` 등은 A00 기반 구축 단계에서 만듭니다.
+A00 최소 골격으로 `backend/`, `frontend/`, `tests/contract/`, `scripts/`, `compose.yaml`·`compose.test.yaml`, `.github/workflows/`를 만들었습니다. `infra/`, STAGING·PROD Compose, 모듈 폴더는 이후 단계에서 추가합니다.
 
 ```
 ai-blog-workspace/
 ├── README.md                    # 지금 보고 있는 문서
 ├── CHANGELOG.md                 # 버전별 변경 이력
+├── PLAN.md                      # 현재 개발 계획 (MVP-A 전체 모듈)
+├── Test Report/                 # 빌드 로그 · 독립 검토 보고서
+├── backend/                     # Django + DRF (config, shared, apps/accounts, tests)
+├── frontend/                    # React + Vite + TS (src/app, src/shared, src/modules)
+├── tests/contract/              # OpenAPI · JSON Schema 정적 검사
+├── scripts/                     # check.sh · check_stubs.py · make_env_test.py
+├── compose.yaml, compose.test.yaml, compose.testdb.yaml
+├── .github/workflows/ci.yml     # 필수 검사 정의 (Push 후 동작)
 └── docs/
     ├── README.md                # 문서 체계 · 문서별 버전 · 버전 규칙
     ├── PROJECT_OVERVIEW.md      # 프로젝트 개요 (상위)

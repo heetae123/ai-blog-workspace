@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/GraphNode.json",
+  "title": "GraphNode",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Post id."
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 250
+    },
+    "slug": {
+      "type": "string"
+    },
+    "category_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "editing_state": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "ACTIVE"
+      ]
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "published_current": {
+      "type": "boolean",
+      "description": "published_revision == revision."
+    },
+    "degree": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Visible relations of this post under the requested type filter, including ones to nodes cut off by the node limit."
+    },
+    "depth": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Distance from the center post (0 = center). null outside center mode."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "slug",
+    "category_id",
+    "editing_state",
+    "archived",
+    "published_current",
+    "degree",
+    "depth",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

@@ -6,11 +6,14 @@
   "properties": {
     "email": {
       "type": "string",
-      "format": "email"
+      "format": "email",
+      "maxLength": 254
     },
     "password": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Checked against the stored hash only. The password policy (12-128 chars, Django validators) is enforced when a password is set (create_admin, reset_password, POST /auth/password), not at login."
     }
   },
   "required": [

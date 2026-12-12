@@ -15,11 +15,17 @@
         "string",
         "null"
       ]
+    },
+    "unread_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unread notifications of the caller, independent of cursor/limit/filters."
     }
   },
   "required": [
     "items",
-    "next_cursor"
+    "next_cursor",
+    "unread_count"
   ],
   "additionalProperties": false
 }

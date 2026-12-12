@@ -10,11 +10,22 @@
     },
     "name": {
       "type": "string"
+    },
+    "post_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Posts using it, trashed posts excluded."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
     }
   },
   "required": [
     "id",
-    "name"
+    "name",
+    "post_count",
+    "created_at"
   ],
   "additionalProperties": false
 }

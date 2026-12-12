@@ -1,0 +1,8 @@
+[
+  {
+    "severity": "INFO",
+    "code": "A04_IMAGE_BLOCKIFIED",
+    "path": "L1",
+    "message": "문단 안의 이미지를 별도 블록으로 분리했습니다."
+  }
+]

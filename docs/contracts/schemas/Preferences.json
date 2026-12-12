@@ -10,22 +10,26 @@
         "system",
         "light",
         "dark"
-      ]
+      ],
+      "default": "system"
     },
     "language": {
       "type": "string",
       "enum": [
         "ko",
         "en"
-      ]
+      ],
+      "default": "ko"
     },
     "font_scale": {
       "type": "number",
       "minimum": 0.8,
-      "maximum": 1.5
+      "maximum": 1.5,
+      "default": 1.0
     },
     "notifications": {
-      "type": "boolean"
+      "type": "boolean",
+      "default": true
     }
   },
   "required": [

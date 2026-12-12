@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "unsupportedBlock",
+        "attrs": {
+          "format": "html",
+          "raw": "<div class=\"x\">원시 HTML</div>",
+          "reason": "A04_RAW_HTML_PRESERVED"
+        }
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "문장 안의 <b>태그</b> 입니다."
+          }
+        ]
+      }
+    ]
+  },
+  "asset_ids": []
+}

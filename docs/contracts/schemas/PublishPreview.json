@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/PublishPreview.json",
+  "title": "PublishPreview",
+  "type": "object",
+  "description": "Server-built, server-stored publish preview (AUD-P1-01). The job publishes exactly the stored content.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Document content hash of that revision."
+    },
+    "destination": {
+      "$ref": "PublishDestination.json"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "DIRECT",
+        "PR"
+      ]
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "CREATE",
+        "UPDATE",
+        "UNCHANGED"
+      ],
+      "description": "CREATE = first publication to this destination, UPDATE = same path is rewritten, UNCHANGED = the branch already holds exactly these files."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\\\s]+$",
+      "description": "Repository path of the post Markdown file. Fixed at the first publication of this post to this destination."
+    },
+    "file_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "GitHub page of the file on the destination branch after publication."
+    },
+    "markdown": {
+      "type": "string",
+      "description": "Exact UTF-8 text that will be written to path (front matter + GITHUB_REPOSITORY_VIEW Markdown). Empty when blocked by a converter BLOCKING warning."
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 41,
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\\\s]+$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "POST",
+              "ASSET"
+            ]
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "blob_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$",
+            "description": "Git blob SHA-1 of the bytes."
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "ADD",
+              "MODIFY",
+              "UNCHANGED"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "asset_id",
+          "size",
+          "sha256",
+          "blob_sha",
+          "change"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every file the publication writes, sorted by path. Linked references are never published."
+    },
+    "asset_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "uniqueItems": true,
+      "maxItems": 40,
+      "description": "Sorted asset ids of files[]. The publish request must send exactly this set as approved_asset_ids."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "Warning.json"
+      },
+      "description": "Converter warnings for profile GITHUB_REPOSITORY_VIEW."
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^A07_[A-Z0-9_]+$"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "INFO",
+              "WARNING",
+              "BLOCKING"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Publish-level findings (MODULE_CONTRACTS.md section 17.4)."
+    },
+    "blocked": {
+      "type": "boolean",
+      "description": "True when any warning or issue is BLOCKING. A blocked preview cannot be published."
+    },
+    "base_commit_sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$",
+      "description": "Head commit of the destination branch when the preview was built (informational; not part of preview_hash)."
+    },
+    "preview_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Approval hash computed by the server (section 17.4). The publish request echoes it as approved_preview_hash."
+    },
+    "converter_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+\\+schema\\.[0-9]+$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "post_id",
+    "revision",
+    "content_hash",
+    "destination",
+    "mode",
+    "action",
+    "path",
+    "file_url",
+    "markdown",
+    "files",
+    "asset_ids",
+    "warnings",
+    "issues",
+    "blocked",
+    "base_commit_sha",
+    "preview_hash",
+    "converter_version",
+    "created_at",
+    "expires_at"
+  ],
+  "additionalProperties": false
+}

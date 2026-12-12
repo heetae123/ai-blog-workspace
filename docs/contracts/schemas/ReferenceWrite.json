@@ -3,10 +3,8 @@
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/ReferenceWrite.json",
   "title": "ReferenceWrite",
   "type": "object",
+  "description": "Create a reference. FILE needs asset_id, URL needs url (http/https, no credentials), DRIVE_FILE needs drive_file_id. The other two target fields must be absent.",
   "properties": {
-    "title": {
-      "type": "string"
-    },
     "type": {
       "type": "string",
       "enum": [
@@ -15,24 +13,107 @@
         "DRIVE_FILE"
       ]
     },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
     "asset_id": {
       "type": "string",
       "format": "uuid"
     },
     "url": {
       "type": "string",
-      "format": "uri"
+      "format": "uri",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^\\s/@]+(/\\S*)?$",
+      "maxLength": 2000
     },
     "drive_file_id": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{10,128}$"
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Where it comes from (site, book, course). Free text."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 200
     },
     "note": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 2000
     }
   },
   "required": [
-    "title",
-    "type"
+    "type",
+    "title"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "FILE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "asset_id"
+        ],
+        "properties": {
+          "url": false,
+          "drive_file_id": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "URL"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "asset_id": false,
+          "drive_file_id": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "DRIVE_FILE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "drive_file_id"
+        ],
+        "properties": {
+          "asset_id": false,
+          "url": false
+        }
+      }
+    }
+  ]
 }

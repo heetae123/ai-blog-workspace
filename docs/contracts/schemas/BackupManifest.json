@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/BackupManifest.json",
+  "title": "BackupManifest",
+  "description": "manifest.json written by scripts/ops/backup.sh into each backup directory and fed to `manage.py record_backup` (MODULE_CONTRACTS.md section 21.5). Token encryption keys, env files and secrets are never part of a backup or of this file.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "const": 1
+    },
+    "backup_id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}T[0-9]{6}Z-(test|staging|prod)-[a-f0-9]{8}$"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "TEST",
+        "STAGING",
+        "PROD"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "FAILED"
+      ]
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "app_version": {
+      "type": "string"
+    },
+    "git_commit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-f0-9]{7,40}$"
+    },
+    "images": {
+      "type": "object",
+      "description": "Image IDs running when the backup was taken.",
+      "properties": {
+        "backend": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "frontend": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "backend",
+        "frontend"
+      ],
+      "additionalProperties": false
+    },
+    "database": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+$",
+              "description": "File name inside the backup directory."
+            },
+            "size_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$",
+              "description": "SHA-256 of the stored file (after encryption when encrypted)."
+            },
+            "format": {
+              "const": "pg_dump-custom"
+            },
+            "pg_version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "size_bytes",
+            "sha256",
+            "format",
+            "pg_version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "data": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+$",
+              "description": "File name inside the backup directory."
+            },
+            "size_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$",
+              "description": "SHA-256 of the stored file (after encryption when encrypted)."
+            },
+            "file_count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "file",
+            "size_bytes",
+            "sha256",
+            "file_count"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "encryption": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "NONE",
+            "AGE"
+          ]
+        },
+        "recipient_fingerprint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Public identifier of the recipient key. Never key material."
+        }
+      },
+      "required": [
+        "method",
+        "recipient_fingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "location_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._ -]+$",
+      "description": "Operator-chosen name of the backup medium (for example external-disk-1). Never a file system path."
+    },
+    "row_counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Row count per DB table at dump time (restore verification)."
+    },
+    "migrations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Latest applied migration name per Django app label."
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "step",
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "restore_test": {
+      "type": "object",
+      "description": "Result of the last restore test of this backup (MODULE_CONTRACTS.md section 21.6).",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "NOT_TESTED",
+            "PASSED",
+            "FAILED"
+          ]
+        },
+        "tested_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_environment": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "TEST",
+                "STAGING"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Environment the backup was restored into for the test. Never PROD."
+        }
+      },
+      "required": [
+        "state",
+        "tested_at",
+        "target_environment"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format_version",
+    "backup_id",
+    "environment",
+    "state",
+    "started_at",
+    "finished_at",
+    "app_version",
+    "git_commit",
+    "images",
+    "database",
+    "data",
+    "encryption",
+    "location_label",
+    "row_counts",
+    "migrations",
+    "error"
+  ],
+  "additionalProperties": false
+}

@@ -7,6 +7,34 @@
 
 ## [Unreleased]
 
+### 추가
+- **기획서·선행 계약 감사 보고서** (`docs/audit/`, v1.4.0 기준): 지적 54건(P0 0 / P1 20 / P2 32 / P3 2), 계약·의존성 검증, 요구사항 추적, 수정 제안, 사용자 결정 항목, 결정 반영 대응표
+- **감사 후 최종 사용자 결정서** (`docs/decisions/AUDIT_FINAL_DECISIONS.md`): AUD-01~12 (08은 별도 논의로 수정 확정)
+
+### 변경 (감사 후 사용자 확정 AUD-01~12)
+- **범위 (상위 요구사항 변경)**: A-REQ-08 저장소 생성 제외·목록 선택과 직접 입력 포함, A-REQ-10 단일 `.md` 가져오기(일괄 가져오기·외부 이미지 자동 다운로드 제외), A-REQ-12 Drive 용량 표시 제외
+  - 변경 이유: 감사에서 세 기능의 담당 모듈이 없음을 확인(AUD-P2-15)하고 사용자가 범위를 확정
+  - 영향: A03·A04·A07 기획과 계약(`/imports/markdown`, `/publish/repositories`) 추가, PRODUCT 2.0
+- **버전 정책 (A05-02 변경)**: 자동 버전 사본·N개 보관 정책 제거, 같은 원본 파일 갱신, 중요·발행 버전만 보존 (AUD-08)
+- **저장 정책 (A00-05 예외)**: 게시글별 마지막 Drive 검증 본문 읽기 캐시 (AUD-09)
+- **개발·운영 체계**: 운영 OS 사용자 격리(AUD-03), 사용자 직접 병합을 최종 승인으로(AUD-04), A09-Core 선행(AUD-10), 운영 배포·복원 사용자 실행과 별도 검증 세션(AUD-12)
+- **기술 방향**: 발행물 GitHub 저장소 직접 조회(AUD-01), 공통 TypeScript 변환기(AUD-02), 실제 사용자 1명(AUD-06), OAuth 게시 방식 검증 순서(AUD-07), 영구 삭제 시 GitHub 기본 유지(AUD-11)
+- **문서 버전**: A00 2.0, A04·A05·A07 2.0, A02·A03·A06·A08~A12 1.1, PRODUCT 2.0, PROJECT_OVERVIEW 1.2
+- **선행 계약 v0.2**: OpenAPI 0.2.0(경로 48개, operation 65개), JSON Schema 55개(신규 Repository·RepositoryPage·MarkdownImport·ImportResult·VersionMark), 작업 종류 VERSION_PRESERVE·GITHUB_UNPUBLISH, Version.labels, 읽기 캐시 필드, Connection.status 등 (새 이름·구조는 작성자 제안)
+
+### 추가 (A00 최소 골격, `feature/a00-foundation`)
+- 백엔드 Django 5.2 LTS + DRF 3.18: 환경 변수 설정, UUID 사용자 모델(role ADMIN/USER), 공통 오류 응답·오류 코드 15개, Trace ID, 구조화 JSON 로그(비밀값 가림), `GET /api/v1/health`
+- 프론트 React 19 + Vite 8 + TS: app/shared/modules 구조, API 클라이언트(CSRF 헤더, 오류 해석, 요청 제한 시간), 오류 경계, 서버 상태 화면
+- Docker TEST 환경(`compose.yaml` + `compose.test.yaml`, 127.0.0.1:18580), 계약 정적 시험, Stub 탐지, `scripts/check.sh`, GitHub Actions 정의
+- 계약 v0.3.0: `GET /health`(A00), `ServiceHealth` 스키마, 환경 접두사 쿠키, 공통 오류 코드 표와 Stub 규약(MODULE_CONTRACTS 6·7절)
+- 변경 이유: 사용자가 A00 개발 시작을 승인(2026-12-12). 영향: 모듈 개발은 이 골격 위에서 시작하며, 감사 지적 AUD-P1-03·P1-06·P1-13·P2-03을 A00 범위에서 닫음
+
+### 추가 (MVP-A 전체 모듈, `feature/mvp-a-modules`)
+- A01 작업 공간(레지스트리·셸·홈 상태 카드·최근 작업), A02 편집기(Tiptap·Markdown 원문·자동 저장·복구 버퍼·KaTeX·Mermaid), A03 게시글·분류·태그·휴지통·가져오기, A04 공통 TypeScript 변환기(브라우저·서버 같은 코드), A05 Google Drive 원본 저장·버전·충돌 확인, A06 자료·참고 자료(바이트 판정 업로드·안전한 다운로드), A07 GitHub 발행(미리보기 승인·직접 커밋/PR·철회·공유 자료 보호), A08 지식 그래프, A09 작업 엔진·영구 삭제 오케스트레이션, A10 로그인·외부 연결·토큰 암호화, A11 상태·로그·백업 기록·사용자 관리·알림, A12 STAGING·PROD 구성·백업·복원·배포·롤백·격리 검증 스크립트와 E2E
+- 계약 v0.7.0(OpenAPI operation 87개), 외부 서비스는 실제 어댑터 + TEST 전용 가짜 어댑터
+- 보안·운영: 비밀은 STAGING·PROD에서 `*_FILE`만 허용, CSRF 토큰은 `GET /auth/csrf` 본문 기준(환경 공통 프론트 이미지), DB 로그 기록(비밀값 가림), heartbeat 기반 상태 점검
+- 변경 이유: 사용자가 MVP-A 전체 모듈 구현을 요청(2026-12-12). 영향: 실계정 연동(STAGING)과 운영 격리 결정 전까지 TEST에서만 검증됨
+
 ### 예정
 - 기획서·선행 계약 검토와 승인: 작성자 제안 수치·필드 확정, 기술 검증, 누락 보강
 - A00 공통 기반 구축과 §15 검증, 사용자 승인·기준 커밋

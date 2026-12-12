@@ -12,22 +12,78 @@
       "type": "string",
       "format": "uuid"
     },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "JOB_FAILED",
+        "JOB_REVIEW",
+        "JOB_DONE",
+        "BACKUP",
+        "SYSTEM"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Short Korean headline."
+    },
     "message": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 1000,
+      "description": "Body text (Korean). No document content, tokens or external raw responses."
     },
     "read": {
       "type": "boolean"
     },
+    "read_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "created_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "INFO",
+        "WARNING",
+        "ERROR"
+      ]
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^/(?!/)",
+          "maxLength": 512
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Same-origin UI path to open (for example /jobs/<id>), or null."
     }
   },
   "required": [
     "id",
+    "kind",
+    "title",
     "message",
+    "severity",
+    "target",
     "read",
+    "read_at",
     "created_at"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "One notification of the caller (MODULE_CONTRACTS.md section 20.6). job_id is present only for job notifications."
 }

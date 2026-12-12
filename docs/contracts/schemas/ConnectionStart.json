@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ConnectionStart.json",
+  "title": "ConnectionStart",
+  "type": "object",
+  "properties": {
+    "current_password": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Re-authentication. Required when provider is google_login (linking a login identity, AUD-06) and the account has a password; ignored for google_drive and github."
+    },
+    "return_to": {
+      "type": "string",
+      "pattern": "^/(?!/)[A-Za-z0-9\\-._~/%?=&]*$",
+      "maxLength": 512,
+      "description": "Same-origin UI path to land on after the callback. Default /settings/connections."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

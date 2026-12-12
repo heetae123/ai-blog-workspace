@@ -1,0 +1,6 @@
+# Static contract checks (OpenAPI 3.1 + JSON Schema 2020-12). Pinned; audited by scripts/check.sh --audit.
+pytest==9.2.0
+PyYAML==6.0.4
+jsonschema==4.26.0
+openapi-spec-validator==0.9.0
+referencing==0.37.0
