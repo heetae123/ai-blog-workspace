@@ -138,6 +138,17 @@ confirm_phrase() { # confirm_phrase <exact text>; PROD only accepts a typed answ
 # Git Bash (MSYS) rewrites arguments that look like POSIX paths ("/data" -> "C:/Program Files/Git/data")
 # before docker.exe sees them, which breaks container paths such as `tar -C /data`. Turn that off for
 # docker and hand over host paths in Windows form ourselves (cygpath -m), so both kinds stay right.
+# A PATH entry holding a stray quote (seen on Windows: `C:\"`) makes Git Bash hand native programs an
+# unconverted PATH, and docker then cannot find docker-credential-desktop. Drop such entries.
+_aibw_clean_path=""
+IFS=: read -ra _aibw_parts <<<"$PATH"
+for _aibw_e in "${_aibw_parts[@]}"; do
+  case "$_aibw_e" in *'"'*) ;; *) _aibw_clean_path="${_aibw_clean_path:+$_aibw_clean_path:}$_aibw_e" ;; esac
+done
+PATH="$_aibw_clean_path"
+export PATH
+unset _aibw_parts _aibw_e _aibw_clean_path
+
 host_path() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
 }
