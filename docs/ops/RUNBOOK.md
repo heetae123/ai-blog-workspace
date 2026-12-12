@@ -82,6 +82,7 @@ scripts/ops/rollback.sh --env PROD --to 0.0.9 --restore-backup <backup_id> --bac
 ## 8. 미검증 (스크립트와 단위 시험은 있으나 실제 실행 못 함)
 
 - PROD 경로 전체(터미널·확인 문구 포함), 실제 두 OS 계정의 격리, 다른 기기 접속 차단
-- `age` 암호화·복호화 왕복, 실제 Docker로의 TEST 백업 → 임시 프로젝트 복원 → `verify_restore` 왕복 (CI에서는 가짜 `docker`로 단계 순서·판정만 시험)
-- STAGING 실계정 시험 중 GitHub(Google·Drive는 2026-12-12 STAGING에서 확인: `Test Report/build-log-mvp-a.md`), 복구 시간·시점 목표 실측, 절전 복귀 뒤 동작
+- 복구 시간·시점 목표 실측(복원 1회 40초는 빈 데이터 기준), 절전 복귀 뒤 동작
+
+2026-12-12 STAGING에서 실제로 확인한 것(`Test Report/build-log-mvp-a.md`): Google·Drive·GitHub 실계정, `deploy.sh` 정식 배포, `age` 암호화 백업 → 임시 프로젝트 복원 → `verify_restore` PASSED. PROD는 운영자 절차 `PROD_FIRST_DEPLOY.md`.
 - GitHub 저장소 병합 보호(AUD-04)

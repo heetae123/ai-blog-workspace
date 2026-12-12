@@ -422,6 +422,8 @@ def test_restore_execute_with_confirmation_runs_the_steps_in_order(
             ("information_schema.tables", "0\n", 0),
             (
                 "verify_restore",
+                # App JSON logs share stdout with the report: only the report is kept.
+                '{"level": "INFO", "message": "http_request", "path": "/api/v1/health"}\n'
                 '{"state": "PASSED", "tested_at": "x", "target_environment": "TEST", '
                 '"checks": []}\n',
                 0,
@@ -458,4 +460,5 @@ def test_restore_execute_with_confirmation_runs_the_steps_in_order(
     assert all(p >= 0 for p in positions), (positions, result.stderr)
     assert positions == sorted(positions)
     assert "quarantine_connections" not in log  # same environment: credentials are kept
-    assert (backup_dir / "restore-test.json").is_file()
+    report = json.loads((backup_dir / "restore-test.json").read_text(encoding="utf-8"))
+    assert report["state"] == "PASSED"  # one JSON object, log lines dropped

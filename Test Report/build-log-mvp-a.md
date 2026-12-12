@@ -103,3 +103,33 @@ STAGING(`aibw-staging`, `http://127.0.0.1:8081`, `AIBW_EXTERNAL_MODE=real`, 비�
 | 프론트 typecheck·lint(경고 0·오류 0)·build | 통과 |
 | 프론트 vitest | 476 passed |
 | E2E(최신 코드로 TEST 스택 재빌드) | 63 passed, 2 skipped, 1 failed → 모바일 관리자 로그 화면의 새 "요청 기록 숨기기" 체크박스에 A11 입력칸 높이 규칙이 적용돼 터치 대상 판정 24×44. 체크박스를 규칙에서 빼고 재실행: 두 화면 크기 모두 통과. 390px 실제 캡처로 확인 |
+
+### STAGING GitHub 실계정·정식 배포·백업 복원 (2026-12-12)
+
+GitHub(사용자가 만든 OAuth App, 비공개 시험 저장소 `aibw-staging-blog`)로 실제 확인:
+
+| 항목 | 결과 |
+|---|---|
+| GitHub 연결(`repo` 범위, PKCE) | 통과 |
+| 저장소 목록·발행 설정(DIRECT) | 통과 |
+| 이미지 포함 글 미리보기(비공개 저장소·EXIF 안내) → 승인 → 직접 커밋 | 통과: 글 Markdown(front matter, 상대 경로 이미지)과 이미지가 한 커밋 |
+| 수정 → `outdated` 표시 → 재발행(이미지 UNCHANGED, 글 MODIFY) | 통과 |
+| 철회(살아 있는 글) | 통과: 글·이미지 삭제 커밋, 상태 UNPUBLISHED |
+| 재발행 → 영구 삭제(계획에 발행물 표시) → 삭제된 글의 발행물 철회 | 통과: `post_exists=false`로 철회 커밋 |
+| PR 방식 발행 → PR 열림(`PR_OPEN`) → 저장소에서 병합 → 새로고침 | 통과: `PUBLISHED`, `pr_state=MERGED`, `IN_SYNC` |
+| 컨테이너 5개 로그의 GitHub·Google 토큰·client secret·인증 코드 | 0건 |
+
+운영 절차(실제 실행):
+
+| 항목 | 결과 |
+|---|---|
+| `age` v1.4.0 설치(공식 릴리스), STAGING 백업 키(개인 키는 백업과 다른 폴더) | 완료 |
+| `deploy.sh --env STAGING --version 0.1.0 --execute`(로컬 태그) | 통과: 백업(암호화) → 빌드 → 정지 → 기동 → health → check_runtime → smoke → 릴리스 기록(이미지 ID). 적용할 migration 없음 |
+| 백업 → 임시 프로젝트(`aibw-restore`, 8082) 복원 → `verify_restore` | PASSED, 40초(행 수 32표 일치, 자료 hash, 읽기 캐시, health, 토큰 2개 복호화). 임시 프로젝트는 삭제 |
+| PROD 스크립트(에이전트 세션) | 설계대로 거부: `refused: AIBW_AGENT is set`(exit 3). PROD는 운영자 실행 — `docs/ops/PROD_FIRST_DEPLOY.md` |
+
+이때 찾아 고친 결함:
+- Windows 사용자 PATH의 따옴표 든 항목(`C:\"` 등) 때문에 Git Bash가 docker에 PATH를 넘기지 못해 `docker-credential-desktop`을 못 찾고 이미지 빌드 실패 → `common.sh`가 따옴표 든 PATH 항목을 제거(실제 배포로 확인, shellcheck 0).
+- `restore.sh`가 `verify_restore` 출력과 함께 앱 JSON 로그 줄까지 `restore-test.json`에 써 JSON이 깨짐(다음 백업의 A11 기록 실패 원인) → 보고서 줄만 남김, 시험 추가.
+- PROD Docker 방식: 사용자 결정 (다) 같은 엔진·규칙 운영 → 릴리스 기록 `unverified[]`에 남기고 "운영 준비 완료"로 표시하지 않음.
+

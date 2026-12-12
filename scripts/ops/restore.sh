@@ -128,9 +128,11 @@ wait_health 120 "" || die 4 "health check failed after restore"
 
 check_tokens=(); [ "$CROSS_ENV" = 0 ] && check_tokens+=(--check-tokens)
 set +e
-compose exec -T backend python manage.py verify_restore --manifest - "${check_tokens[@]}" <"$FROM/manifest.json" >"$WORK/restore-test.json"
+compose exec -T backend python manage.py verify_restore --manifest - "${check_tokens[@]}" <"$FROM/manifest.json" >"$WORK/restore-test.raw"
 rc=$?
 set -e
+# The app also logs JSON lines to stdout; keep only the verify_restore report (last `{"state"` line).
+grep '^{"state"' "$WORK/restore-test.raw" | tail -n 1 >"$WORK/restore-test.json" || true
 cp "$WORK/restore-test.json" "$FROM/restore-test.json" 2>/dev/null || true
 rm -f "$FROM/restore-test.recorded"
 if [ "$rc" -ne 0 ]; then
