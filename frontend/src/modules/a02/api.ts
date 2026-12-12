@@ -127,3 +127,32 @@ export function newKey(): string {
   const hex = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('')
   return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`
 }
+
+// ---- category and tags of one post (flag fields: PATCH /posts/{id} needs no base_revision) ----
+
+export type Category = S['Category']
+export type Tag = S['Tag']
+
+async function listAll<T>(path: string, signal?: AbortSignal): Promise<T[]> {
+  const items: T[] = []
+  let cursor: string | null = null
+  for (let i = 0; i < 30; i += 1) {
+    const qs: string = `?limit=100${cursor ? `&cursor=${enc(cursor)}` : ''}`
+    const res: { data: { items: T[]; next_cursor: string | null } } = await apiFetch(`${path}${qs}`, { signal })
+    items.push(...res.data.items)
+    cursor = res.data.next_cursor
+    if (!cursor) break
+  }
+  return items
+}
+
+export const listCategories = (signal?: AbortSignal) => listAll<Category>('/categories', signal)
+export const listTags = (signal?: AbortSignal) => listAll<Tag>('/tags', signal)
+
+export async function createTag(name: string): Promise<Tag> {
+  return (await apiFetch<Tag>('/tags', { method: 'POST', body: { name } })).data
+}
+
+export async function patchPostMeta(id: string, body: { category_id?: string | null; tag_ids?: string[] }): Promise<Post> {
+  return (await apiFetch<Post>(`/posts/${enc(id)}`, { method: 'PATCH', body })).data
+}

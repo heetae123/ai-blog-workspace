@@ -198,8 +198,8 @@ describe('A01 layout and menu', () => {
     renderApp({ path: '/posts', modules: testModules })
     const nav = await screen.findByRole('navigation', { name: '주 메뉴' })
     const text = nav.textContent ?? ''
-    expect(text.indexOf('홈')).toBeLessThan(text.indexOf('학습 관리'))
-    expect(text.indexOf('학습 관리')).toBeLessThan(text.indexOf('시스템'))
+    expect(text.indexOf('홈')).toBeLessThan(text.indexOf('글 관리'))
+    expect(text.indexOf('글 관리')).toBeLessThan(text.indexOf('시스템'))
     expect(text.indexOf('전체 게시글')).toBeLessThan(text.indexOf('작성 중인 게시글'))
     expect(within(nav).getByRole('link', { name: '전체 게시글' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: '홈' })).not.toHaveAttribute('aria-current')
@@ -214,7 +214,7 @@ describe('A01 layout and menu', () => {
   it('A01-R02 a group can be folded and the state is stored per account', async () => {
     installFakeApi(loggedInApi())
     const first = renderApp({ path: '/', modules: testModules })
-    const toggle = await screen.findByRole('button', { name: /학습 관리/ })
+    const toggle = await screen.findByRole('button', { name: /글 관리/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await userEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -222,7 +222,7 @@ describe('A01 layout and menu', () => {
     expect(window.localStorage.getItem(`aibw.ui.v1.${account.id}`)).toContain('"learning":true')
     first.unmount()
     renderApp({ path: '/', modules: testModules })
-    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(await screen.findByRole('button', { name: /글 관리/ })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('A01-R01 the sidebar collapses to icons, keeps accessible names, and the choice is restored', async () => {
@@ -287,7 +287,7 @@ describe('A01 badges', () => {
       }),
     )
     renderApp({ path: '/', modules: testModules })
-    expect(await screen.findByRole('link', { name: '작업 모니터링 (3)' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '작업 모니터링, 실패 3건' })).toBeInTheDocument()
     expect(await screen.findByLabelText('읽지 않은 알림 5개')).toBeInTheDocument()
   })
 
@@ -322,6 +322,88 @@ describe('A01 badges', () => {
     expect(within(nav()).getByRole('link', { name: '작업 모니터링' })).toBeInTheDocument()
     // not logged out by a 404
     expect(screen.getByRole('heading', { name: '작업 공간' })).toBeInTheDocument()
+  })
+})
+
+describe('A01 route change accessibility', () => {
+  it('UX-01 only one menu entry is current, also on nested and unlisted paths', async () => {
+    installFakeApi(loggedInApi())
+    const first = renderApp({ path: '/posts/drafts', modules: testModules })
+    await screen.findByRole('heading', { name: '작성 중 화면' })
+    expect(nav().querySelectorAll('[aria-current]')).toHaveLength(1)
+    expect(within(nav()).getByRole('link', { name: '작성 중인 게시글' })).toHaveAttribute('aria-current', 'page')
+    first.unmount()
+    renderApp({ path: '/posts/7/edit', modules: testModules })
+    await screen.findByRole('heading', { name: '편집기' })
+    expect(nav().querySelectorAll('[aria-current]')).toHaveLength(1)
+    expect(within(nav()).getByRole('link', { name: '전체 게시글' })).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('UX-02 navigating sets the tab title, announces it and moves focus to the main region', async () => {
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/posts', modules: testModules })
+    await screen.findByRole('heading', { name: '전체 게시글 화면' })
+    expect(document.title).toBe('전체 게시글 · AI Blog Workspace')
+    await userEvent.click(within(nav()).getByRole('link', { name: '작성 중인 게시글' }))
+    await screen.findByRole('heading', { name: '작성 중 화면' })
+    expect(document.title).toBe('작성 중인 게시글 · AI Blog Workspace')
+    expect(screen.getByRole('status')).toHaveTextContent('작성 중인 게시글 · AI Blog Workspace')
+    expect(screen.getByRole('main')).toHaveFocus()
+  })
+
+  it('UX-02 a page without a menu entry takes its title from its h1', async () => {
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/posts/7/edit', modules: testModules })
+    await screen.findByRole('heading', { name: '편집기' })
+    await waitFor(() => expect(document.title).toBe('편집기 · AI Blog Workspace'))
+  })
+
+  it('UX-03 the drawer takes focus when opened and gives it back to the toggle when closed in place', async () => {
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/', modules: testModules })
+    await userEvent.click(await screen.findByRole('button', { name: '메뉴 열기' }))
+    const first = nav().querySelector('a[href]')
+    expect(first).toHaveFocus()
+    expect(screen.getByRole('main')).toHaveAttribute('inert')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: '메뉴 열기' })).toHaveFocus()
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert')
+
+    await userEvent.click(screen.getByRole('button', { name: '메뉴 열기' }))
+    await userEvent.click(document.querySelector('.ws-backdrop') as HTMLElement)
+    expect(screen.getByRole('button', { name: '메뉴 열기' })).toHaveFocus()
+  })
+
+  it('UX-03 the sidebar badge names say what is counted', async () => {
+    installFakeApi(loggedInApi({
+        'GET /jobs/summary': { body: { active: 1, failed: 3, review_required: 0, generated_at: '2026-12-12T00:00:00Z' } },
+      }),
+    )
+    renderApp({ path: '/', modules: testModules })
+    expect(await screen.findByRole('link', { name: '작업 모니터링, 실패 3건' })).toBeInTheDocument()
+  })
+
+  it('UX-04 the overlay panel takes focus when opened, closes with Escape and returns focus to the open button', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: query === '(max-width: 1024px)',
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    )
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/posts/7/edit', modules: testModules })
+    await userEvent.click(await screen.findByRole('button', { name: '편집 정보 열기' }))
+    const panel = await screen.findByRole('complementary', { name: '편집 정보' })
+    expect(within(panel).getByRole('heading', { name: '편집 정보' })).toHaveFocus()
+    expect(screen.getByRole('main')).toHaveAttribute('inert')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('complementary', { name: '편집 정보' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '편집 정보 열기' })).toHaveFocus()
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert')
   })
 })
 

@@ -43,7 +43,8 @@ export default function GraphPage() {
     return picked.length > 0 ? picked : [...TYPES]
   }, [typesParam])
   const filtered = selectedTypes.length < TYPES.length
-  const isolated = sp.get('isolated') === '1'
+  // Isolated posts are shown by default so a user with posts but no relations still sees them; '?isolated=0' opts out.
+  const isolated = sp.get('isolated') !== '0'
   const includeArchived = sp.get('archived') !== '0'
   const viewParam = sp.get('view')
   const view: 'graph' | 'list' = viewParam === 'graph' || viewParam === 'list' ? viewParam : narrow ? 'list' : 'graph'
@@ -136,6 +137,8 @@ export default function GraphPage() {
             </select>
           </div>
         )}
+        <details className="a08-filters">
+          <summary>필터</summary>
         {scope === 'center' && (
           <div className="a08-field">
             <label className="a08-label" htmlFor="a08-depth">
@@ -162,7 +165,7 @@ export default function GraphPage() {
         <div className="a08-checks">
           {scope !== 'center' && (
             <label className="a08-check">
-              <input type="checkbox" checked={isolated} onChange={(e) => update({ isolated: e.target.checked ? '1' : null })} />
+              <input type="checkbox" checked={isolated} onChange={(e) => update({ isolated: e.target.checked ? null : '0' })} />
               <span>관계 없는 글도 보기</span>
             </label>
           )}
@@ -171,6 +174,7 @@ export default function GraphPage() {
             <span>보관한 글 포함</span>
           </label>
         </div>
+        </details>
         <div className="a08-view-toggle" role="group" aria-label="보기 방식">
           <button type="button" className={`btn ${view === 'graph' ? '' : 'btn-quiet'}`} aria-pressed={view === 'graph'} onClick={() => update({ view: 'graph' })}>
             그래프로 보기
@@ -237,9 +241,10 @@ export default function GraphPage() {
             userId={userId}
             selectedId={selected?.id ?? null}
             layoutVersion={layoutVersion}
+            isolated={isolated}
             onSelect={select}
             onOpen={(id) => void navigate(postPath(id))}
-            onShowIsolated={() => update({ isolated: '1' })}
+            onShowIsolated={() => update({ isolated: null })}
             onResetLayout={() => {
               resetPositions(positionsKey(APP_ENV, userId), scopeKey)
               setLayoutVersion((v) => v + 1)
@@ -261,6 +266,7 @@ interface BodyProps {
   userId: string
   selectedId: string | null
   layoutVersion: number
+  isolated: boolean
   onSelect: (id: string) => void
   onOpen: (id: string) => void
   onShowIsolated: () => void
@@ -274,7 +280,7 @@ function GraphBody(p: BodyProps) {
       <EmptyState
         title="표시할 글이 없습니다"
         action={
-          p.scope === 'all' ? (
+          p.scope !== 'center' && !p.isolated ? (
             <button type="button" className="btn" onClick={p.onShowIsolated}>
               관계 없는 글도 보기
             </button>
@@ -283,13 +289,19 @@ function GraphBody(p: BodyProps) {
       >
         {p.scope === 'center'
           ? '이 글은 보관 상태이거나 조건에 맞는 글이 없습니다.'
-          : '아직 연결된 글이 없습니다. “관계 없는 글도 보기”로 글을 고르거나 “글 중심” 범위에서 글을 검색해 열고, 오른쪽 패널에서 관계를 추가하세요.'}
+          : p.isolated
+            ? '조건에 맞는 글이 없습니다. 먼저 글을 쓴 뒤 이곳에서 글끼리 관계를 만들어 보세요.'
+            : '연결된 글이 아직 없습니다. “관계 없는 글도 보기”를 켜면 모든 글을 볼 수 있습니다.'}
       </EmptyState>
     )
   }
   return (
     <>
-      {graph.nodes.length <= 2 && <p className="hint a08-sparse">연결된 글이 아직 적습니다. 글을 선택해 다른 글과의 관계를 더해 보세요.</p>}
+      {graph.edges.length === 0 ? (
+        <p className="hint a08-sparse">글을 선택해 첫 관계를 만들어 보세요.</p>
+      ) : (
+        graph.nodes.length <= 2 && <p className="hint a08-sparse">연결된 글이 아직 적습니다. 글을 선택해 다른 글과의 관계를 더해 보세요.</p>
+      )}
       {p.view === 'graph' ? (
         <>
           <div className="a08-canvas-tools">

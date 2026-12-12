@@ -7,7 +7,7 @@ import { errorMessage, messageForCode, PROVIDER_LABEL, PROVIDER_PATH_LABEL } fro
 import type { Connection, ConnectionProvider, ConnectionStatus } from '../../shared/api/models'
 import { queryKeys, useConnections } from '../../shared/api/queries'
 import { formatDateTime } from '../../shared/format'
-import { assignLocation, isSafeNavigationTarget } from '../../shared/navigation'
+import { assignLocation, isSafeNavigationTarget, safeInternalPath } from '../../shared/navigation'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { SettingsTabs } from './SettingsTabs'
@@ -72,11 +72,19 @@ export default function ConnectionsPage() {
   const [busy, setBusy] = useState<ConnectionProvider | null>(null)
   const [confirming, setConfirming] = useState<ConnectionProvider | null>(null)
   const [passwordFor, setPasswordFor] = useState<ConnectionProvider | null>(null)
+  // Where the user came from (e.g. the publish screen): kept across the callback, which clears the URL params.
+  const [searchParams] = useSearchParams()
+  const [returnTo] = useState(() => {
+    const raw = searchParams.get('return_to')
+    const path = safeInternalPath(raw, '')
+    return path !== '' && path !== '/settings/connections' ? path : null
+  })
 
   const result = actionResult ?? callbackResult
 
   const goToProvider = async (provider: ConnectionProvider, body: { current_password?: string } = {}) => {
-    const started = await startConnection(provider, body)
+    // return_to only applies to the CONNECT flows (Drive, GitHub); the server validates it again.
+    const started = await startConnection(provider, returnTo && provider !== 'GOOGLE_LOGIN' ? { ...body, return_to: returnTo } : body)
     if (!isSafeNavigationTarget(started.authorization_url)) {
       throw new ApiError({ status: 0, code: 'UNEXPECTED_RESPONSE', message: '서버 응답을 해석하지 못했습니다.' })
     }
@@ -117,6 +125,13 @@ export default function ConnectionsPage() {
     <div className="page">
       <h1 className="page-title">설정</h1>
       <SettingsTabs />
+      {returnTo && (
+        <p className="text">
+          <Link className="btn btn-quiet" to={returnTo}>
+            돌아가기
+          </Link>
+        </p>
+      )}
       {result && (
         <Banner
           kind={result.kind}

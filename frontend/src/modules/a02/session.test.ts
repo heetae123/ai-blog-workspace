@@ -108,7 +108,7 @@ describe('A02-R02 RICH and MARKDOWN modes', () => {
     expect(api.puts).toHaveLength(1)
     expect(st.mdUnapplied).toBe(false)
     expect(JSON.stringify(st.doc)).toContain('새 본문')
-    expect(saveLabel(st, null)).toBe('임시 저장 완료')
+    expect(saveLabel(st, null)).toMatch(/^저장됨/)
   })
 
   it('A02-R02 a WARNING in the Markdown is not applied: status says so, nothing is sent, the buffer and leave guard hold it', async () => {

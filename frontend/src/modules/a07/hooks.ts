@@ -20,8 +20,9 @@ export function useSummary() {
 }
 
 /** While a publish/unpublish job is running the status is polled slowly (database only on the server). */
-export function usePublishStatus(postId: string) {
+export function usePublishStatus(postId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: a07Keys.status(postId),
     queryFn: ({ signal }) => getStatus(postId, signal),
     staleTime: 0,

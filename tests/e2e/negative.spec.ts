@@ -156,7 +156,7 @@ test('같은 idempotency_key 재전송은 같은 결과, 다른 요청이면 409
 test('비활성화된 계정의 다음 요청은 401', async ({ page, browser }, info) => {
   const victim = who(info, 'VICTIM')
   await uiLogin(page, victim)
-  await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '홈', level: 1 })).toBeVisible()
   expect((await page.request.get('/api/v1/auth/me')).status()).toBe(200)
 
   const adminCtx = await browser.newContext({ baseURL: BASE, viewport: page.viewportSize() ?? undefined })

@@ -141,58 +141,65 @@ export default function PostDetailPage() {
       <div className="actions a03-toolbar">
         {hasEditor && !post.trashed && (
           <Link className="btn" to={postPath(post.id)}>
-            글 편집하기
+            편집
           </Link>
         )}
-        {post.trashed ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => restorePost(post.id), '글을 복원했습니다.')}>
-            휴지통에서 복원
-          </button>
-        ) : (
-          <>
-            <button type="button" className="btn btn-quiet" aria-pressed={post.favorite} disabled={busy} onClick={() => void flag({ favorite: !post.favorite }, post.favorite ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 추가했습니다.')}>
-              {post.favorite ? '즐겨찾기 해제' : '즐겨찾기'}
-            </button>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void flag({ archived: !post.archived }, post.archived ? '보관을 해제했습니다.' : '보관했습니다. 기본 목록에서 숨겨집니다.')}>
-              {post.archived ? '보관 해제' : '보관하기'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              disabled={busy}
-              onClick={() => void flag({ editing_state: post.editing_state === 'DRAFT' ? 'ACTIVE' : 'DRAFT' }, post.editing_state === 'DRAFT' ? '작성 완료로 표시했습니다.' : '작성 중으로 되돌렸습니다.')}
-            >
-              {post.editing_state === 'DRAFT' ? '작성 완료로 표시' : '작성 중으로 되돌리기'}
-            </button>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void duplicate()}>
-              복제하기
-            </button>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setConfirmDelete(true)}>
-              휴지통으로 이동
-            </button>
-          </>
-        )}
-        {hasVersions && (
-          <Link className="btn btn-quiet" to={`/posts/${post.id}/versions`}>
-            버전 기록
-          </Link>
-        )}
-        {hasDrive && (
-          <Link className="btn btn-quiet" to={`/posts/${post.id}/drive`}>
-            Drive 저장 상태
-          </Link>
-        )}
-        {hasReferences && (
-          <Link className="btn btn-quiet" to={`/posts/${post.id}/references`}>
-            참고 자료
-          </Link>
-        )}
-        {hasPublish && (
-          <Link className="btn btn-quiet" to={`/publish/github?post_id=${post.id}`}>
+        {hasPublish && !post.trashed && (
+          <Link className="btn" to={`/publish/github?post_id=${post.id}`}>
             발행
           </Link>
         )}
+        {post.trashed && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => restorePost(post.id), '글을 복원했습니다.')}>
+            휴지통에서 복원
+          </button>
+        )}
       </div>
+
+      <details className="a03-disclosure">
+        <summary>더 보기</summary>
+        <div className="actions a03-toolbar">
+          {!post.trashed && (
+            <>
+              <button type="button" className="btn btn-quiet" aria-pressed={post.favorite} disabled={busy} onClick={() => void flag({ favorite: !post.favorite }, post.favorite ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 추가했습니다.')}>
+                {post.favorite ? '즐겨찾기 해제' : '즐겨찾기'}
+              </button>
+              <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void flag({ archived: !post.archived }, post.archived ? '보관을 해제했습니다.' : '보관했습니다. 기본 목록에서 숨겨집니다.')}>
+                {post.archived ? '보관 해제' : '보관하기'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={busy}
+                onClick={() => void flag({ editing_state: post.editing_state === 'DRAFT' ? 'ACTIVE' : 'DRAFT' }, post.editing_state === 'DRAFT' ? '작성 완료로 표시했습니다.' : '작성 중으로 되돌렸습니다.')}
+              >
+                {post.editing_state === 'DRAFT' ? '작성 완료로 표시' : '작성 중으로 되돌리기'}
+              </button>
+              <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void duplicate()}>
+                복제하기
+              </button>
+              <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                휴지통으로 이동
+              </button>
+            </>
+          )}
+          {hasVersions && (
+            <Link className="btn btn-quiet" to={`/posts/${post.id}/versions`}>
+              버전 기록
+            </Link>
+          )}
+          {hasDrive && (
+            <Link className="btn btn-quiet" to={`/posts/${post.id}/drive`}>
+              Drive 저장 상태
+            </Link>
+          )}
+          {hasReferences && (
+            <Link className="btn btn-quiet" to={`/posts/${post.id}/references`}>
+              참고 자료
+            </Link>
+          )}
+        </div>
+      </details>
 
       <section className="card a03-section" aria-labelledby="a03-meta-title">
         <h2 id="a03-meta-title" className="card-title">
@@ -200,20 +207,12 @@ export default function PostDetailPage() {
         </h2>
         <dl className="rows">
           <div className="row">
-            <dt>슬러그</dt>
-            <dd>{post.slug}</dd>
-          </div>
-          <div className="row">
             <dt>분류</dt>
             <dd>{categoryLabel(post.category_id, cats)}</dd>
           </div>
           <div className="row">
             <dt>태그</dt>
             <dd>{names.length > 0 ? names.join(', ') : '태그 없음'}</dd>
-          </div>
-          <div className="row">
-            <dt>수정본 번호</dt>
-            <dd>{post.revision}</dd>
           </div>
           <div className="row">
             <dt>Drive 저장</dt>
@@ -236,6 +235,19 @@ export default function PostDetailPage() {
             <dd>{formatDateTime(post.updated_at)}</dd>
           </div>
         </dl>
+        <details className="a03-disclosure">
+          <summary>자세한 정보</summary>
+          <dl className="rows">
+            <div className="row">
+              <dt>주소 이름</dt>
+              <dd>{post.slug}</dd>
+            </div>
+            <div className="row">
+              <dt>저장된 횟수</dt>
+              <dd>{post.revision}번째 저장</dd>
+            </div>
+          </dl>
+        </details>
         {!post.trashed && !editing && (
           <div className="actions a03-section-actions">
             <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>
@@ -335,9 +347,9 @@ function MetaForm({
         <input id="a03-m-title" ref={firstRef} type="text" maxLength={250} value={title} onChange={(e) => setTitle(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="a03-m-slug">슬러그 (글의 고유 주소 이름)</label>
+        <label htmlFor="a03-m-slug">주소 이름 (글의 고유 주소)</label>
         <input id="a03-m-slug" type="text" maxLength={80} value={slug} onChange={(e) => setSlug(e.target.value)} />
-        <p className="hint">제목을 바꿔도 슬러그는 자동으로 바뀌지 않습니다.</p>
+        <p className="hint">제목을 바꿔도 주소 이름은 자동으로 바뀌지 않습니다.</p>
       </div>
       <div className="field">
         <label htmlFor="a03-m-cat">분류</label>
@@ -372,7 +384,7 @@ function MetaForm({
           </div>
         )}
       </fieldset>
-      <p className="hint">제목·슬러그·분류·태그를 바꾸면 수정본 번호가 하나 올라갑니다.</p>
+      <p className="hint">제목·주소 이름·분류·태그를 바꾸면 새 수정 기록이 남습니다.</p>
       {error && (
         <p className="field-error" role="alert">
           {error}

@@ -123,7 +123,7 @@
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -145,7 +145,7 @@
 
 .a08-canvas .react-flow__edge-text,
 .a08-canvas .react-flow__edge-textbg {
-  font-size: 11px;
+  font-size: 0.8rem;
 }
 
 .a08-h2 {
@@ -291,4 +291,32 @@
   .a08-field select {
     width: 100%;
   }
+}
+
+.a08-filters {
+  flex-basis: 100%;
+}
+
+.a08-filters > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.a08-filters[open] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.a08-filters[open] > summary {
+  flex-basis: 100%;
+}
+
+/* Zoom controls meet the 44px touch target. */
+.a08-canvas .react-flow__controls-button {
+  width: 44px;
+  height: 44px;
 }

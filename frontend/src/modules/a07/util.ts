@@ -175,7 +175,7 @@ export const SEVERITY_LABEL: Record<PublishPreview['issues'][number]['severity']
 
 /** Korean text for the limit issues (17.4); the server message is used for everything else. */
 const ISSUE_TEXT: Record<string, string> = {
-  A07_PATH_OCCUPIED: '이 경로에 이미 다른 파일이 있습니다. 글의 주소(slug)를 바꾼 뒤 다시 시도해 주세요.',
+  A07_PATH_OCCUPIED: '이 경로에 이미 다른 파일이 있습니다. 글 주소를 바꾼 뒤 다시 시도해 주세요.',
   A07_ASSET_TOO_LARGE: '첨부 파일이 너무 큽니다. 파일 하나는 25MB, 한 번에 올리는 합계는 50MB까지입니다. 파일을 줄이거나 글에서 빼 주세요.',
   A07_TOO_MANY_ASSETS: '한 번에 올릴 수 있는 첨부 파일은 40개까지입니다. 글에서 일부를 빼 주세요.',
   A07_ASSET_UNAVAILABLE: '첨부 파일을 읽을 수 없습니다. 잠시 후 미리보기를 다시 만들어 주세요.',
@@ -190,4 +190,26 @@ const ISSUE_TEXT: Record<string, string> = {
 
 export function issueText(code: string, serverMessage: string): string {
   return ISSUE_TEXT[code] ?? serverMessage
+}
+
+/** A same-origin return path for the OAuth round trip: current page without the callback result params. */
+export function publishReturnTo(pathname: string, search: string): string {
+  const sp = new URLSearchParams(search)
+  for (const k of ['connected', 'error', 'provider']) sp.delete(k)
+  const qs = sp.toString()
+  const path = qs ? `${pathname}?${qs}` : pathname
+  // Mirrors the server's return_to rule (single leading slash, safe characters, <= 512 chars).
+  return path.length <= 512 && /^\/(?!\/)[A-Za-z0-9\-._~/%?=&]*$/.test(path) ? path : '/publish/github'
+}
+
+/** Plain-Korean reason for a failed publish job (job.error.code). */
+export function jobFailureText(code: string | undefined): string {
+  return (code && MESSAGES[code]) || '발행하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+}
+
+/** Publish state of a post for the picker, from the two revision numbers the post list already carries. */
+export function pickerPublishLabel(post: { revision: number; published_revision: number | null }): { text: string; kind: 'ok' | 'warn' | 'muted' } {
+  if (post.published_revision === null) return { text: '발행 안 됨', kind: 'muted' }
+  if (post.published_revision === post.revision) return { text: '발행됨', kind: 'ok' }
+  return { text: '발행 후 수정됨', kind: 'warn' }
 }

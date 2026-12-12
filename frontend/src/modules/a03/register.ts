@@ -13,7 +13,7 @@ export const a03 = registerModule({
     { id: 'a03.drafts', path: '/posts/drafts', load: () => import('./DraftsPage'), menu: { group: 'learning', label: '작성 중인 글', order: 20, icon: 'drafts' }, ...access },
     { id: 'a03.categories', path: '/categories', load: () => import('./CategoriesPage'), menu: { group: 'learning', label: '분류', order: 30, icon: 'category' }, ...access },
     { id: 'a03.tags', path: '/tags', load: () => import('./TagsPage'), menu: { group: 'learning', label: '태그', order: 40, icon: 'tag' }, ...access },
-    { id: 'a03.trash', path: '/posts/trash', load: () => import('./TrashPage'), menu: { group: 'learning', label: '휴지통', order: 60, icon: 'posts' }, ...access },
+    { id: 'a03.trash', path: '/posts/trash', load: () => import('./TrashPage'), menu: { group: 'learning', label: '휴지통', order: 60, icon: 'trash' }, ...access },
     { id: 'a03.import', path: '/posts/import', load: () => import('./ImportPage'), ...access },
     { id: 'a03.post', path: '/posts/:postId', load: () => import('./PostDetailPage'), ...access },
   ],

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { formatDateTime } from '../../shared/format'
 import type { Category, Post, Tag } from './api'
+import { usePostPath } from './hooks'
 import { Segments } from './PostMatchText'
 import { categoryLabel, EDITING_LABEL, postTitle, publishLabel, syncLabel, tagNames } from './util'
 
@@ -14,6 +15,7 @@ interface Props {
 
 /** One post as a card (also the mobile layout of a table: no horizontal scroll). */
 export function PostCard({ post, categories = [], tags = [], actions }: Props) {
+  const postPath = usePostPath()
   const sync = syncLabel(post)
   const publish = publishLabel(post)
   const names = tagNames(post.tag_ids, tags)
@@ -21,11 +23,12 @@ export function PostCard({ post, categories = [], tags = [], actions }: Props) {
   return (
     <li className="card a03-card">
       <div className="a03-card-head">
-        <h3 className="a03-card-title">
-          <Link to={`/posts/${post.id}`} className="a03-card-link">
+        <h2 className="a03-card-title">
+          {/* One click to the editor; trashed posts cannot be edited, so they open the detail page. */}
+          <Link to={post.trashed ? `/posts/${post.id}` : postPath(post.id)} className="a03-card-link">
             {match && match.title.length > 0 ? <Segments parts={match.title} /> : postTitle(post)}
           </Link>
-        </h3>
+        </h2>
         <div className="a03-badges">
           {post.favorite && <span className="badge badge-warn">즐겨찾기</span>}
           {post.archived && <span className="badge badge-muted">보관됨</span>}
@@ -49,7 +52,12 @@ export function PostCard({ post, categories = [], tags = [], actions }: Props) {
         {' · '}
         {publish.text}
       </p>
-      {actions && <div className="actions a03-card-actions">{actions}</div>}
+      <div className="actions a03-card-actions">
+        <Link className="btn btn-quiet" to={`/posts/${post.id}`} aria-label={`자세히 ${postTitle(post)}`}>
+          자세히
+        </Link>
+        {actions}
+      </div>
     </li>
   )
 }

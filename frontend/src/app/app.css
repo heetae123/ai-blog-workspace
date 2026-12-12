@@ -9,6 +9,9 @@
   --bg: #f4f5f7;
   --surface: #ffffff;
   --border: #c5cad3;
+  /* Interactive control borders (inputs, selects, textareas, quiet buttons): WCAG 1.4.11 needs >= 3:1.
+     #7b8394 -> 3.49:1 on --bg #f4f5f7, 3.81:1 on --surface #ffffff. --border stays for decorative card borders. */
+  --control-border: #7b8394;
   --text: #1a1d23;
   --text-muted: #464d5c;
   --primary: #1d4ed8;
@@ -39,6 +42,8 @@
   --bg: #12151b;
   --surface: #1b1f27;
   --border: #4a5262;
+  /* Dark theme: #76808f -> 4.57:1 on --bg #12151b, 4.13:1 on --surface #1b1f27. */
+  --control-border: #76808f;
   --text: #eceff4;
   --text-muted: #b6bdcb;
   --primary: #7aa2ff;
@@ -66,6 +71,8 @@
     --bg: #12151b;
     --surface: #1b1f27;
     --border: #4a5262;
+    /* Dark theme (system): same values as above, 4.57:1 / 4.13:1. */
+    --control-border: #76808f;
     --text: #eceff4;
     --text-muted: #b6bdcb;
     --primary: #7aa2ff;
@@ -241,7 +248,7 @@ a {
 .btn-quiet {
   background: transparent;
   color: var(--primary);
-  border-color: var(--border);
+  border-color: var(--control-border);
 }
 
 .btn-danger {
@@ -337,10 +344,13 @@ a {
 .field input[type='email'],
 .field input[type='password'],
 .field input[type='text'],
+.field input[type='search'],
+.field input[type='url'],
+.field input[type='number'],
 .field select {
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
@@ -425,5 +435,45 @@ a {
 @media (max-width: 480px) {
   .rows {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Text controls outside .field wrappers (module pages) share the same 3:1 border.
+   :where() keeps specificity at 0 so module classes can still override it. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden']), select, textarea) {
+  border-color: var(--control-border);
+}
+
+/* Disclosure summaries ("더 보기", "필터", "자세한 정보" ...): modules lay them out with flex, which drops
+   the native marker, so draw one here. Without it they read as plain text and look unclickable. */
+details > summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 600;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::before {
+  content: '';
+  flex: none;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 5px 0 5px 7px;
+  border-color: transparent transparent transparent currentColor;
+  transition: transform 0.15s ease;
+}
+details[open] > summary::before {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  details > summary::before {
+    transition: none;
   }
 }

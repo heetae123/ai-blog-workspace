@@ -56,14 +56,34 @@ describe('A08 model', () => {
 })
 
 describe('A08 graph page', () => {
-  it('A08-R03 empty graph explains how to start and can include isolated posts', async () => {
-    const user = userEvent.setup()
-    const api = installFakeApi(base({ 'GET /graph': { body: graph({ nodes: [], edges: [], total_nodes: 0, total_edges: 0 }) } }))
+  it('A08-R03 shows all posts including isolated ones by default, with a first-relation hint', async () => {
+    const api = installFakeApi(
+      base({ 'GET /graph': { body: graph({ nodes: [node({ degree: 0 }), node({ id: ids.b, title: '상태 관리', degree: 0 })], edges: [], total_edges: 0 }) } }),
+    )
     renderApp({ path: '/graph?view=list' })
+    expect(await screen.findByRole('heading', { name: '글 2개' })).toBeInTheDocument()
+    expect(screen.queryByText('표시할 글이 없습니다')).not.toBeInTheDocument()
+    expect(screen.getByText('글을 선택해 첫 관계를 만들어 보세요.')).toBeInTheDocument()
+    expect(api.last('GET /graph')?.url).toContain('include_isolated=true')
+  })
+
+  it('A08-R03 advanced filters are collapsed under a "필터" disclosure', async () => {
+    api()
+    renderApp({ path: '/graph?view=list' })
+    await screen.findByRole('heading', { name: '글 2개' })
+    const details = screen.getByText('필터').closest('details')!
+    expect(details).not.toHaveAttribute('open')
+    expect(within(details).getByRole('checkbox', { name: '보관한 글 포함' })).toBeInTheDocument()
+  })
+
+  it('A08-R03 with no posts at all the empty state explains how to start; opting out of isolated posts offers them back', async () => {
+    const user = userEvent.setup()
+    const fake = installFakeApi(base({ 'GET /graph': { body: graph({ nodes: [], edges: [], total_nodes: 0, total_edges: 0 }) } }))
+    renderApp({ path: '/graph?view=list&isolated=0' })
     expect(await screen.findByText('표시할 글이 없습니다')).toBeInTheDocument()
-    expect(screen.getByText(/아직 연결된 글이 없습니다/)).toBeInTheDocument()
+    expect(fake.last('GET /graph')?.url).not.toContain('include_isolated')
     await user.click(screen.getByRole('button', { name: '관계 없는 글도 보기' }))
-    await waitFor(() => expect(api.last('GET /graph')?.url).toContain('include_isolated=true'))
+    await waitFor(() => expect(fake.last('GET /graph')?.url).toContain('include_isolated=true'))
   })
 
   it('A08-R03 list view is the keyboard path: posts and relations as buttons; type labels are Korean', async () => {

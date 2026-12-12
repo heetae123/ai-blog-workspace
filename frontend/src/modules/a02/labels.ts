@@ -35,8 +35,23 @@ export function warningWhere(w: Warning): string {
 
 type DriveView = Pick<DriveStatus, 'connected' | 'state'> | null | undefined
 
+const timeFormat = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'short', timeZone: 'Asia/Seoul' })
+
+function clock(value: string | null): string | null {
+  if (!value) return null
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? null : timeFormat.format(d)
+}
+
+/** True when nothing is pending and the post exists on the server: the primary text then reads "저장됨". */
+function isSavedState(s: SessionState): boolean {
+  if (s.readOnly || s.mdUnapplied) return false
+  if (s.saver.status !== 'clean') return false
+  return s.savedInSession || s.postId !== null
+}
+
 /** One line for the save state, in the priority of 16.4 (unapplied Markdown beats "changed"; it never reads as saved). */
-export function saveLabel(s: SessionState, drive: DriveView): string {
+export function saveLabel(s: SessionState, _drive?: DriveView): string {
   if (s.readOnly === 'trashed') return '읽기 전용 · 휴지통에 있는 글'
   if (s.readOnly === 'invalid') return '읽기 전용 · 글 형식 오류로 자동 저장 중지'
   if (s.readOnly === 'locked') return '읽기 전용 · 다른 탭에서 편집 중'
@@ -48,15 +63,28 @@ export function saveLabel(s: SessionState, drive: DriveView): string {
   if (sv.status === 'saving') return '저장 중'
   if (sv.status === 'dirty') return '변경됨'
   if (!s.savedInSession && !s.postId) return '새 글 · 아직 입력 없음'
-  if (!s.savedInSession) return '변경 없음'
-  if (drive?.connected) {
-    if (drive.state === 'SYNCING') return 'Drive 동기화 중'
-    if (drive.state === 'SYNCED') return '원본 저장 완료'
-    if (drive.state === 'FAILED') return '임시 저장 완료 · Drive 저장 실패'
-    if (drive.state === 'REVIEW_REQUIRED') return '임시 저장 완료 · Drive 확인 필요'
-    return '임시 저장 완료'
+  // An existing post whose body was never saved (revision 0) must not read as "저장됨".
+  if (!s.savedInSession && (s.revision ?? 0) === 0) return '빈 글 · 아직 저장한 본문 없음'
+  const time = clock(sv.lastSavedAt)
+  return time ? `저장됨 · ${time}` : '저장됨'
+}
+
+/** Secondary text next to the save status: where the copy lives. Never says "not saved". Null while there is nothing to add. */
+export function driveNote(s: SessionState, drive: DriveView): string | null {
+  if (!isSavedState(s) || !drive) return null
+  if (!drive.connected) return 'Drive 연결 안 됨 — 이 서비스에만 저장'
+  switch (drive.state) {
+    case 'SYNCING':
+      return 'Drive에 저장하는 중'
+    case 'SYNCED':
+      return 'Drive에도 저장됨'
+    case 'FAILED':
+      return 'Drive 저장은 실패했습니다'
+    case 'REVIEW_REQUIRED':
+      return 'Drive 확인이 필요합니다'
+    default:
+      return 'Drive에는 아직 저장 전'
   }
-  return drive ? '임시 저장 완료 · Drive 연결 없음' : '임시 저장 완료'
 }
 
 export function saveTone(s: SessionState): 'ok' | 'warn' | 'error' | 'muted' {

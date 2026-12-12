@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
@@ -30,14 +30,47 @@ interface UiFilters {
 }
 const NO_FILTERS: UiFilters = { category_id: '', tag_id: '', favorite: false, archived: false, editing_state: '', sort: '' }
 
+const SORTS: readonly PostSort[] = ['UPDATED_DESC', 'CREATED_DESC', 'TITLE_ASC', 'RELEVANCE']
+
+/** Filters live in the URL (`?category=<id>&tag=<id>...`) so a list view can be shared and back/forward restore it. */
+function readFilters(sp: URLSearchParams): { q: string; ui: UiFilters } {
+  const state = sp.get('state')
+  const sort = sp.get('sort')
+  return {
+    q: sp.get('q') ?? '',
+    ui: {
+      category_id: sp.get('category') ?? '',
+      tag_id: sp.get('tag') ?? '',
+      favorite: sp.get('favorite') === '1',
+      archived: sp.get('archived') === '1',
+      editing_state: state === 'DRAFT' || state === 'ACTIVE' ? state : '',
+      sort: SORTS.find((x) => x === sort) ?? '',
+    },
+  }
+}
+
 export function PostList({ mode }: { mode: ListMode }) {
   const queryClient = useQueryClient()
   const hasPurge = useHasRoute('a09.post-delete')
   const categories = useCategories()
   const tags = useTags()
-  const [searchText, setSearchText] = useState('')
-  const [appliedQ, setAppliedQ] = useState('')
-  const [ui, setUi] = useState<UiFilters>(NO_FILTERS)
+  const [sp, setSp] = useSearchParams()
+  const { q: appliedQ, ui } = readFilters(sp)
+  const [searchText, setSearchText] = useState(appliedQ)
+  // Keep the box in step with the URL (back/forward, reset) by adjusting state during render, not in an effect.
+  const [syncedQ, setSyncedQ] = useState(appliedQ)
+  if (syncedQ !== appliedQ) {
+    setSyncedQ(appliedQ)
+    setSearchText(appliedQ)
+  }
+  const setParams = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(sp)
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === null || v === '') next.delete(k)
+      else next.set(k, v)
+    }
+    setSp(next)
+  }
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Post | null>(null)
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
@@ -66,12 +99,11 @@ export function PostList({ mode }: { mode: ListMode }) {
 
   const submitSearch = (e: FormEvent) => {
     e.preventDefault()
-    setAppliedQ(searchText.trim())
+    setParams({ q: searchText.trim() })
   }
   const resetAll = () => {
     setSearchText('')
-    setAppliedQ('')
-    setUi(NO_FILTERS)
+    setSp(new URLSearchParams())
   }
   const run = async (post: Post, work: () => Promise<unknown>, success: string) => {
     setBusyId(post.id)
@@ -132,7 +164,7 @@ export function PostList({ mode }: { mode: ListMode }) {
       <div className="a03-filters">
         <div className="field">
           <label htmlFor="a03-f-cat">분류</label>
-          <select id="a03-f-cat" value={ui.category_id} onChange={(e) => setUi({ ...ui, category_id: e.target.value })}>
+          <select id="a03-f-cat" value={ui.category_id} onChange={(e) => setParams({ category: e.target.value })}>
             <option value="">모든 분류</option>
             {catOptions.map((c) => (
               <option key={c.id} value={c.id}>
@@ -143,7 +175,7 @@ export function PostList({ mode }: { mode: ListMode }) {
         </div>
         <div className="field">
           <label htmlFor="a03-f-tag">태그</label>
-          <select id="a03-f-tag" value={ui.tag_id} onChange={(e) => setUi({ ...ui, tag_id: e.target.value })}>
+          <select id="a03-f-tag" value={ui.tag_id} onChange={(e) => setParams({ tag: e.target.value })}>
             <option value="">모든 태그</option>
             {(tags.data ?? []).map((t) => (
               <option key={t.id} value={t.id}>
@@ -155,7 +187,7 @@ export function PostList({ mode }: { mode: ListMode }) {
         {mode === 'all' && (
           <div className="field">
             <label htmlFor="a03-f-state">작성 상태</label>
-            <select id="a03-f-state" value={ui.editing_state} onChange={(e) => setUi({ ...ui, editing_state: e.target.value as UiFilters['editing_state'] })}>
+            <select id="a03-f-state" value={ui.editing_state} onChange={(e) => setParams({ state: e.target.value })}>
               <option value="">전체</option>
               <option value="DRAFT">작성 중</option>
               <option value="ACTIVE">작성 완료</option>
@@ -164,7 +196,7 @@ export function PostList({ mode }: { mode: ListMode }) {
         )}
         <div className="field">
           <label htmlFor="a03-f-sort">정렬</label>
-          <select id="a03-f-sort" value={ui.sort} onChange={(e) => setUi({ ...ui, sort: e.target.value as UiFilters['sort'] })}>
+          <select id="a03-f-sort" value={ui.sort} onChange={(e) => setParams({ sort: e.target.value })}>
             <option value="">{appliedQ ? '기본 (관련도순)' : '기본 (최근 수정순)'}</option>
             {(Object.keys(SORT_LABEL) as (keyof typeof SORT_LABEL)[]).map((k) => (
               <option key={k} value={k}>
@@ -177,11 +209,11 @@ export function PostList({ mode }: { mode: ListMode }) {
         {mode !== 'trash' && (
           <>
             <div className="field field-check">
-              <input id="a03-f-fav" type="checkbox" checked={ui.favorite} onChange={(e) => setUi({ ...ui, favorite: e.target.checked })} />
+              <input id="a03-f-fav" type="checkbox" checked={ui.favorite} onChange={(e) => setParams({ favorite: e.target.checked ? '1' : null })} />
               <label htmlFor="a03-f-fav">즐겨찾기만 보기</label>
             </div>
             <div className="field field-check">
-              <input id="a03-f-arch" type="checkbox" checked={ui.archived} onChange={(e) => setUi({ ...ui, archived: e.target.checked })} />
+              <input id="a03-f-arch" type="checkbox" checked={ui.archived} onChange={(e) => setParams({ archived: e.target.checked ? '1' : null })} />
               <label htmlFor="a03-f-arch">보관한 글만 보기</label>
             </div>
           </>

@@ -7,7 +7,15 @@ import { registerModule } from '../../app/registry/registry'
 import type { components } from '../../shared/api/schema'
 
 type S = components['schemas']
-afterEach(() => vi.unstubAllGlobals())
+const assign = vi.hoisted(() => vi.fn())
+vi.mock('../../shared/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/navigation')>()),
+  assignLocation: assign,
+}))
+afterEach(() => {
+  vi.unstubAllGlobals()
+  assign.mockClear()
+})
 beforeEach(() => window.localStorage.clear())
 
 const PID = '00000000-0000-4000-8000-000000000001'
@@ -167,8 +175,10 @@ describe('A07 settings', () => {
     )
     renderApp({ path: '/publish/github' })
     await screen.findByText('GitHub가 연결되어 있지 않습니다.')
-    expect(screen.getAllByRole('link', { name: 'GitHub 연결하러 가기' })[0]).toHaveAttribute('href', '/settings/connections')
-    expect(screen.getByRole('button', { name: '발행 대상 저장' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'GitHub 연결하러 가기' })).toBeEnabled()
+    expect(screen.getByRole('link', { name: '연결 설정에서 하기' })).toHaveAttribute('href', `/settings/connections?return_to=${encodeURIComponent('/publish/github')}`)
+    // The repository form waits behind step 1 until GitHub is connected.
+    expect(screen.queryByRole('button', { name: '발행 대상 저장' })).toBeNull()
     expect(document.body.textContent).not.toMatch(/\b(NOT_CONNECTED|REAUTH_REQUIRED)\b/)
   })
 
@@ -176,7 +186,7 @@ describe('A07 settings', () => {
     installFakeApi(loggedInApi({ 'GET /publish/settings': { body: settings({ connection_status: 'REAUTH_REQUIRED' }) }, 'GET /publish/summary': summaryFail }))
     renderApp({ path: '/publish/github' })
     await screen.findByText(/GitHub 연결이 만료되었습니다/)
-    expect(screen.getByRole('link', { name: '다시 연결하기' })).toHaveAttribute('href', '/settings/connections')
+    expect(screen.getByRole('button', { name: '다시 연결하기' })).toBeEnabled()
   })
 
   it('A07-R01 validation blocks save: assets folder must sit under the posts folder', async () => {
@@ -337,8 +347,9 @@ describe('A07 preview and publish', () => {
   it('A07-R04 no destination: preview is unavailable and the reason is shown', async () => {
     installFakeApi(postApi({ 'GET /publish/settings': { body: settings({ active: null }) } }))
     renderApp({ path: POST_PATH })
-    await screen.findByText(/발행 대상이 아직 없습니다/)
-    expect(screen.getByRole('button', { name: '발행 미리보기 만들기' })).toBeDisabled()
+    // Step 2 is the open step: the repository form is shown and the publish step waits behind it.
+    expect(await screen.findByRole('button', { name: '발행 대상 저장' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '발행 미리보기 만들기' })).toBeNull()
   })
 
   it('A07-R04 trashed post cannot be published', async () => {
@@ -592,5 +603,130 @@ describe('A07 history and summary', () => {
     await within(card).findByText('기록 1', { exact: false })
     expect(within(card).getByText('최신 상태로 발행됨').nextSibling?.textContent).toBe('4')
     expect(within(card).getByRole('link', { name: '발행 이력 전체 보기' })).toHaveAttribute('href', '/publish/history')
+  })
+})
+
+const pickPost = (over: Record<string, unknown> = {}) => post(over)
+
+describe('A07 UX phase 1: picker, steps, return, wording', () => {
+  it('UX-01 menu entry without post_id lists posts with a publish link and states', async () => {
+    const user = userEvent.setup()
+    const long = '아주 긴 제목 '.repeat(20)
+    const api = installFakeApi(
+      loggedInApi({
+        'GET /publish/settings': { body: settings() },
+        'GET /publish/summary': { body: { connection_status: 'CONNECTED', destination: null, counts, recent: [] } },
+        'GET /posts': {
+          body: {
+            items: [pickPost({ title: long, published_revision: 5, editing_state: 'ACTIVE' }), pickPost({ id: PID.replace(/1$/, '2'), title: '두번째', published_revision: 2 })],
+            next_cursor: null,
+          },
+        },
+      }),
+    )
+    renderApp({ path: '/publish/github' })
+    const link = await screen.findByRole('link', { name: `${long.trim()} 발행하기` })
+    expect(link).toHaveAttribute('href', `/publish/github?post_id=${PID}`)
+    expect(screen.getByText('작성 완료')).toBeInTheDocument()
+    expect(screen.getByText('발행됨')).toBeInTheDocument()
+    expect(screen.getByText('발행 후 수정됨')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    await user.type(screen.getByLabelText('글 검색'), '두번째')
+    await waitFor(() => expect(api.last('GET /posts')?.url).toContain('q=%EB%91%90%EB%B2%88%EC%A7%B8'))
+  })
+
+  it('UX-01 no posts: empty state with a new-post action', async () => {
+    installFakeApi(loggedInApi({ 'GET /publish/settings': { body: settings() }, 'GET /publish/summary': summaryFail, 'GET /posts': { body: { items: [], next_cursor: null } } }))
+    renderApp({ path: '/publish/github' })
+    await screen.findByText('아직 글이 없습니다.')
+    expect(screen.getByRole('link', { name: '새 글 쓰기' })).toHaveAttribute('href', '/posts/new')
+  })
+
+  it('UX-02 step guide: only the first incomplete step is expanded; counters are collapsed below', async () => {
+    installFakeApi(
+      loggedInApi({
+        'GET /publish/settings': { body: settings({ active: null }) },
+        'GET /publish/summary': summaryFail,
+        'GET /posts': { body: { items: [], next_cursor: null } },
+      }),
+    )
+    renderApp({ path: '/publish/github' })
+    const steps = await screen.findByRole('list', { name: 'GitHub 발행 3단계' })
+    const items = within(steps).getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(within(items[0]).getByText('완료')).toBeInTheDocument()
+    expect(within(items[1]).getByText('지금 할 단계')).toBeInTheDocument()
+    expect(within(items[1]).getByRole('button', { name: '발행 대상 저장' })).toBeInTheDocument()
+    expect(within(items[2]).getByText('아직 안 함')).toBeInTheDocument()
+    expect(items[1]).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByText('발행 현황 자세히').closest('details')).not.toHaveAttribute('open')
+  })
+
+  it('UX-03 connect starts OAuth with return_to = this publish URL', async () => {
+    const user = userEvent.setup()
+    const api = installFakeApi(
+      loggedInApi({
+        'GET /publish/settings': { body: settings({ connection_status: 'NOT_CONNECTED', active: null }) },
+        [`GET /posts/${PID}`]: { body: post() },
+        'GET /publish/status': { body: status() },
+        'POST /auth/connections/github/start': { body: { provider: 'GITHUB', authorization_url: 'https://github.com/login/oauth/authorize?x=1', expires_at: '2026-12-12T01:00:00Z' } },
+      }),
+    )
+    renderApp({ path: POST_PATH })
+    await user.click(await screen.findByRole('button', { name: 'GitHub 연결하러 가기' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?x=1'))
+    expect(api.last('POST /auth/connections/github/start')?.body).toEqual({ return_to: POST_PATH })
+  })
+
+  it('UX-03 after the OAuth callback a success banner is shown on the publish page', async () => {
+    installFakeApi(postApi())
+    renderApp({ path: `${POST_PATH}&connected=github`, modules: withJobs })
+    expect(await screen.findByText(/GitHub 연결이 완료되었습니다/)).toBeInTheDocument()
+  })
+
+  it('UX-04 preview shows no internal terms and the consent is in plain Korean', async () => {
+    const user = userEvent.setup()
+    installFakeApi(postApi({ 'POST /publish/previews': { status: 201, body: preview() } }))
+    renderApp({ path: POST_PATH })
+    await user.click(await screen.findByRole('button', { name: '발행 미리보기 만들기' }))
+    await screen.findByText(/공개 저장소입니다/)
+    expect(screen.getByLabelText(/이 미리보기 내용 그대로 올리는 데 동의합니다/)).toBeInTheDocument()
+    expect(screen.queryByText(/승인 코드|수정본|슬러그/)).toBeNull()
+    expect(screen.queryByText(HASH.slice(0, 12))).toBeNull()
+  })
+
+  it('UX-04 after submit the job is polled and the result links to GitHub', async () => {
+    const user = userEvent.setup()
+    installFakeApi(
+      postApi({
+        'POST /publish/previews': { status: 201, body: preview() },
+        'POST /jobs': { status: 202, body: JOB_BODY },
+        [`GET /jobs/${JOB}`]: { body: { ...JOB_BODY, state: 'SUCCESS' } },
+        'GET /publish/status': { body: status({ ...published, file_url: FILE_URL }) },
+      }),
+    )
+    renderApp({ path: POST_PATH })
+    await user.click(await screen.findByRole('button', { name: '발행 미리보기 만들기' }))
+    await user.click(await screen.findByLabelText(/동의합니다/))
+    await user.click(screen.getByRole('button', { name: '발행하기' }))
+    const link = await screen.findByRole('link', { name: /GitHub에서 보기/ })
+    expect(link).toHaveAttribute('href', FILE_URL)
+  })
+
+  it('UX-04 a failed job shows a plain failure message', async () => {
+    const user = userEvent.setup()
+    installFakeApi(
+      postApi({
+        'POST /publish/previews': { status: 201, body: preview() },
+        'POST /jobs': { status: 202, body: JOB_BODY },
+        [`GET /jobs/${JOB}`]: { body: { ...JOB_BODY, state: 'FAILED', error: { code: 'A07_REPO_NOT_WRITABLE', message: 'raw', retryable: false } } },
+      }),
+    )
+    renderApp({ path: POST_PATH })
+    await user.click(await screen.findByRole('button', { name: '발행 미리보기 만들기' }))
+    await user.click(await screen.findByLabelText(/동의합니다/))
+    await user.click(screen.getByRole('button', { name: '발행하기' }))
+    const alert = await screen.findByText(/글을 올릴 권한\(쓰기\)이 없습니다/)
+    expect(alert.closest('[role="alert"]')).not.toBeNull()
   })
 })

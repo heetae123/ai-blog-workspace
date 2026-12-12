@@ -74,6 +74,114 @@
   color: var(--text-muted);
 }
 
+.a02-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.a02-status-note {
+  display: block;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.a02-save {
+  border-color: var(--primary);
+  font-weight: 600;
+}
+
+.a02-publish {
+  font-weight: 700;
+}
+
+.a02-publish[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.a02-publish-reason {
+  margin: 0;
+}
+
+.a02-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.a02-meta-field,
+.a02-meta-new {
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.a02-meta-label {
+  font-weight: 600;
+}
+
+.a02-meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.a02-meta-tags legend {
+  float: left;
+  margin-right: 8px;
+  padding: 0;
+}
+
+.a02-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.a02-tag.is-on {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  border-color: var(--primary);
+}
+
+.a02-meta-input {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.a02-meta-status {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .a02-actions {
   display: flex;
   flex-wrap: wrap;
@@ -114,8 +222,9 @@
 
 .a02-tool-select {
   min-height: 44px;
+  max-width: 100%;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);

@@ -17,7 +17,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
 
   await test.step('1 로그인', async () => {
     await uiLogin(page, me)
-    await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '홈', level: 1 })).toBeVisible()
   })
 
   await test.step('2 새 글과 자동 저장', async () => {
@@ -118,6 +118,8 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
 
   await test.step('8 휴지통', async () => {
     await page.goto(`/posts/${postId}`)
+    // Secondary actions live under "더 보기" (UX phase 1); the primary ones are 편집·발행.
+    await page.getByText('더 보기', { exact: true }).click()
     await page.getByRole('button', { name: '휴지통으로 이동' }).click()
     await page.getByRole('dialog').getByRole('button', { name: '휴지통으로 이동' }).click()
     await page.goto('/posts/trash')

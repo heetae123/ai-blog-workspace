@@ -353,6 +353,13 @@
   .ws--collapsed .ws-menu[hidden] {
     display: block;
   }
+
+  /* Group titles are hidden when collapsed, so a thin rule separates the groups instead. */
+  .ws--collapsed .ws-group + .ws-group {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
 }
 
 /* Panel as overlay on narrower screens */
@@ -401,6 +408,8 @@
   .ws--drawer-open .ws-sidebar {
     transform: none;
     visibility: visible;
+    /* Visible at once so the first link can take focus the moment the drawer opens. */
+    transition: transform 0.2s ease, visibility 0s;
   }
 
   .ws-backdrop {
@@ -459,4 +468,18 @@
   gap: 6px;
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+/* Visually hidden live region for route-change announcements. */
+.ws-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ws-panel-title:focus {
+  outline: none;
 }

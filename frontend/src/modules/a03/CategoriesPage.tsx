@@ -58,8 +58,48 @@ export default function CategoriesPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">분류 관리</h1>
+      <h1 className="page-title">분류</h1>
       <p className="text page-lead">분류는 대분류와 그 아래 소분류, 두 단계까지 만들 수 있습니다. 글 하나에는 분류를 하나만 지정합니다.</p>
+
+      {notice && (
+        <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
+          {notice.text}
+        </Banner>
+      )}
+
+      {query.isPending && <LoadingState />}
+      {query.isError && (
+        <ErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          action={
+            <Link className="btn btn-quiet" to="/posts">
+              게시글 목록으로
+            </Link>
+          }
+        />
+      )}
+      {query.data && cats.length === 0 && (
+        <EmptyState title="아직 분류가 없습니다.">아래 양식에서 첫 분류를 만들어 보세요. 분류가 없는 글도 괜찮습니다.</EmptyState>
+      )}
+      {tops.length > 0 && (
+        <ul className="a03-tree" aria-label="분류 목록">
+          {tops.map((top) => (
+            <li key={top.id} className="card a03-tree-item">
+              <CategoryRow category={top} onEdit={setEditing} onDelete={setDeleting} childCount={childrenOf(top.id).length} />
+              {childrenOf(top.id).length > 0 && (
+                <ul className="a03-subtree" aria-label={`${top.name}의 소분류`}>
+                  {childrenOf(top.id).map((child) => (
+                    <li key={child.id} className="a03-subitem">
+                      <CategoryRow category={child} onEdit={setEditing} onDelete={setDeleting} childCount={0} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <form className="card form a03-section" onSubmit={(e) => void create(e)} aria-label="분류 만들기">
         <h2 className="card-title">새 분류 만들기</h2>
@@ -83,46 +123,6 @@ export default function CategoriesPage() {
           분류 만들기
         </button>
       </form>
-
-      {notice && (
-        <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
-          {notice.text}
-        </Banner>
-      )}
-
-      {query.isPending && <LoadingState />}
-      {query.isError && (
-        <ErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          action={
-            <Link className="btn btn-quiet" to="/posts">
-              게시글 목록으로
-            </Link>
-          }
-        />
-      )}
-      {query.data && cats.length === 0 && (
-        <EmptyState title="아직 분류가 없습니다.">위 양식에서 첫 분류를 만들어 보세요. 분류가 없는 글도 괜찮습니다.</EmptyState>
-      )}
-      {tops.length > 0 && (
-        <ul className="a03-tree" aria-label="분류 목록">
-          {tops.map((top) => (
-            <li key={top.id} className="card a03-tree-item">
-              <CategoryRow category={top} onEdit={setEditing} onDelete={setDeleting} childCount={childrenOf(top.id).length} />
-              {childrenOf(top.id).length > 0 && (
-                <ul className="a03-subtree" aria-label={`${top.name}의 소분류`}>
-                  {childrenOf(top.id).map((child) => (
-                    <li key={child.id} className="a03-subitem">
-                      <CategoryRow category={child} onEdit={setEditing} onDelete={setDeleting} childCount={0} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
 
       {editing && (
         <EditDialog
@@ -149,7 +149,7 @@ export default function CategoriesPage() {
           <p className="text">
             글은 삭제되지 않습니다.{' '}
             {deleting.post_count > 0
-              ? `이 분류를 쓰는 글 ${deleting.post_count}개는 ‘분류 없음’으로 바뀌고, 글마다 수정본 번호가 하나씩 올라갑니다.`
+              ? `이 분류를 쓰는 글 ${deleting.post_count}개는 ‘분류 없음’으로 바뀌고, 각 글에 수정 기록이 하나씩 남습니다.`
               : '이 분류를 쓰는 글이 없어 다른 글에는 영향이 없습니다.'}
           </p>
         </ConfirmDialog>
@@ -175,7 +175,10 @@ function CategoryRow({
       <div className="a03-row-main">
         <p className="a03-row-name">{category.name}</p>
         <p className="hint">
-          글 {category.post_count}개{category.parent_id === null ? ` · 소분류 ${childCount}개` : ''}
+          <Link to={`/posts?category=${category.id}`} aria-label={`${category.name} 분류의 글 ${category.post_count}개 보기`}>
+            글 {category.post_count}개
+          </Link>
+          {category.parent_id === null ? ` · 소분류 ${childCount}개` : ''}
         </p>
         {blocked && <p className="hint">하위 분류가 있어 삭제할 수 없습니다. 하위 분류를 먼저 삭제하거나 옮겨 주세요.</p>}
       </div>

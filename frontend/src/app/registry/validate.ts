@@ -10,7 +10,7 @@ export const MENU_GROUP_ORDER: readonly MenuGroup[] = ['quick', 'learning', 'ass
 
 export const MENU_GROUP_LABEL: Record<MenuGroup, string> = {
   quick: '빠른 접근',
-  learning: '학습 관리',
+  learning: '글 관리',
   assets: '자료 관리',
   publish: '외부 발행',
   storage: '저장소 관리',
