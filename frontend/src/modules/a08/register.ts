@@ -11,7 +11,7 @@ export const a08 = registerModule({
       layout: 'workspace',
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
-      menu: { group: 'learning', label: '지식 그래프', order: 50, icon: 'graph' },
+      menu: { group: 'main', label: '지식 그래프', order: 30, icon: 'graph' },
       rightPanel: { title: '노드 상세', load: () => import('./RelationPanel'), defaultOpen: true },
       enabled: true,
     },

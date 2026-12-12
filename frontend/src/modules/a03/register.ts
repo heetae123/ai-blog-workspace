@@ -9,11 +9,11 @@ export const a03 = registerModule({
   routes: [
     // No menu entry: A01's home (`/`, menu "홈") renders this page through the registry; /dashboard stays a direct link.
     { id: 'a03.dashboard', path: '/dashboard', load: () => import('./DashboardPage'), ...access },
-    { id: 'a03.posts', path: '/posts', load: () => import('./PostsPage'), menu: { group: 'learning', label: '게시글', order: 10, icon: 'posts' }, ...access },
-    { id: 'a03.drafts', path: '/posts/drafts', load: () => import('./DraftsPage'), menu: { group: 'learning', label: '작성 중인 글', order: 20, icon: 'drafts' }, ...access },
-    { id: 'a03.categories', path: '/categories', load: () => import('./CategoriesPage'), menu: { group: 'learning', label: '분류', order: 30, icon: 'category' }, ...access },
-    { id: 'a03.tags', path: '/tags', load: () => import('./TagsPage'), menu: { group: 'learning', label: '태그', order: 40, icon: 'tag' }, ...access },
-    { id: 'a03.trash', path: '/posts/trash', load: () => import('./TrashPage'), menu: { group: 'learning', label: '휴지통', order: 60, icon: 'trash' }, ...access },
+    { id: 'a03.posts', path: '/posts', load: () => import('./PostsPage'), menu: { group: 'main', label: '글', order: 20, icon: 'posts' }, ...access },
+    { id: 'a03.drafts', path: '/posts/drafts', load: () => import('./DraftsPage'), ...access },
+    { id: 'a03.categories', path: '/categories', load: () => import('./CategoriesPage'), ...access },
+    { id: 'a03.tags', path: '/tags', load: () => import('./TagsPage'), ...access },
+    { id: 'a03.trash', path: '/posts/trash', load: () => import('./TrashPage'), ...access },
     { id: 'a03.import', path: '/posts/import', load: () => import('./ImportPage'), ...access },
     { id: 'a03.post', path: '/posts/:postId', load: () => import('./PostDetailPage'), ...access },
   ],

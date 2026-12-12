@@ -10,14 +10,15 @@ const post = (id: string, title: string) => ({
 })
 
 describe('A01-R09 /recent', () => {
-  it('A01-R09 /recent is registered, lists the last 20 edited posts and links to the editor', async () => {
+  it('A01-R09 /recent is reachable by path (no menu entry), lists the last 20 edited posts and links to the editor', async () => {
     const api = installFakeApi(loggedInApi({ 'GET /posts': { body: { items: [post('p1', '최근 글'), post('p2', '')], next_cursor: null } } }))
     renderApp({ path: '/recent' })
     const link = await screen.findByRole('link', { name: '최근 글' })
     expect(link).toHaveAttribute('href', '/posts/p1/edit')
     expect(screen.getByRole('link', { name: '제목 없음' })).toBeInTheDocument()
     expect(api.last('GET /posts')?.url).toContain('limit=20')
-    expect(screen.getAllByRole('link', { name: '최근 작업' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: '최근 작업' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '최근 작업' })).not.toBeInTheDocument()
   })
 
   it('A01-R09 an empty list says so in Korean', async () => {

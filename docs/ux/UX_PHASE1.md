@@ -33,3 +33,10 @@
 - TEST 54개 화면(데스크톱·390px, 상세·편집·발행 포함): axe 4.14 위반 0, 가로 넘침 0, 화면마다 h1 1개, 탭 제목 `<화면> · AI Blog Workspace`
 - 프론트엔드 시험 505 통과, 타입·린트 0, E2E 64 통과(2 건너뜀은 기존과 같음). 핵심 여정(로그인 → 글 → 저장 → 연결 → 발행 → 철회 → 휴지통)이 데스크톱·모바일 모두 통과
 - 남은 것: 메뉴 23개 구조(2단계), 분류·태그 수정 대화상자의 오류 연결, 에디터 도구 막대의 화살표 키 이동, 슬래시 메뉴의 화면 낭독기 연결
+
+## 2단계 결과 (2026-12-12)
+
+- 계약: `MODULE_CONTRACTS` 11.4(메뉴 그룹 create/main/personal/admin, 상시 메뉴 9개, 구역 탭, 홈 '처음 설정 순서')
+- 메뉴에서 빠진 화면은 경로를 그대로 두고 구역 탭(`frontend/src/shared/sections.ts`)으로 연다. '관리'는 관리자에게만 보이며 처음에는 접혀 있다.
+- 전/후: `phase2-before-after.png`
+- 검증: vitest 35 files / 519 passed, typecheck·lint 0, build, E2E 64 passed(2 skipped), TEST 54개 화면 axe 위반 0·넘침 0

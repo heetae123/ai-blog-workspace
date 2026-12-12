@@ -101,7 +101,7 @@ describe('A03 post list', () => {
       }),
     )
     renderApp({ path: '/posts' })
-    await screen.findByText('전체')
+    await screen.findByRole('searchbox', { name: '제목·본문·태그 검색' })
     await user.type(screen.getByRole('searchbox', { name: '제목·본문·태그 검색' }), '검색')
     await user.click(screen.getByRole('button', { name: '검색' }))
     await waitFor(() => expect(document.querySelectorAll('mark.a03-hit').length).toBe(2))
@@ -334,7 +334,8 @@ describe('A03 post detail', () => {
     expect(refs).toContain(`/posts/${ids.p1}/references`)
     expect(screen.getByRole('link', { name: '버전 기록' })).toHaveAttribute('href', `/posts/${ids.p1}/versions`)
     expect(screen.getByRole('link', { name: 'Drive 저장 상태' })).toHaveAttribute('href', `/posts/${ids.p1}/drive`)
-    expect(screen.getByRole('link', { name: '발행' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p1}`)
+    // The side menu also has a "발행" entry (/publish/github); the post's own action carries the post id.
+    expect(within(screen.getByRole('main')).getByRole('link', { name: '발행' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p1}`)
   })
 
   it('A03-R03 primary actions 편집 and 발행 come first; the rest sit in a "더 보기" disclosure; no internal terms in the main view', async () => {
@@ -346,7 +347,7 @@ describe('A03 post detail', () => {
     renderApp({ path: `/posts/${ids.p1}`, modules: [...withoutEditor, a02] })
     const edit = await screen.findByRole('link', { name: '편집' })
     expect(edit).toHaveAttribute('href', `/posts/${ids.p1}/edit`)
-    const publish = screen.getByRole('link', { name: '발행' })
+    const publish = within(screen.getByRole('main')).getByRole('link', { name: '발행' })
     expect(edit.compareDocumentPosition(publish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const more = screen.getByText('더 보기').closest('details')!
     expect(more).not.toHaveAttribute('open')

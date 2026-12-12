@@ -10,7 +10,6 @@ import { formatDateTime } from '../../shared/format'
 import { assignLocation, isSafeNavigationTarget, safeInternalPath } from '../../shared/navigation'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
-import { SettingsTabs } from './SettingsTabs'
 import './a10.css'
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -124,7 +123,6 @@ export default function ConnectionsPage() {
   return (
     <div className="page">
       <h1 className="page-title">설정</h1>
-      <SettingsTabs />
       {returnTo && (
         <p className="text">
           <Link className="btn btn-quiet" to={returnTo}>

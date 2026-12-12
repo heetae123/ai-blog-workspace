@@ -13,8 +13,9 @@ import { useAuth, useRegistry, WorkspaceCtx } from './contexts'
 import { MenuIcon } from './icons'
 import { LeaveDialog } from './LeaveDialog'
 import { RightPanel } from './RightPanel'
+import { SectionTabs } from './SectionTabs'
 import { Sidebar } from './Sidebar'
-import { clampPanelWidth, loadUiState, PANEL_DEFAULT, saveUiState, type UiState } from './uiState'
+import { clampPanelWidth, isGroupCollapsed, loadUiState, PANEL_DEFAULT, saveUiState, type UiState } from './uiState'
 
 const APP_TITLE = 'AI Blog Workspace'
 const ROLE_LABEL = { ADMIN: '관리자', USER: '일반 사용자' } as const
@@ -397,7 +398,7 @@ export function Shell() {
             collapsedGroups={ui.collapsedGroups}
             onNavigate={() => setDrawerOpen(false)}
             onToggleGroup={(g) =>
-              updateUi((s) => ({ ...s, collapsedGroups: { ...s.collapsedGroups, [g]: !(s.collapsedGroups[g] === true) } }))
+              updateUi((s) => ({ ...s, collapsedGroups: { ...s.collapsedGroups, [g]: !isGroupCollapsed(g, s.collapsedGroups) } }))
             }
           />
           {drawerOpen && <button type="button" className="ws-backdrop" aria-label="메뉴 닫기" tabIndex={-1} onClick={() => setDrawerOpen(false)} />}
@@ -420,6 +421,7 @@ export function Shell() {
                 </button>
               </div>
             )}
+            <SectionTabs pathname={pathname} />
             <Outlet />
           </main>
           {panelReg && panelState?.open && routeId && (

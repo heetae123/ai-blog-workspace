@@ -4,7 +4,6 @@ import { ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { PasswordForm } from './PasswordForm'
 import { PreferencesSection } from './PreferencesForm'
 import { RecoverySection } from './RecoverySection'
-import { SettingsTabs } from './SettingsTabs'
 import './a10.css'
 
 const ROLE_LABEL = { ADMIN: '관리자', USER: '일반 사용자' } as const
@@ -14,7 +13,6 @@ export default function AccountPage() {
   return (
     <div className="page">
       <h1 className="page-title">설정</h1>
-      <SettingsTabs />
       {me.isPending && <LoadingState />}
       {me.isError && !me.data && <ErrorState error={me.error} onRetry={() => void me.refetch()} />}
       {me.data && (
