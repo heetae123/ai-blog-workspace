@@ -37,7 +37,8 @@ function initial(s: PublishSettings): Form {
 
 export function SettingsPanel({ settings }: { settings: PublishSettings }) {
   const queryClient = useQueryClient()
-  const connected = settings.connection_status === 'CONNECTED'
+  // ERROR is transient (429, 5xx): the next call must stay possible, and its success resets the state (12.4).
+  const connected = settings.connection_status === 'CONNECTED' || settings.connection_status === 'ERROR'
   const [form, setForm] = useState<Form>(() => initial(settings))
   const [touched, setTouched] = useState(false)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})

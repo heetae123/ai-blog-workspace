@@ -399,3 +399,26 @@ def test_a06_interface_usage_summary_and_release(api: Api, user: Any) -> None:
     assert delete(api, solo["id"]).status_code == 204
     other_owner = uuid.uuid4()
     assert assets.post_usage_summary(other_owner, uuid.UUID(post["id"])).asset_usages == 0
+
+
+def test_a06_r04_permanent_delete_rechecks_under_lock_before_trashing_drive(
+    connected: Api, user: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restore between the unlocked pre-check and the delete must not leave a live asset whose
+    Drive copy was already trashed."""
+    from apps.assets import service
+
+    asset = put_asset(connected, "a.png", png())
+    run_jobs()
+    row = Asset.objects.get(pk=asset["id"])
+    delete(connected, asset["id"])
+    real = service.upload_active
+
+    def restore_then_check(a: Asset) -> bool:
+        Asset.objects.filter(pk=a.pk).update(trashed=False)  # the user restores in the gap
+        return real(a)
+
+    monkeypatch.setattr(service, "upload_active", restore_then_check)
+    assert_error_body(delete(connected, asset["id"], True), "A06_ASSET_NOT_TRASHED", 409)
+    assert Asset.objects.filter(pk=asset["id"]).exists()
+    assert fake_drive.file_ids(user.pk, kind="asset") == [row.drive_file_id]

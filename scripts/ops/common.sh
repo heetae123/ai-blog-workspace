@@ -135,8 +135,20 @@ confirm_phrase() { # confirm_phrase <exact text>; PROD only accepts a typed answ
 
 # --- docker -----------------------------------------------------------------------------------------
 
+# Git Bash (MSYS) rewrites arguments that look like POSIX paths ("/data" -> "C:/Program Files/Git/data")
+# before docker.exe sees them, which breaks container paths such as `tar -C /data`. Turn that off for
+# docker and hand over host paths in Windows form ourselves (cygpath -m), so both kinds stay right.
+host_path() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+
 compose() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" "$@"
+  local args=() a
+  for a in "${COMPOSE_ARGS[@]}"; do
+    case "$a" in -f) args+=("$a") ;; *) args+=("$(host_path "$a")") ;; esac
+  done
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' \
+    docker compose -p "$PROJECT" --env-file "$(host_path "$ENV_FILE")" "${args[@]}" "$@"
 }
 
 act() { # act <step name> <command...>: run (or only announce in dry-run) one step

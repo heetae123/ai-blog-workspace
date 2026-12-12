@@ -39,7 +39,7 @@ function CompareLink({ job }: { job: Job }) {
   }
   if ((job.kind === 'GITHUB_PUBLISH' || job.kind === 'GITHUB_UNPUBLISH') && hasGithub) {
     return (
-      <Link className="btn btn-quiet" to="/publish/github">
+      <Link className="btn btn-quiet" to={job.post_id ? `/publish/github?post_id=${job.post_id}` : '/publish/github'}>
         GitHub의 현재 파일 비교하기
       </Link>
     )
@@ -123,6 +123,7 @@ export default function JobDetailPage() {
   const query = useJob(jobId)
   const hasJobs = useHasRoute('a09.jobs')
   const hasHistory = useHasRoute('a07.history')
+  const hasGithub = useHasRoute('a07.github')
   const postLink = usePostLink()
   const [dialog, setDialog] = useState<'retry' | 'cancel' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -217,9 +218,14 @@ export default function JobDetailPage() {
       )}
       {job.cancel_requested && <p className="text">취소를 요청했습니다. 안전한 단계에 이르면 멈춥니다. 이미 외부에 반영된 내용은 되돌리지 않습니다.</p>}
       {deleted && <p className="text">글과 관련 데이터를 삭제했습니다. GitHub에 발행한 파일은 따로 삭제하기 전까지 그대로 남아 있습니다.</p>}
+      {deleted && job.post_id && hasGithub && (
+        <p className="text">
+          <Link to={`/publish/github?post_id=${job.post_id}`}>GitHub 발행물 확인·철회하기</Link>
+        </p>
+      )}
       {job.kind === 'GITHUB_UNPUBLISH' && hasHistory && (
         <p className="text">
-          <Link to="/publish/history">발행 이력에서 확인하기</Link>
+          <Link to={job.post_id ? `/publish/history?post_id=${job.post_id}` : '/publish/history'}>발행 이력에서 확인하기</Link>
         </p>
       )}
 

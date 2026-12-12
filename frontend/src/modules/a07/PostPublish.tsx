@@ -23,13 +23,42 @@ export function PostPublish({ postId, settings }: { postId: string; settings: Pu
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string; jobId?: string } | null>(null)
 
-  const connected = settings.connection_status === 'CONNECTED'
+  // ERROR is transient (429, 5xx): the next call must stay possible, and its success resets the state (12.4).
+  const connected = settings.connection_status === 'CONNECTED' || settings.connection_status === 'ERROR'
   const active = settings.active
 
   if (post.isPending) return <LoadingState />
   if (post.isError || !post.data) {
     // 404 is also what another user's post returns: nothing about it is revealed.
     const missing = isNotFound(post.error)
+    // 19.5: a permanently deleted post keeps its publish records, so the kept publication stays visible
+    // (and withdrawable). The status endpoint answers 404 itself when the post and any record are unknown.
+    if (missing && status.isPending) return <LoadingState />
+    if (missing && status.data && !status.data.post_exists) {
+      const kept = status.data
+      return (
+        <>
+          <section className="card a07-section" aria-labelledby="a07-post-title">
+            <h2 id="a07-post-title" className="card-title">
+              삭제된 글의 발행물
+            </h2>
+            <p className="text a07-wrap">
+              <strong>{kept.title.trim() === '' ? '제목 없음' : kept.title}</strong>
+            </p>
+            <p className="hint">글은 영구 삭제되어 새로 발행할 수 없습니다. 아래에서 저장소에 남은 발행물을 확인하고 철회할 수 있습니다.</p>
+            <div className="actions a07-actions">
+              <Link className="btn btn-quiet" to="/publish/history">
+                발행 이력 보기
+              </Link>
+              <Link className="btn btn-quiet" to="/posts">
+                게시글 목록으로
+              </Link>
+            </div>
+          </section>
+          <StatusPanel status={kept} canWrite={connected} />
+        </>
+      )
+    }
     return (
       <ErrorState
         error={post.error}

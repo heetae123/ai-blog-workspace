@@ -37,7 +37,7 @@ export function ConflictScreen({ conflict, onUseServer, onOverwrite, onSaveAsNew
         <div className="a02-conflict-col" hidden={tab !== 'mine'} data-side="mine">
           <h3 className="a02-side-title">내 본문</h3>
           <p className="text hint">{conflict.mine.title.trim() === '' ? '제목 없음' : conflict.mine.title}</p>
-          <PreviewPane source={{ kind: 'doc', doc: conflict.mine.document }} />
+          <PreviewPane source={conflict.mine.markdown !== null ? { kind: 'markdown', text: conflict.mine.markdown } : { kind: 'doc', doc: conflict.mine.document }} />
         </div>
         <div className="a02-conflict-col" hidden={tab !== 'server'} data-side="server">
           <h3 className="a02-side-title">서버 최신본</h3>
@@ -58,6 +58,11 @@ export function ConflictScreen({ conflict, onUseServer, onOverwrite, onSaveAsNew
         </div>
       </div>
       {conflict.error && !server && <p className="text hint">서버 최신본을 읽지 못하면 선택할 수 없습니다. 잠시 후 이 화면을 다시 열어 주세요.</p>}
+      {conflict.error && server && (
+        <p className="text field-error" role="alert">
+          {conflict.error}
+        </p>
+      )}
       <div className="actions a02-conflict-actions">
         <button type="button" className="btn" disabled={!server || conflict.busy} onClick={() => setConfirmServer(true)}>
           서버본 사용

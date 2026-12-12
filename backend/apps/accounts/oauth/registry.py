@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 from apps.accounts.oauth.base import OAuthAdapter
 from apps.accounts.oauth.fake_provider import FakeAdapter
@@ -26,6 +27,8 @@ def not_configured(provider: str) -> AppError:
 
 def get_adapter(provider: str) -> OAuthAdapter:
     if settings.AIBW_EXTERNAL_MODE == "fake":
+        if settings.APP_ENV != "TEST":
+            raise ImproperlyConfigured("The fake OAuth provider is only allowed when APP_ENV=TEST.")
         return FakeAdapter(provider)
     if provider == "GITHUB":
         client_id, secret = settings.AIBW_GITHUB_CLIENT_ID, settings.AIBW_GITHUB_CLIENT_SECRET

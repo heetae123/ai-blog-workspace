@@ -9,7 +9,7 @@ import uuid
 from typing import Literal
 
 from apps.drive import assets, status, versions
-from apps.drive.dto import DriveStatusView, VersionView
+from apps.drive.dto import DriveStatusView, PostDriveFiles, VersionView
 from apps.jobs.interfaces import JobView
 from apps.posts.interfaces import ExternalRef
 
@@ -72,13 +72,26 @@ def trash_post_files(*, owner_id: uuid.UUID, post_id: uuid.UUID) -> None:
     assets.trash_post_files(owner_id=owner_id, post_id=post_id)
 
 
+def forget_post_files(*, owner_id: uuid.UUID, post_id: uuid.UUID) -> int:
+    """S5: delete the post's A05 rows only (no Drive call). Returns the number of rows."""
+    return assets.forget_post_files(owner_id=owner_id, post_id=post_id)
+
+
+def post_drive_files(owner_id: uuid.UUID, post_id: uuid.UUID) -> PostDriveFiles:
+    """S5 (deletion plan): file mapping present and number of preserved versions; DB only."""
+    return assets.post_drive_files(owner_id, post_id)
+
+
 __all__ = [
     "DriveStatusView",
     "ExternalRef",
+    "PostDriveFiles",
     "VersionView",
     "drive_status",
+    "forget_post_files",
     "get_verified",
     "list_versions",
+    "post_drive_files",
     "put_verified",
     "request_preserve_version",
     "trash_post_files",

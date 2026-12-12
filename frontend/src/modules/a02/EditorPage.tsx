@@ -45,6 +45,10 @@ function ExistingPost({ postId }: { postId: string }) {
     }
 
     void (async () => {
+      // StrictMode runs effect, cleanup, effect in one tick: start only if this run was not already cleaned up, so the
+      // first run never takes the edit lock (or the hand-over of a created post) the second run needs (16.5).
+      await Promise.resolve()
+      if (cancelled) return undefined
       try {
         const lockOptions = () => ({
           env,
@@ -130,7 +134,7 @@ function NewPost() {
   navRef.current = { navigate, ws }
 
   const start = useCallback(
-    (key: string, initial?: { title: string; document: Document }) => {
+    (key: string, initial?: { title: string; document: Document; markdown?: string | null }) => {
       const session: EditorSession = new EditorSession({
         userId,
         env,
@@ -194,7 +198,7 @@ function NewPost() {
           title="저장되지 않은 새 글이 있습니다"
           onCancel={discard}
           actions={[
-            { label: '복구', onClick: () => start(key, { title: record.title ?? '', document: record.document }) },
+            { label: '복구', onClick: () => start(key, { title: record.title ?? '', document: record.document, markdown: record.markdown }) },
             { label: '버리기', kind: 'danger', onClick: discard },
           ]}
         >

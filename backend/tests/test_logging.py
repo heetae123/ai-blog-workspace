@@ -99,3 +99,32 @@ def test_message_and_exception_text_redacted() -> None:
     exc = json.loads(JsonFormatter().format(record))["exc"]
     assert "hunter2" not in exc and "eyJxyz" not in exc
     assert "password=[REDACTED]" in exc and "Bearer [REDACTED]" in exc
+
+
+def test_redact_text_misses_closed_a_logging_r01() -> None:
+    """A10/§20.3 regression: token-scheme headers, JSON secrets, bare tokens and cookies."""
+    from shared.logging import redact_text
+
+    cases = [
+        "Authorization: token ghp_abcdefghijklmnop1234",
+        'payload {"access_token": "gho_secretvalue12345", "ok": 1}',
+        "{'refresh_token': 'r-secret-value'}",
+        "clone failed github_pat_11ABCDEFG0abcdefghij_klmno for repo",
+        "bare ghs_abcdefghijkl1234 here",
+        "Set-Cookie: sessionid=abc123def; Path=/; HttpOnly",
+        "Cookie: sessionid=abc123def; csrftoken=zzz999",
+    ]
+    secrets = [
+        "ghp_abcdefghijklmnop1234",
+        "gho_secretvalue12345",
+        "r-secret-value",
+        "github_pat_11ABCDEFG0abcdefghij_klmno",
+        "ghs_abcdefghijkl1234",
+        "abc123def",
+        "zzz999",
+    ]
+    for text, secret in zip(cases, secrets, strict=True):
+        out = redact_text(text)
+        assert secret not in out, (text, out)
+        assert "[REDACTED]" in out
+    assert redact_text("plain message about posts") == "plain message about posts"

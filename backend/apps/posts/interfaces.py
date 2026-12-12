@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from apps.posts import core, drafts, imports, listing, sync, taxonomy
+from apps.posts import posts as post_ops
 from apps.posts.dto import (
     DocumentSnapshotData,
     DraftAckData,
@@ -193,6 +194,32 @@ def ensure_drive_connected(owner_id: uuid.UUID) -> None:
     drafts.ensure_drive_connected(owner_id)
 
 
+# --- S5: permanent delete (A09-Orchestration, 19.7) -----------------------------------------------
+
+
+def begin_post_purge(
+    owner_id: uuid.UUID, post_id: uuid.UUID, *, revision: int, job_id: uuid.UUID
+) -> Literal["MARKED", "GONE", "NOT_TRASHED", "REVISION_CHANGED"]:
+    """Mark a trashed post "deletion in progress" (restore refused, no sync). Returns a result
+    instead of raising; overwrites a mark of another job."""
+    return post_ops.begin_post_purge(owner_id, post_id, revision=revision, job_id=job_id)
+
+
+def cancel_post_purge(owner_id: uuid.UUID, post_id: uuid.UUID, *, job_id: uuid.UUID) -> None:
+    """Remove the mark if it is ``job_id``'s."""
+    post_ops.cancel_post_purge(owner_id, post_id, job_id=job_id)
+
+
+def purge_post(owner_id: uuid.UUID, post_id: uuid.UUID, *, job_id: uuid.UUID) -> bool:
+    """Delete a post marked by ``job_id`` (row, snapshots, read cache, search text, tag links)."""
+    return post_ops.purge_post(owner_id, post_id, job_id=job_id)
+
+
+def post_purge_state(owner_id: uuid.UUID, post_id: uuid.UUID) -> uuid.UUID | None:
+    """The job ID of the deletion mark, else None."""
+    return post_ops.post_purge_state(owner_id, post_id)
+
+
 __all__ = [
     "AssetUsageSink",
     "DocumentSnapshotData",
@@ -208,6 +235,8 @@ __all__ = [
     "UsageOrigin",
     "apply_external_document",
     "authorized_post",
+    "begin_post_purge",
+    "cancel_post_purge",
     "build_original",
     "category_scope",
     "enqueue_due_syncs",
@@ -216,7 +245,9 @@ __all__ = [
     "list_post_summaries",
     "pin_snapshot",
     "post_asset_ids",
+    "post_purge_state",
     "prepare_sync",
+    "purge_post",
     "read_document",
     "read_post_meta",
     "read_snapshot",

@@ -79,3 +79,13 @@ def document_unavailable(reason: str) -> AppError:
 
 def details_of(error: AppError) -> dict[str, Any]:
     return dict(error.details or {})
+
+
+def post_purging(job_id: UUID) -> AppError:
+    return AppError(
+        "A03_POST_TRASHED",
+        409,
+        "영구 삭제가 진행 중인 글은 복원할 수 없습니다.",
+        False,
+        {"reason": "PURGING", "job_id": str(job_id)},
+    )

@@ -20,7 +20,8 @@ from apps.drive.adapters.base import (
     DriveError,
     DriveNotFound,
 )
-from apps.drive.models import DriveAssetFile, DrivePostFile, DriveVersion
+from apps.drive.dto import PostDriveFiles
+from apps.drive.models import DriveAssetFile, DriveJobIntent, DrivePostFile, DriveVersion
 from apps.drive.sync import remote_sha256
 from apps.posts.interfaces import ExternalRef
 
@@ -178,7 +179,10 @@ def trash_verified(*, owner_id: uuid.UUID, ref: ExternalRef) -> None:
 
 
 def trash_post_files(*, owner_id: uuid.UUID, post_id: uuid.UUID) -> None:
-    """``POST_DELETE``: the post's folder (original and versions) to the Drive trash."""
+    """``POST_DELETE`` step 4 (19.5): the post's Drive folder (original and ``versions/``) goes to
+    the Drive trash, then the post's rows (``DrivePostFile``, ``DriveVersion``, ``DriveJobIntent``)
+    are deleted. Drive 404 or an already trashed folder count as done; no rows means nothing to
+    do. A failure leaves the rows so the call can be repeated."""
     pf = DrivePostFile.objects.filter(owner_id=owner_id, post_id=post_id).first()
     if pf is None:
         return
@@ -191,6 +195,23 @@ def trash_post_files(*, owner_id: uuid.UUID, post_id: uuid.UUID) -> None:
             pass
         except DriveError as exc:
             raise errors.to_app_error(exc, owner_id) from exc
+    forget_post_files(owner_id=owner_id, post_id=post_id)
+
+
+def forget_post_files(*, owner_id: uuid.UUID, post_id: uuid.UUID) -> int:
+    """Delete the post's A05 rows without touching Drive (the files stay there, unreferenced).
+    Returns the number of rows removed."""
     with transaction.atomic():
-        DriveVersion.objects.filter(owner_id=owner_id, post_id=post_id).delete()
-        pf.delete()
+        removed = 0
+        removed += DriveVersion.objects.filter(owner_id=owner_id, post_id=post_id).delete()[0]
+        removed += DriveJobIntent.objects.filter(owner_id=owner_id, post_id=post_id).delete()[0]
+        removed += DrivePostFile.objects.filter(owner_id=owner_id, post_id=post_id).delete()[0]
+    return removed
+
+
+def post_drive_files(owner_id: uuid.UUID, post_id: uuid.UUID) -> PostDriveFiles:
+    """Database only: is there a file mapping for the post, and how many versions."""
+    return PostDriveFiles(
+        present=DrivePostFile.objects.filter(owner_id=owner_id, post_id=post_id).exists(),
+        version_count=DriveVersion.objects.filter(owner_id=owner_id, post_id=post_id).count(),
+    )

@@ -207,20 +207,25 @@ def delete_permanently(owner_id: uuid.UUID, asset_id: uuid.UUID) -> None:
     _raise_if_in_use(asset)
     if upload_active(asset):
         raise errors.asset_in_use([], 0, [], reason="UPLOAD_ACTIVE")
-    if asset.drive_file_id and asset.drive_file_sha256:
-        drive.trash_verified(
-            owner_id=owner_id,
-            ref=ExternalRef(
-                asset.drive_file_id,
-                asset.drive_file_sha256,
-                asset.drive_verified_at or timezone.now(),
-            ),
-        )
     with transaction.atomic():
+        # Re-check under the row lock *before* the Drive copy is trashed: a restore or a new
+        # usage in between must not leave a live asset with a trashed Drive copy (A06 L4). A Drive
+        # failure raises out of the transaction and leaves every row in place.
         row = lock(owner_id, asset_id)
         if not row.trashed:
             raise errors.asset_not_trashed()
         _raise_if_in_use(row)
+        if upload_active(row):
+            raise errors.asset_in_use([], 0, [], reason="UPLOAD_ACTIVE")
+        if row.drive_file_id and row.drive_file_sha256:
+            drive.trash_verified(
+                owner_id=owner_id,
+                ref=ExternalRef(
+                    row.drive_file_id,
+                    row.drive_file_sha256,
+                    row.drive_verified_at or timezone.now(),
+                ),
+            )
         AssetUsage.objects.filter(asset=row).delete()
         row.delete()
     storage.remove_blob(owner_id, asset.sha256)

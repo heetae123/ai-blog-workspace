@@ -500,6 +500,26 @@ describe('A07 status panel', () => {
     expect(screen.getByRole('link', { name: '작업 진행 보기' })).toHaveAttribute('href', `/jobs/${JOB}`)
   })
 
+  it('E2E-D1 a permanently deleted post still shows its kept publication and can be withdrawn', async () => {
+    const user = userEvent.setup()
+    const paths = ['posts/s.md']
+    const api = installFakeApi(
+      postApi({
+        [`GET /posts/${PID}`]: { status: 404, body: errorBody('NOT_FOUND', 'x') },
+        'GET /publish/status': { body: status({ ...published, post_exists: false, removable_paths: paths }) },
+        'POST /jobs': { status: 202, body: { ...JOB_BODY, kind: 'GITHUB_UNPUBLISH' } },
+      }),
+    )
+    renderApp({ path: POST_PATH, modules: withJobs })
+    await screen.findByText('삭제된 글의 발행물')
+    expect(screen.queryByText(/글을 찾을 수 없습니다/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '발행 미리보기 만들기' })).toBeNull()
+    await user.click(await screen.findByRole('button', { name: '발행 철회' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '철회하기' }))
+    await screen.findByText(/철회 요청을 접수했습니다/)
+    expect(api.last('POST /jobs')?.body).toMatchObject({ kind: 'GITHUB_UNPUBLISH', post_id: PID, destination_id: DID, approved_paths: paths })
+  })
+
   it('A07-R06 unpublish with changed paths (409) explains and refreshes the status', async () => {
     const user = userEvent.setup()
     const api = installFakeApi(

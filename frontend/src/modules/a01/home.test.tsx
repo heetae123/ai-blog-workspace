@@ -3,7 +3,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeApi, loggedInApi, renderApp } from '../../test/harness'
 import type { ModuleRegistration } from '../../app/registry/types'
 import { a01 } from './register'
-import { a10 } from '../a10/register'
+
+// Stand-in for A10's login route (modules do not import each other).
+const a10: ModuleRegistration = {
+  id: 'a10',
+  routes: [
+    {
+      id: 'a10.login',
+      path: '/login',
+      load: () => Promise.resolve({ default: () => <h1>시험용 로그인</h1> }),
+      layout: 'bare',
+      access: 'anonymous',
+      roles: ['ADMIN', 'USER'],
+      enabled: true,
+    },
+  ],
+}
 
 const dashboardModule: ModuleRegistration = {
   id: 'a03',

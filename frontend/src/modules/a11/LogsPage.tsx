@@ -6,7 +6,7 @@ import { formatDateTime } from '../../shared/format'
 import { EmptyState, LoadingState } from '../../shared/ui/StateViews'
 import { getLogs, type LogFilters, type LogItem } from './api'
 import { AdminError } from './Common'
-import { detailRows, KIND_LABEL, LEVEL_BADGE, LEVEL_LABEL, PROCESS_LABEL } from './util'
+import { labelledDetailRows, KIND_LABEL, LEVEL_BADGE, LEVEL_LABEL, PROCESS_LABEL } from './util'
 import './a11.css'
 
 const FILTER_KEYS = ['kind', 'level', 'module', 'from', 'to', 'trace_id', 'job_id', 'error_code'] as const
@@ -96,7 +96,7 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
 function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   const long = item.message.length > LONG_MESSAGE
-  const details = detailRows(item.details)
+  const details = labelledDetailRows(item.details)
   return (
     <li className="card a11-item">
       <div className="a11-meta">

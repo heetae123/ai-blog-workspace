@@ -84,3 +84,11 @@ class JobIntentData:
     base_revision: int | None = None
     preserve_current: bool = True
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class PostDriveFiles:
+    """What A05 keeps for one post (S5 deletion plan): a file mapping and preserved versions."""
+
+    present: bool
+    version_count: int

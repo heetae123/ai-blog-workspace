@@ -93,6 +93,54 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=high
 
+  # E2E (21.8, 21.9): Playwright against Compose TEST (fake externals, throwaway data, no real accounts).
+  # Accounts are created per run by tests/e2e/global-setup.ts with random passwords.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSE: docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - name: generate TEST env (random secrets, git-ignored)
+        run: python scripts/make_env_test.py
+      - name: start Compose TEST
+        run: $COMPOSE up -d --build --wait --wait-timeout 600
+      - name: install Playwright and Chromium
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm audit --audit-level=high
+      - name: run E2E (desktop 1280x800 and mobile 390x844)
+        working-directory: tests/e2e
+        run: npx playwright test
+      - name: stack logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color --tail=300 > e2e-stack.log || true
+      - name: upload traces and screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-traces
+          path: |
+            tests/e2e/test-results
+            tests/e2e/playwright-report
+            Test Report/screenshots/e2e
+            e2e-stack.log
+          if-no-files-found: ignore
+      - name: stop Compose TEST (throwaway data)
+        if: always()
+        run: $COMPOSE down -v || true
+
   # Ops scripts (21.9): lint, syntax, and logic tests with fake docker/curl shims. No real PROD,
   # no operator PC, no real accounts. The TEST backup -> restore round trip and the E2E job need a
   # running Compose TEST stack and are added with the A12 E2E work (not in this job).

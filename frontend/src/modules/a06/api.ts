@@ -1,4 +1,4 @@
-import { ApiError, API_BASE, apiFetch } from '../../shared/api/client'
+import { ApiError, API_BASE, apiFetch, refreshCsrfToken, SLOW_TIMEOUT_MS } from '../../shared/api/client'
 import { readCsrfToken } from '../../shared/api/csrf'
 import type { components } from '../../shared/api/schema'
 
@@ -84,11 +84,11 @@ export async function trashAsset(id: string): Promise<void> {
 }
 
 export async function restoreAsset(id: string): Promise<Asset> {
-  return (await apiFetch<Asset>(`/assets/${enc(id)}/restore`, { method: 'POST' })).data
+  return (await apiFetch<Asset>(`/assets/${enc(id)}/restore`, { method: 'POST', timeoutMs: SLOW_TIMEOUT_MS })).data
 }
 
 export async function deleteAssetPermanently(id: string): Promise<void> {
-  await apiFetch(`/assets/${enc(id)}?permanent=true`, { method: 'DELETE' })
+  await apiFetch(`/assets/${enc(id)}?permanent=true`, { method: 'DELETE', timeoutMs: SLOW_TIMEOUT_MS })
 }
 
 export interface UploadResult {
@@ -121,7 +121,18 @@ function parseErrorBody(text: string, status: number, traceHeader: string | null
 }
 
 /** Multipart upload through XMLHttpRequest (fetch has no upload progress). Field name is `file` (15.2). */
-export function uploadAsset(file: File, opts: { title?: string; onProgress?: (fraction: number) => void; signal?: AbortSignal } = {}): Promise<UploadResult> {
+export async function uploadAsset(file: File, opts: { title?: string; onProgress?: (fraction: number) => void; signal?: AbortSignal } = {}): Promise<UploadResult> {
+  try {
+    return await uploadAssetOnce(file, opts)
+  } catch (err) {
+    // Same rule as apiFetch (12.1): a rotated or missing CSRF token gets one fresh token and one more try.
+    if (!(err instanceof ApiError && err.code === 'CSRF_FAILED')) throw err
+    await refreshCsrfToken(opts.signal)
+    return uploadAssetOnce(file, opts)
+  }
+}
+
+function uploadAssetOnce(file: File, opts: { title?: string; onProgress?: (fraction: number) => void; signal?: AbortSignal }): Promise<UploadResult> {
   return new Promise<UploadResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${API_BASE}/assets`)

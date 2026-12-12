@@ -1,4 +1,7 @@
+import type { components } from '../../shared/api/schema'
 import type { Graph, GraphNode, Relation } from './api'
+
+type S = components['schemas']
 
 export const ids = {
   a: '00000000-0000-4000-8000-0000000000a1',
@@ -54,3 +57,32 @@ export function graph(over: Partial<Graph> = {}): Graph {
     ...over,
   }
 }
+
+// Local copies of the post and category shapes the A08 screens read (A08 does not import A03's fixtures).
+export function post(over: Partial<S['Post']> = {}): S['Post'] {
+  return {
+    id: '00000000-0000-4000-8000-000000000001',
+    title: '첫 번째 글',
+    slug: 'first',
+    category_id: null,
+    tag_ids: [],
+    revision: 3,
+    content_hash: 'h',
+    synced_revision: 3,
+    published_revision: null,
+    editing_state: 'DRAFT',
+    favorite: false,
+    archived: false,
+    trashed: false,
+    trashed_at: null,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-10T01:00:00Z',
+    ...over,
+  }
+}
+
+export function category(over: Partial<S['Category']> = {}): S['Category'] {
+  return { id: '10000000-0000-4000-8000-000000000001', name: '개발', parent_id: null, post_count: 0, created_at: '2026-12-01T00:00:00Z', ...over }
+}
+
+export const page = <T,>(items: T[], next_cursor: string | null = null) => ({ body: { items, next_cursor } })

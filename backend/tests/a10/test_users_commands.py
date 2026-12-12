@@ -166,6 +166,28 @@ def test_create_admin_refuses_a_second_user_without_flag() -> None:
         run_command("create_admin", PASSWORD, "--email", "SECOND@example.com", "--allow-additional")
 
 
+def test_create_admin_role_user_makes_a_plain_user() -> None:
+    """E2E fixture: --role USER creates a non-staff USER without an admin-then-demote step."""
+    make_user("first@example.com")
+    out = run_command(
+        "create_admin",
+        PASSWORD,
+        "--email",
+        "Plain@Example.com",
+        "--role",
+        "USER",
+        "--allow-additional",
+    )
+    user = User.objects.get(email="plain@example.com")
+    assert user.role == "USER" and not user.is_staff and not user.is_superuser and user.is_active
+    assert user.check_password(PASSWORD) and PASSWORD not in out
+    assert Api().login("plain@example.com").status_code == 200
+    with pytest.raises(CommandError, match="allow-additional"):
+        run_command("create_admin", PASSWORD, "--email", "other@example.com", "--role", "USER")
+    with pytest.raises(CommandError):
+        run_command("create_admin", PASSWORD, "--email", "x@example.com", "--role", "OWNER")
+
+
 @pytest.mark.parametrize("password", ["short", "x" * 129, "12345678901234", ""])
 def test_create_admin_enforces_password_policy(password: str) -> None:
     """A10-R01: 12-128 characters plus the Django validators."""

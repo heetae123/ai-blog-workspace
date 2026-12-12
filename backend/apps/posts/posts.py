@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import uuid
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from django.db import transaction
 from django.utils import timezone
@@ -144,6 +144,8 @@ def trash_post(owner_id: uuid.UUID, post_id: uuid.UUID) -> None:
 def restore_post(owner_id: uuid.UUID, post_id: uuid.UUID) -> dict[str, Any]:
     with transaction.atomic():
         post = core.owned_post(owner_id, post_id, lock=True)
+        if post.purge_job_id is not None:
+            raise errors.post_purging(post.purge_job_id)
         if post.trashed:
             post.trashed, post.trashed_at = False, None
             post.save(update_fields=["trashed", "trashed_at"])
@@ -190,3 +192,45 @@ def duplicate_post(
         owner_id, key, "post.duplicate", {"post_id": str(post_id)}, produce
     )
     return status, dict(body)
+
+
+# --- S5 permanent delete (19.7): mark, cancel, purge ---------------------------------------------
+
+
+def begin_post_purge(
+    owner_id: uuid.UUID, post_id: uuid.UUID, *, revision: int, job_id: uuid.UUID
+) -> Literal["MARKED", "GONE", "NOT_TRASHED", "REVISION_CHANGED"]:
+    with transaction.atomic():
+        post = Post.objects.select_for_update().filter(id=post_id, owner_id=owner_id).first()
+        if post is None:
+            return "GONE"
+        if not post.trashed:
+            return "NOT_TRASHED"
+        if post.revision != revision:
+            return "REVISION_CHANGED"
+        if post.purge_job_id != job_id:
+            post.purge_job_id = job_id
+            post.save(update_fields=["purge_job_id"])
+        return "MARKED"
+
+
+def cancel_post_purge(owner_id: uuid.UUID, post_id: uuid.UUID, *, job_id: uuid.UUID) -> None:
+    Post.objects.filter(id=post_id, owner_id=owner_id, purge_job_id=job_id).update(
+        purge_job_id=None
+    )
+
+
+def purge_post(owner_id: uuid.UUID, post_id: uuid.UUID, *, job_id: uuid.UUID) -> bool:
+    """Delete the row and everything that hangs off it (snapshots, read cache, search text, tag
+    links). Only a post marked by ``job_id``; no external call, no commit of its own."""
+    deleted, _ = Post.objects.filter(id=post_id, owner_id=owner_id, purge_job_id=job_id).delete()
+    return deleted > 0
+
+
+def post_purge_state(owner_id: uuid.UUID, post_id: uuid.UUID) -> uuid.UUID | None:
+    value = (
+        Post.objects.filter(id=post_id, owner_id=owner_id)
+        .values_list("purge_job_id", flat=True)
+        .first()
+    )
+    return value if isinstance(value, uuid.UUID) else None

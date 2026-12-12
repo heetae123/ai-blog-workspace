@@ -419,11 +419,30 @@
 
   .ws-brand {
     flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 0.95rem;
+  }
+
+  .ws-header-end {
+    flex-shrink: 0;
+    gap: 4px;
   }
 
   .ws-header-end > .btn {
     padding-inline: 10px;
+  }
+
+  /* E2E-D5: at 390px "알림 N" + 설정 + 로그아웃 overflowed. Keep only the count (the link keeps its aria-label). */
+  .ws-notify-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 }
 

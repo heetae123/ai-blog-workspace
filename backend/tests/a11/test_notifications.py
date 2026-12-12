@@ -201,7 +201,17 @@ def test_a11_r04_job_log_rows_carry_details_and_error_code(user: Any) -> None:
     call_command("run_worker", once=True)
     log = EventLog.objects.get(job_id=job.id, action="job.failed")
     assert log.level == "ERROR" and log.error_code == "A05_DRIVE_BROKEN"
-    assert log.details == {"kind": "POST_DELETE", "attempt": 1, "review_reason": None}
+    assert log.details == {
+        "kind": "POST_DELETE",
+        "state": "FAILED",
+        "attempt": 1,
+        "review_reason": None,
+    }
+    # E2E-D4: the message is Korean; the raw kind/state stay in the structured details only.
+    assert log.message == "글 영구 삭제 작업: 실패"
+    assert "POST_DELETE" not in log.message and "FAILED" not in log.message
+    (note,) = Notification.objects.filter(job_id=job.id)
+    assert note.title == "글 영구 삭제 실패"
     assert log.trace_id == row(job.id).trace_id
 
 

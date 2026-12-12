@@ -7,6 +7,8 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const PROXY_GATEWAY_STATUSES = new Set([502, 503, 504])
 /** Client-side cap so a hung request never leaves the UI loading forever. */
 export const DEFAULT_TIMEOUT_MS = 10_000
+/** For calls the server answers synchronously after slow external work (Drive, GitHub, large documents); nginx allows 120 s. */
+export const SLOW_TIMEOUT_MS = 120_000
 
 export class ApiError extends Error {
   readonly status: number
@@ -87,10 +89,15 @@ export async function apiFetch<T = unknown>(
   } catch (err) {
     const retry = csrfRetry && UNSAFE_METHODS.has(method) && err instanceof ApiError && err.code === 'CSRF_FAILED'
     if (!retry) throw err
-    const { data } = await apiFetchOnce<{ csrf_token: string }>('/auth/csrf', { signal: rest.signal })
-    rememberCsrfToken(data.csrf_token)
+    await refreshCsrfToken(rest.signal ?? undefined)
     return apiFetchOnce<T>(path, rest)
   }
+}
+
+/** GET /auth/csrf and remember the token. Used by every unsafe request that retries once after CSRF_FAILED (12.1). */
+export async function refreshCsrfToken(signal?: AbortSignal): Promise<void> {
+  const { data } = await apiFetchOnce<{ csrf_token: string }>('/auth/csrf', { signal })
+  rememberCsrfToken(data.csrf_token)
 }
 
 async function apiFetchOnce<T = unknown>(

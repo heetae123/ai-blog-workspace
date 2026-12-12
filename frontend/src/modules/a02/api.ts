@@ -1,5 +1,5 @@
 // Network calls of the editor (MODULE_CONTRACTS.md 16 header). Conversion is local (@aibw/converter), never POST /convert.
-import { API_BASE, ApiError, apiFetch } from '../../shared/api/client'
+import { API_BASE, ApiError, apiFetch, refreshCsrfToken, SLOW_TIMEOUT_MS } from '../../shared/api/client'
 import { readCsrfToken } from '../../shared/api/csrf'
 import type { components } from '../../shared/api/schema'
 import type { Document } from './model'
@@ -21,7 +21,7 @@ export async function getPost(id: string, signal?: AbortSignal): Promise<Post> {
 
 export async function getDocument(id: string, opts: { recheck?: boolean } = {}, signal?: AbortSignal): Promise<DocumentSnapshot> {
   const qs = opts.recheck ? '?recheck=true' : ''
-  return (await apiFetch<DocumentSnapshot>(`/posts/${enc(id)}/document${qs}`, { signal })).data
+  return (await apiFetch<DocumentSnapshot>(`/posts/${enc(id)}/document${qs}`, { signal, timeoutMs: opts.recheck ? SLOW_TIMEOUT_MS : undefined })).data
 }
 
 export async function createPost(body: { title: string; idempotency_key: string }): Promise<Post> {
@@ -79,6 +79,17 @@ export async function unlinkReference(postId: string, referenceId: string): Prom
 
 /** POST /assets (multipart, field "file"). apiFetch only sends JSON, so this builds the request itself. */
 export async function uploadAsset(file: File, signal?: AbortSignal): Promise<Asset> {
+  try {
+    return await uploadAssetOnce(file, signal)
+  } catch (err) {
+    // Same rule as apiFetch (12.1): a rotated or missing CSRF token gets one fresh token and one more try.
+    if (!(err instanceof ApiError && err.code === 'CSRF_FAILED')) throw err
+    await refreshCsrfToken(signal)
+    return uploadAssetOnce(file, signal)
+  }
+}
+
+async function uploadAssetOnce(file: File, signal?: AbortSignal): Promise<Asset> {
   const form = new FormData()
   form.append('file', file, file.name)
   const headers = new Headers({ Accept: 'application/json' })

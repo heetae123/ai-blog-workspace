@@ -3,6 +3,7 @@ import { useMe } from '../../shared/api/queries'
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { PasswordForm } from './PasswordForm'
 import { PreferencesSection } from './PreferencesForm'
+import { RecoverySection } from './RecoverySection'
 import { SettingsTabs } from './SettingsTabs'
 import './a10.css'
 
@@ -49,6 +50,7 @@ export default function AccountPage() {
             </dl>
           </section>
           <PreferencesSection />
+          <RecoverySection />
           <section className="card section" aria-labelledby="password-title">
             <h2 id="password-title" className="card-title">
               비밀번호 변경

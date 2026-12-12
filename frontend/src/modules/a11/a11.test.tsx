@@ -226,6 +226,26 @@ describe('A11-R02 logs', () => {
     expect(screen.queryByText(/\{"exc_type"/)).not.toBeInTheDocument()
   })
 
+  it('E2E-D4 job log details show Korean labels instead of raw kind/state codes', async () => {
+    const user = userEvent.setup()
+    installFakeApi(
+      loggedInApi({
+        'GET /admin/logs': page([
+          log({ message: 'Drive 저장 작업: 실패', details: { kind: 'DRIVE_SYNC', state: 'FAILED', attempt: 2, review_reason: 'EXTERNAL_MODIFIED' } as unknown as LogItem['details'] }),
+        ]),
+      }),
+    )
+    renderApp({ path: '/admin/logs' })
+    await screen.findByText('Drive 저장 작업: 실패')
+    await user.click(screen.getByRole('button', { name: '자세히 보기' }))
+    expect(screen.getByText('작업 종류')).toBeInTheDocument()
+    expect(screen.getByText('Drive 저장')).toBeInTheDocument()
+    expect(screen.getByText('실패')).toBeInTheDocument()
+    expect(screen.getByText('외부에서 내용이 바뀜')).toBeInTheDocument()
+    expect(screen.queryByText('DRIVE_SYNC')).not.toBeInTheDocument()
+    expect(screen.queryByText('FAILED')).not.toBeInTheDocument()
+  })
+
   it('A11-R02 filters are sent to the API (level, module, trace id, error code, KST range) and clearing resets', async () => {
     const user = userEvent.setup()
     const api = installFakeApi(loggedInApi({ 'GET /admin/logs': page([log()]) }))

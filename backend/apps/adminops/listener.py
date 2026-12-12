@@ -17,6 +17,12 @@ KIND_LABEL = {
     "VERSION_RESTORE": "버전 복원",
     "POST_DELETE": "글 영구 삭제",
 }
+STATE_LABEL = {
+    "FAILED": "실패",
+    "REVIEW_REQUIRED": "확인 필요",
+    "SUCCESS": "완료",
+    "CANCELLED": "취소됨",
+}
 _LOGGED = {
     "FAILED": logging.ERROR,
     "REVIEW_REQUIRED": logging.WARNING,
@@ -31,22 +37,23 @@ def on_job_event(event: JobEvent) -> None:
     level = _LOGGED.get(event.to_state)
     if level is None:
         return
+    label = KIND_LABEL.get(event.kind, "알 수 없는 종류")
     records.write_event(
         module="a09",
         action=f"job.{event.to_state.lower()}",
-        message=f"작업 {event.kind} -> {event.to_state}",
+        message=f"{label} 작업: {STATE_LABEL[event.to_state]}",
         level=level,
         job_id=event.job_id,
         trace_id=event.trace_id,
         error_code=event.error_code,
         details={
             "kind": event.kind,
+            "state": event.to_state,
             "attempt": event.attempt,
             "review_reason": event.review_reason,
         },
         process="worker",
     )
-    label = KIND_LABEL.get(event.kind, event.kind)
     target = f"/jobs/{event.job_id}"
     if event.to_state == "FAILED" and event.error_code != SUPERSEDED:
         view = get_job(event.job_id, actor_id=event.owner_id)

@@ -144,9 +144,9 @@ Drive 저장과 GitHub 발행은 서로 독립된 작업입니다. 한쪽이 성
 
 ---
 
-## 🛠️ 로컬 실행 (A00 최소 골격, TEST)
+## 🛠️ 로컬 실행 (MVP-A, TEST)
 
-A00 공통 기반의 첫 골격(`feature/a00-foundation`)입니다. 브라우저 → nginx → Django → PostgreSQL 경로와 공통 오류 응답·Trace ID·JSON 로그·계약 검사를 갖췄고, 모듈 기능은 아직 없습니다. A00 계획은 [`plan-a00-2026-12-12.md`](./Test%20Report/plan-a00-2026-12-12.md), 실행 결과는 [`Test Report/`](./Test%20Report/)에 있습니다.
+MVP-A 모듈 A01~A12가 모두 구현되어 있습니다(`feature/mvp-a-modules`). TEST 환경은 Google·Drive·GitHub를 가짜 어댑터로 대신하므로 실계정 없이 전체 흐름(글 작성 → Drive 저장 → GitHub 발행 → 영구 삭제 → 철회)을 돌려 볼 수 있습니다. 계획은 [`PLAN.md`](./PLAN.md), 결과는 [`build-log-mvp-a.md`](./Test%20Report/build-log-mvp-a.md)에 있습니다.
 
 ```bash
 python scripts/make_env_test.py            # .env.test 생성 (TEST 전용 임의 값, Git 제외)
@@ -163,10 +163,12 @@ python -m venv backend/.venv && backend/.venv/Scripts/python -m pip install -r b
 (cd frontend && npm ci)
 ```
 
-검사: `scripts/check.sh` (계약 정적 검사, Stub 표식, 백엔드 ruff·mypy·Migration·pytest, 프론트 typecheck·lint·test·build), `scripts/check.sh --audit`은 의존성 취약점 검사까지 합니다. 백엔드 시험은 SQLite 대신 위의 실제 PostgreSQL을 씁니다.
+검사: `scripts/check.sh` (계약 정적 검사, Stub 표식, 변환기, 백엔드 ruff·mypy·Migration·pytest, 프론트 typecheck·lint·test·build), `scripts/check.sh --audit`은 의존성 취약점 검사까지 합니다. 백엔드 시험은 SQLite 대신 위의 실제 PostgreSQL을 씁니다.
+
+E2E(Playwright, 1280×800·390×844, 위 TEST 스택 대상): `cd tests/e2e && npm ci && PW_CHANNEL=chrome npx playwright test` — 자세한 것은 [`tests/e2e/README.md`](./tests/e2e/README.md). STAGING·PROD 배포·백업·복원은 [`docs/ops/RUNBOOK.md`](./docs/ops/RUNBOOK.md), 운영 격리는 [`docs/ops/PROD_ISOLATION.md`](./docs/ops/PROD_ISOLATION.md).
 
 - 포트는 모두 `127.0.0.1`에만 묶이며 DB와 백엔드는 밖으로 열지 않습니다. 세션·CSRF 쿠키 이름에 환경 접두사(`aibw_test_`)를 붙여 환경끼리 섞이지 않게 합니다.
-- STAGING·PROD 구성과 운영 OS 사용자 격리(AUD-03)는 PROD를 만들기 전에 적용합니다. 지금은 TEST만 있습니다.
+- STAGING·PROD 구성(`compose.staging.yaml`·`compose.prod.yaml`, 비밀은 파일로만)과 운영 스크립트는 준비되어 있습니다. 운영 OS 사용자 격리(AUD-03)는 `verify_isolation.sh`가 통과하기 전에는 PROD를 만들지 않습니다.
 
 ## 🪟 작업 공간 (A01)
 
@@ -323,8 +325,8 @@ flowchart LR
 |:---:|---|:---:|
 | 1 | 상위 개요, 제품 범위, A00~A12 상세 기획, 선행 계약 초안 | ✅ |
 | 2 | 기획서·선행 계약 검토와 승인 (작성자 제안 수치·필드 확정, 기술 검증, 누락 보강) | 🔜 다음 |
-| 3 | A00 공통 기반 구축, §15 체크리스트 검증, 사용자 승인과 기준 커밋 | 🚧 최소 골격 완료 (TEST) |
-| 4 | 모듈별 개발과 단위 테스트, PR·CI·독립 검토 | ⏳ |
+| 3 | A00 공통 기반 구축, §15 체크리스트 검증, 사용자 승인과 기준 커밋 | ✅ 골격 (PR #1) |
+| 4 | 모듈별 개발과 단위 테스트, PR·CI·독립 검토 | ✅ A01~A12 구현 (TEST, 검토 대기) |
 | 5 | STAGING 실제 외부 연동, E2E·복구 검증으로 **MVP-A 완성** → 로컬 PROD | ⏳ |
 | 6 | 하위 기획 B: 독립적인 RAG 연구·개발 | ⏳ |
 | 7 | RAG 품질 검증 후 A·B 연동 | ⏳ |

@@ -14,10 +14,16 @@ from apps.accounts.models import User
 
 
 class Command(BaseCommand):
-    help = "Create an ADMIN user. The password is read from the prompt or stdin only."
+    help = "Create an ADMIN, or a plain USER with --role USER. Password: prompt or stdin only."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--email", required=True)
+        parser.add_argument(
+            "--role",
+            choices=["ADMIN", "USER"],
+            default="ADMIN",
+            help="Role of the new account (default: ADMIN). USER skips the staff flags.",
+        )
         parser.add_argument(
             "--allow-additional",
             action="store_true",
@@ -32,11 +38,15 @@ class Command(BaseCommand):
             raise CommandError("Invalid email address.") from exc
         if User.objects.exists() and not options["allow_additional"]:
             raise CommandError(
-                "A user already exists. Pass --allow-additional to create another admin."
+                "A user already exists. Pass --allow-additional to create another account."
             )
         if User.objects.filter(email=email).exists():
             raise CommandError("That email is already registered.")
         password = read_password()
         check_policy(password, User(email=email))
+        if options["role"] == "USER":
+            User.objects.create_user(email=email, password=password, role="USER")
+            self.stdout.write(f"User created: {email}")
+            return
         User.objects.create_superuser(email=email, password=password)
         self.stdout.write(f"Admin created: {email}")

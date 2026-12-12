@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { listPosts, type Post } from '../a03/api'
+import { listPosts, type Post } from './api'
 import { a08Error, nodeTitle } from './model'
 
 interface Props {

@@ -2,10 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth, useWorkspace } from '../../app/shell/contexts'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
-import { categoryLabel } from '../a03/util'
-import { useCategories, usePostPath } from '../a03/hooks'
-import type { Graph, GraphNode, GraphParams, RelationType } from './api'
-import { useGraph, useNarrowViewport } from './hooks'
+import { categoryLabel, type Graph, type GraphNode, type GraphParams, type RelationType } from './api'
+import { useCategories, useGraph, useNarrowViewport, usePostPath } from './hooks'
 import {
   APP_ENV,
   EDITING_LABEL,

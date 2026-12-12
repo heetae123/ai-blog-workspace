@@ -432,3 +432,19 @@ def test_urllib_client_error_paths() -> None:
         assert client.request("GET", "https://x/").body == {}
     with mock.patch("urllib.request.urlopen", return_value=FakeResponse(200, b"[1]")):
         assert client.request("GET", "https://x/").body == {}
+
+
+def test_a10_r02_fake_oauth_provider_refused_outside_test(settings: Any) -> None:
+    """Defence in depth (review L5): even if AIBW_EXTERNAL_MODE=fake reached a non-TEST settings
+    object, the fake OAuth adapter is never handed out."""
+    from django.core.exceptions import ImproperlyConfigured
+
+    from apps.accounts.oauth.fake_provider import FakeAdapter
+    from apps.accounts.oauth.registry import get_adapter
+
+    settings.AIBW_EXTERNAL_MODE = "fake"
+    assert isinstance(get_adapter("GITHUB"), FakeAdapter)
+    for app_env in ("STAGING", "PROD"):
+        settings.APP_ENV = app_env
+        with pytest.raises(ImproperlyConfigured):
+            get_adapter("GITHUB")

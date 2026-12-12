@@ -434,6 +434,12 @@ describe('A09 job detail', () => {
     expect(screen.queryByRole('link', { name: '대상 글 열기' })).toBeNull()
   })
 
+  it('E2E-D1 a finished POST_DELETE links to the kept GitHub publication of the deleted post', async () => {
+    installFakeApi(loggedInApi({ [`GET /jobs/${J1}`]: { body: job({ kind: 'POST_DELETE', post_id: PID }) } }))
+    renderApp({ path: `/jobs/${J1}` })
+    expect(await screen.findByRole('link', { name: 'GitHub 발행물 확인·철회하기' })).toHaveAttribute('href', `/publish/github?post_id=${PID}`)
+  })
+
   it("A09-R04 another user's job is a 404 notice with a way back", async () => {
     installFakeApi(loggedInApi({ [`GET /jobs/${J1}`]: { status: 404, body: errorBody('NOT_FOUND', '없음') } }))
     renderApp({ path: `/jobs/${J1}` })

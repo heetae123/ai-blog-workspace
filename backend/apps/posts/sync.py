@@ -60,7 +60,7 @@ def _due(now: datetime) -> Q:
 def _candidates(now: datetime) -> list[uuid.UUID]:
     rows = (
         Post.objects.annotate(done=Coalesce("synced_revision", 0))
-        .filter(revision__gte=1, revision__gt=F("done"))
+        .filter(revision__gte=1, revision__gt=F("done"), purge_job_id__isnull=True)
         .filter(_due(now))
         .order_by("sync_dirty_since", "id")
         .values_list("id", flat=True)[:BATCH]
@@ -81,7 +81,7 @@ def enqueue_due_syncs(now: datetime | None = None) -> int:
                 post = (
                     Post.objects.select_for_update()
                     .annotate(done=Coalesce("synced_revision", 0))
-                    .filter(id=post_id, revision__gt=F("done"))
+                    .filter(id=post_id, revision__gt=F("done"), purge_job_id__isnull=True)
                     .filter(_due(moment))
                     .first()
                 )

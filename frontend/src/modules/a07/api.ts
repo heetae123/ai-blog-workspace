@@ -1,4 +1,4 @@
-import { apiFetch } from '../../shared/api/client'
+import { apiFetch, SLOW_TIMEOUT_MS } from '../../shared/api/client'
 import type { components } from '../../shared/api/schema'
 
 type S = components['schemas']
@@ -30,11 +30,11 @@ export async function putSettings(body: PublishSettingsWrite): Promise<PublishSe
 export async function listRepositories(cursor?: string, signal?: AbortSignal): Promise<RepositoryPage> {
   const sp = new URLSearchParams({ limit: '50' })
   if (cursor) sp.set('cursor', cursor)
-  return (await apiFetch<RepositoryPage>(`/publish/repositories?${sp.toString()}`, { signal })).data
+  return (await apiFetch<RepositoryPage>(`/publish/repositories?${sp.toString()}`, { signal, timeoutMs: SLOW_TIMEOUT_MS })).data
 }
 
 export async function createPreview(body: { post_id: string; revision: number }): Promise<PublishPreview> {
-  return (await apiFetch<PublishPreview>('/publish/previews', { method: 'POST', body })).data
+  return (await apiFetch<PublishPreview>('/publish/previews', { method: 'POST', body, timeoutMs: SLOW_TIMEOUT_MS })).data
 }
 
 export async function getStatus(postId: string, signal?: AbortSignal): Promise<PublishStatus> {
@@ -42,7 +42,7 @@ export async function getStatus(postId: string, signal?: AbortSignal): Promise<P
 }
 
 export async function refreshStatus(body: { post_id: string; destination_id?: string }): Promise<PublishStatus> {
-  return (await apiFetch<PublishStatus>('/publish/status/refresh', { method: 'POST', body })).data
+  return (await apiFetch<PublishStatus>('/publish/status/refresh', { method: 'POST', body, timeoutMs: SLOW_TIMEOUT_MS })).data
 }
 
 export async function getSummary(signal?: AbortSignal): Promise<PublishSummary> {
@@ -59,7 +59,7 @@ export async function getHistory(opts: { cursor?: string; postId?: string }, sig
 export async function getRemote(postId: string, destinationId?: string, signal?: AbortSignal): Promise<PublishRemoteFile> {
   const sp = new URLSearchParams({ post_id: postId })
   if (destinationId) sp.set('destination_id', destinationId)
-  return (await apiFetch<PublishRemoteFile>(`/publish/remote?${sp.toString()}`, { signal })).data
+  return (await apiFetch<PublishRemoteFile>(`/publish/remote?${sp.toString()}`, { signal, timeoutMs: SLOW_TIMEOUT_MS })).data
 }
 
 export async function getPostHead(id: string, signal?: AbortSignal): Promise<Post> {

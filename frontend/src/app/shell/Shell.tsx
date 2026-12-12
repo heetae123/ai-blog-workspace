@@ -171,7 +171,13 @@ export function Shell() {
   const routeId = currentRouteId(matches)
   const route = routeId ? registry.routeById.get(routeId) : undefined
   const panelReg = route?.layout === 'workspace' ? route.rightPanel : undefined
-  const panelState = routeId && panelReg ? (ui.panels[routeId] ?? { open: panelReg.defaultOpen, width: PANEL_DEFAULT }) : null
+  // Below 1025px the panel is an overlay over the page (shell.css), so it starts closed there unless the
+  // user opened it before (E2E-D6: the editor's panel covered its own toolbar on phones).
+  const panelOverlay = useMediaQuery('(max-width: 1024px)')
+  const panelState =
+    routeId && panelReg
+      ? (ui.panels[routeId] ?? { open: panelReg.defaultOpen && !panelOverlay, width: PANEL_DEFAULT })
+      : null
   const [payloadBox, setPayloadBox] = useState<{ routeId: string | null; value: unknown }>({ routeId: null, value: undefined })
   const setPanelOpen = useCallback(
     (open: boolean) => {
@@ -262,7 +268,7 @@ export function Shell() {
                   to={notificationsRoute.path}
                   aria-label={`읽지 않은 알림 ${unread}개, 알림 보기`}
                 >
-                  알림 <span className="ws-count">{unread > 99 ? '99+' : unread}</span>
+                  <span className="ws-notify-label">알림</span> <span className="ws-count">{unread > 99 ? '99+' : unread}</span>
                 </Link>
               ) : (
                 <span className="ws-count ws-count-header" aria-label={`읽지 않은 알림 ${unread}개`}>
@@ -325,4 +331,20 @@ export function Shell() {
       </div>
     </WorkspaceCtx.Provider>
   )
+}
+
+/** Whether a CSS media query matches now; follows changes. False where matchMedia is missing (tests). */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false,
+  )
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined
+    const mql = window.matchMedia(query)
+    const onChange = () => setMatches(mql.matches)
+    onChange()
+    mql.addEventListener('change', onChange)
+    return () => mql.removeEventListener('change', onChange)
+  }, [query])
+  return matches
 }

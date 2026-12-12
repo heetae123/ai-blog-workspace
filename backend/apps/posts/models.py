@@ -70,6 +70,9 @@ class Post(models.Model):
     archived = models.BooleanField(default=False)
     trashed = models.BooleanField(default=False)
     trashed_at = models.DateTimeField(null=True, blank=True)
+    # S5 (19.7): the POST_DELETE job that marked this trashed post "deletion in progress".
+    # Internal column; never part of the Post schema.
+    purge_job_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
 

@@ -467,4 +467,97 @@ describe('A02-R04 recovery buffer, guard and tabs', () => {
     await flushMicro()
     expect(await store.get(USER, POST_ID)).toBeNull()
   })
+
+  it('A02-R04 after a 401 the leave guard\'s discard keeps the recovery record (16.4 401 row)', async () => {
+    const d = installDraftApi()
+    d.state.fail = () => ({ status: 401, body: errorBody('AUTH_REQUIRED', '로그인이 필요합니다.') })
+    const s = open()
+    s.editorChanged(richJson('만료 직전 입력'))
+    expect((await s.saveDraft()).ok).toBe(false)
+    expect(s.getSnapshot().saver.haltReason).toBe('auth')
+    s.getGuard().discard()
+    await flushMicro()
+    expect((await store.get(USER, POST_ID))?.content_hash).toBe(hashOfText('만료 직전 입력'))
+    // Re-login: a new session on the same post is offered the record.
+    const again = open(textDoc('안녕'), {})
+    await again.checkRecovery()
+    expect(again.getSnapshot().dialog?.type).toBe('recover')
+  })
+
+  it('A02-R04 a session reported as expired keeps the record on discard even before any save failed', async () => {
+    installDraftApi()
+    const s = open()
+    s.editorChanged(richJson('아직 저장 안 함'))
+    s.markSessionExpired()
+    s.getGuard().discard()
+    await flushMicro()
+    expect((await store.get(USER, POST_ID))?.content_hash).toBe(hashOfText('아직 저장 안 함'))
+    expect(s.getSnapshot().dirty).toBe(false)
+  })
+
+  it('A02-R04 without a 401 discard still deletes the record', async () => {
+    installDraftApi()
+    const s = open()
+    s.editorChanged(richJson('버릴 입력'))
+    await vi.advanceTimersByTimeAsync(600)
+    s.getGuard().discard()
+    await flushMicro()
+    expect(await store.get(USER, POST_ID)).toBeNull()
+  })
+
+  it('A02-R04 an unapplied Markdown source survives a recovered new post', async () => {
+    installDraftApi()
+    const session = new EditorSession({
+      userId: USER,
+      env: 'test',
+      store,
+      newPostKey: 'abc',
+      initial: { title: '새 글', document: textDoc('본문'), markdown: '# 미적용 제목\n\n<div>x</div>' },
+    })
+    sessions.push(session)
+    const st = session.getSnapshot()
+    expect(st.editMode).toBe('MARKDOWN')
+    expect(st.markdown).toContain('미적용 제목')
+    expect(st.mdUnapplied).toBe(true)
+    await vi.advanceTimersByTimeAsync(600)
+    expect((await store.get(USER, 'new:abc'))?.markdown).toContain('미적용 제목')
+  })
+
+  describe('unapplied Markdown in a stale recovery record', () => {
+    const MD = '# 미적용 제목\n\n<div>x</div>'
+    const stale = () =>
+      store.put({
+        schema: 1, env: 'test', user_id: USER, post_key: POST_ID, tab_id: 'other-tab', base_revision: 2, base_content_hash: 'x', mode: 'MARKDOWN',
+        document: textDoc('적용된 본문'), content_hash: hashOfText('적용된 본문'), markdown: MD, title: null, converter_version: '1', updated_at: '2026-12-12T01:00:00Z',
+      })
+
+    it('A02-R04 "내 본문으로 덮어쓰기" brings the Markdown source back instead of dropping it', async () => {
+      installDraftApi()
+      await stale()
+      const s = open()
+      await s.checkRecovery()
+      expect(s.getSnapshot().conflict?.mine.markdown).toContain('미적용 제목')
+      await s.overwriteWithMine()
+      const st = s.getSnapshot()
+      expect(st.editMode).toBe('MARKDOWN')
+      expect(st.markdown).toBe(MD)
+    })
+
+    it('A02-R04 "새 글로 저장" saves the converted Markdown, not the older applied body', async () => {
+      const d = installDraftApi()
+      await stale()
+      const s = open()
+      await s.checkRecovery()
+      const NEW_ID = '30000000-0000-4000-8000-0000000000bb'
+      d.api.set('POST /posts', { body: postFixture({ id: NEW_ID, revision: 0, title: '' }) })
+      d.api.set(`PUT /posts/${NEW_ID}/draft`, ({ body }) => {
+        const b = body as { document: Document }
+        return { body: { post_id: NEW_ID, revision: 1, content_hash: normalize(b.document).hash, saved_at: '2026-12-12T00:00:00Z', changed: true } }
+      })
+      await s.saveMineAsNewPost()
+      const sent = JSON.stringify(d.api.last(`PUT /posts/${NEW_ID}/draft`)?.body)
+      expect(sent).toContain('미적용 제목')
+      expect(sent).not.toContain('적용된 본문')
+    })
+  })
 })

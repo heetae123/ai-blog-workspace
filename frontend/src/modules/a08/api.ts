@@ -10,6 +10,37 @@ export type RelationWrite = S['RelationWrite']
 export type RelationPatch = S['RelationPatch']
 export type RelationPage = S['RelationPage']
 export type RelationType = Relation['type']
+export type Post = S['Post']
+export type Category = S['Category']
+
+/** First page of the caller's posts matching `q` (the relation picker; A08 never imports A03). */
+export async function listPosts(filters: { q?: string }, signal?: AbortSignal): Promise<S['PostPage']> {
+  const qs = query({ ...filters, limit: 20 })
+  return (await apiFetch<S['PostPage']>(`/posts${qs}`, { signal })).data
+}
+
+/** All categories (cursor pages of 100, at most 30 pages). */
+export async function listCategories(signal?: AbortSignal): Promise<Category[]> {
+  const items: Category[] = []
+  let cursor: string | null = null
+  for (let i = 0; i < 30; i += 1) {
+    const qs: string = query({ limit: 100, cursor })
+    const res: { data: { items: Category[]; next_cursor: string | null } } = await apiFetch(`/categories${qs}`, { signal })
+    items.push(...res.data.items)
+    cursor = res.data.next_cursor
+    if (!cursor) break
+  }
+  return items
+}
+
+/** "대분류 › 소분류" for display; empty or unknown id is "분류 없음". */
+export function categoryLabel(id: string | null, categories: readonly Category[]): string {
+  if (!id) return '분류 없음'
+  const c = categories.find((x) => x.id === id)
+  if (!c) return '분류 없음'
+  const parent = c.parent_id ? categories.find((x) => x.id === c.parent_id) : undefined
+  return parent ? `${parent.name} › ${c.name}` : c.name
+}
 
 export interface GraphParams {
   post_id?: string

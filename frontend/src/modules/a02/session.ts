@@ -90,7 +90,7 @@ export interface SessionOptions {
   /** New post: the idempotency key of this visit's POST /posts (also the recovery key `new:<key>`). */
   newPostKey?: string
   /** Pre-filled content for a recovered new post. */
-  initial?: { title: string; document: Document }
+  initial?: { title: string; document: Document; markdown?: string | null }
   readOnly?: ReadOnlyReason | null
   violations?: Violation[]
   timing?: SaverTiming
@@ -120,6 +120,8 @@ export class EditorSession {
   private postKey: string
   private recordTimer: ReturnType<typeof setTimeout> | null = null
   private discarded = false
+  /** The login ended: whatever is in the recovery buffer must survive a leave (16.4, 401 row). */
+  private sessionExpired = false
   private disposed = false
   private mdChanged = false
   private lastStatus: SaverStatus = 'clean'
@@ -179,7 +181,8 @@ export class EditorSession {
       opts.timing,
     )
     if (opts.initial) {
-      // A recovered new post carries unsaved content from the start.
+      // A recovered new post carries unsaved content from the start (an unapplied Markdown source too: 16.3, 16.5).
+      if (opts.initial.markdown != null) this.s = { ...this.s, ...this.markdownMode(opts.initial.document, opts.initial.markdown) }
       this.saver.touch()
       if (opts.initial.title) this.saver.touchTitle(opts.initial.title)
       void this.saver.kick()
@@ -259,6 +262,17 @@ export class EditorSession {
     this.scheduleRecord()
     this.maybeCreate()
     this.refresh()
+  }
+
+  /** State fields of a Markdown session whose source `markdown` was never applied to `document`. */
+  private markdownMode(document: Document, markdown: string): Partial<SessionState> {
+    let applied = ''
+    try {
+      applied = toMarkdown(document).content ?? ''
+    } catch {
+      applied = ''
+    }
+    return { view: 'MARKDOWN', editMode: 'MARKDOWN', markdown, mdApplied: applied, mdPending: null, mdLossyUntouched: false }
   }
 
   private hasContent(): boolean {
@@ -458,13 +472,31 @@ export class EditorSession {
     return result.revision === null ? { ok: true } : { ok: true, revision: result.revision }
   }
 
-  /** Synchronous: drop the in-memory changes and start deleting the recovery record. */
+  /** A01 reported that the session ended (or a save failed with 401): leaving must keep the recovery record (16.4). */
+  markSessionExpired(): void {
+    if (this.disposed || this.sessionExpired) return
+    this.sessionExpired = true
+    this.flushRecord()
+  }
+
+  private keepsRecord(): boolean {
+    return this.sessionExpired || this.saver.haltReason === 'auth'
+  }
+
+  /** Synchronous: drop the in-memory changes and start deleting the recovery record (not after a 401: the record stays). */
   discard(): void {
+    const keep = this.keepsRecord()
+    if (keep) {
+      this.sessionExpired = true
+      if (this.recordTimer) clearTimeout(this.recordTimer)
+      this.recordTimer = null
+      if (this.recordNeeded()) this.syncRecord()
+    }
     this.discarded = true
     this.saver.reset()
     if (this.recordTimer) clearTimeout(this.recordTimer)
     this.recordTimer = null
-    void this.opts.store.delete(this.opts.userId, this.postKey).catch(() => undefined)
+    if (!keep) void this.opts.store.delete(this.opts.userId, this.postKey).catch(() => undefined)
     this.s = { ...this.s, mdLossyUntouched: true }
     this.refresh()
   }
@@ -521,7 +553,9 @@ export class EditorSession {
   private syncRecord(): void {
     if (this.disposed) return
     const { store, userId } = this.opts
-    const op = this.recordNeeded() ? store.put(this.buildRecord()) : store.delete(userId, this.postKey)
+    const needed = this.recordNeeded()
+    if (!needed && this.sessionExpired) return // after a 401 the buffer is only ever added to, never cleaned
+    const op = needed ? store.put(this.buildRecord()) : store.delete(userId, this.postKey)
     void op.catch(() => {
       if (!this.s.recoveryFailed) this.set({ recoveryFailed: true })
     })
@@ -568,15 +602,7 @@ export class EditorSession {
     if (d?.type !== 'recover') return
     const r = d.record
     this.s = { ...this.s, dialog: null, doc: r.document, docEpoch: this.s.docEpoch + 1, title: r.title ?? this.s.title }
-    if (r.markdown !== null) {
-      let applied = ''
-      try {
-        applied = toMarkdown(r.document).content ?? ''
-      } catch {
-        applied = ''
-      }
-      this.s = { ...this.s, view: 'MARKDOWN', editMode: 'MARKDOWN', markdown: r.markdown, mdApplied: applied, mdLossyUntouched: false }
-    }
+    if (r.markdown !== null) this.s = { ...this.s, ...this.markdownMode(r.document, r.markdown) }
     this.saver.touch()
     if (r.title !== null) this.saver.touchTitle(r.title)
     this.scheduleRecord()
@@ -646,6 +672,8 @@ export class EditorSession {
       const server = c.server
       if (server) this.saver.adoptServer(server.revision, server.contentHash)
       this.s = { ...this.s, conflict: null, doc: c.mine.document, title: c.mine.title, docEpoch: this.s.docEpoch + 1 }
+      // An unapplied Markdown source comes back as the editor's source, never dropped (16.3).
+      if (c.mine.markdown !== null) this.s = { ...this.s, ...this.markdownMode(c.mine.document, c.mine.markdown) }
       this.saver.touch()
       if (c.mine.title !== server?.title) this.saver.touchTitle(c.mine.title)
       const result = await this.saver.flush()
@@ -666,7 +694,14 @@ export class EditorSession {
     if (!c) return
     this.set({ conflict: { ...c, busy: true, error: null } })
     try {
-      const n = normalize(c.mine.document)
+      let mineDoc = c.mine.document
+      if (c.mine.markdown !== null) {
+        // The unapplied Markdown source is what "my body" means here (the screen previews it the same way).
+        const converted = fromMarkdownSafe(c.mine.markdown)
+        if (!converted || converted.blocked || !converted.document) throw new Error('MARKDOWN_NOT_CONVERTIBLE')
+        mineDoc = converted.document
+      }
+      const n = normalize(mineDoc)
       const created = await api.createPost({ title: c.mine.title ? `${c.mine.title} (내 변경)`.slice(0, 250) : '', idempotency_key: this.newKey() })
       await api.putDraft(created.id, { base_revision: created.revision, document: n.document, idempotency_key: this.newKey() })
       this.s = { ...this.s, savedAsNewPostId: created.id }
@@ -675,7 +710,13 @@ export class EditorSession {
       this.set({ notice: '내 본문을 새 글로 저장했습니다.' })
     } catch (err) {
       const conflict = this.s.conflict
-      if (conflict) this.set({ conflict: { ...conflict, busy: false, error: err instanceof ApiError ? err.message : '새 글로 저장하지 못했습니다.' } })
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error && err.message === 'MARKDOWN_NOT_CONVERTIBLE'
+            ? 'Markdown 원문을 글로 바꾸지 못해 새 글로 저장할 수 없습니다. 원문은 이 브라우저에 보관되어 있습니다.'
+            : '새 글로 저장하지 못했습니다.'
+      if (conflict) this.set({ conflict: { ...conflict, busy: false, error: message } })
     }
   }
 

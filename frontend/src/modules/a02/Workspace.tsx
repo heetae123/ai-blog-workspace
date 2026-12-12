@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
-import { useRegistry, useWorkspace } from '../../app/shell/contexts'
+import { useAuth, useRegistry, useWorkspace } from '../../app/shell/contexts'
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
 import { formatDateTime } from '../../shared/format'
@@ -80,6 +80,11 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     ws.setNavigationGuard(session.getGuard())
   }, [ws, session, s.dirty])
   useEffect(() => () => ws.setNavigationGuard(null), [ws])
+  // The session ended while editing: the recovery record must survive "저장하지 않고 이동" (16.4, 401).
+  const { sessionExpired } = useAuth()
+  useEffect(() => {
+    if (sessionExpired) session.markSessionExpired()
+  }, [sessionExpired, session])
 
   // ---- uploads and insertion (16.8) ----
 

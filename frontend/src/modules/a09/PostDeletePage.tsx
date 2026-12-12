@@ -26,6 +26,7 @@ export default function PostDeletePage() {
   const navigate = useNavigate()
   const hasJob = useHasRoute('a09.job')
   const hasHistory = useHasRoute('a07.history')
+  const hasGithub = useHasRoute('a07.github')
   const plan = useQuery({
     // Asking for a plan issues a one-time token and voids the previous one, so it is never cached or refetched on its own.
     queryKey: ['a09', 'plan', postId],
@@ -63,6 +64,11 @@ export default function PostDeletePage() {
           {hasJob && (
             <Link className="btn" to={`/jobs/${partial.jobId}`}>
               삭제 작업 보기
+            </Link>
+          )}
+          {hasGithub && (
+            <Link className="btn btn-quiet" to={`/publish/github?post_id=${postId}`}>
+              GitHub 발행물 철회하기
             </Link>
           )}
           {hasHistory && (

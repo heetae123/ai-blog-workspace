@@ -816,3 +816,20 @@
   object-fit: cover;
   border-radius: 4px;
 }
+
+/* Preview images and Mermaid diagrams fit the pane (E2E-D2: diagrams rendered at their huge intrinsic size). */
+.a02-preview-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.a02-preview-body .aibw-mermaid-img,
+.a02-mermaid-img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  width: auto;
+  height: auto;
+  margin: 8px auto;
+  object-fit: contain;
+}

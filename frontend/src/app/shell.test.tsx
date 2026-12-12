@@ -324,6 +324,25 @@ describe('A01 badges', () => {
 })
 
 describe('A01 right panel', () => {
+  it('A01-R05 on a narrow screen (overlay panel) the panel starts closed until the user opens it', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: query === '(max-width: 1024px)',
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    )
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/posts/7/edit', modules: testModules })
+    expect(await screen.findByRole('button', { name: '편집 정보 열기' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: '편집 정보' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '편집 정보 열기' }))
+    expect(await screen.findByRole('complementary', { name: '편집 정보' })).toBeInTheDocument()
+  })
+
   it('A01-R05 the panel opens by default on its page, gets the payload, closes, reopens, resizes, and is restored', async () => {
     installFakeApi(loggedInApi())
     const first = renderApp({ path: '/posts/7/edit', modules: testModules })

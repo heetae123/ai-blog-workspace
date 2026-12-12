@@ -77,3 +77,45 @@ export function detailRows(details: Record<string, unknown> | null, prefix = '')
   }
   return rows
 }
+
+const JOB_KIND_LABEL: Record<string, string> = {
+  DRIVE_SYNC: 'Drive 저장',
+  ASSET_UPLOAD: '자료 업로드',
+  GITHUB_PUBLISH: 'GitHub 발행',
+  GITHUB_UNPUBLISH: 'GitHub 발행물 삭제',
+  VERSION_PRESERVE: '버전 보존',
+  VERSION_RESTORE: '버전 복원',
+  POST_DELETE: '글 영구 삭제',
+}
+const JOB_STATE_LABEL: Record<string, string> = {
+  PENDING: '대기 중',
+  RUNNING: '진행 중',
+  RETRYING: '재시도 대기',
+  SUCCESS: '완료',
+  FAILED: '실패',
+  CANCELLED: '취소됨',
+  REVIEW_REQUIRED: '확인 필요',
+}
+const REVIEW_REASON_LABEL: Record<string, string> = {
+  EXTERNAL_MODIFIED: '외부에서 내용이 바뀜',
+  EXTERNAL_DELETED: '외부에서 파일이 삭제됨',
+  CONFLICT: '내용이 서로 충돌함',
+  OUTCOME_UNKNOWN: '작업 결과를 확인하지 못함',
+  PERMISSION_CHANGED: '연결이나 권한 확인 필요',
+}
+const DETAIL_KEY_LABEL: Record<string, string> = {
+  kind: '작업 종류',
+  state: '작업 상태',
+  attempt: '시도 횟수',
+  review_reason: '확인이 필요한 이유',
+}
+const DETAIL_VALUE_LABEL: Record<string, Record<string, string>> = {
+  kind: JOB_KIND_LABEL,
+  state: JOB_STATE_LABEL,
+  review_reason: REVIEW_REASON_LABEL,
+}
+
+/** Like detailRows, but the known job keys and their code values read as Korean (unknown ones stay as they are). */
+export function labelledDetailRows(details: Record<string, unknown> | null): Array<[string, string]> {
+  return detailRows(details).map(([key, value]) => [DETAIL_KEY_LABEL[key] ?? key, DETAIL_VALUE_LABEL[key]?.[value] ?? value])
+}

@@ -46,3 +46,26 @@
 .a01-status-error {
   margin: 0;
 }
+
+/* Recent work list: one column, whole row is a 44px+ link. */
+.a01-recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.a01-recent-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  word-break: keep-all;
+}
+.a01-recent-title {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

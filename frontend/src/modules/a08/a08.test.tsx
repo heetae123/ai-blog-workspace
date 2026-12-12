@@ -3,9 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { modules } from '../../app/registry/modules'
 import { errorBody, installFakeApi, loggedInApi, renderApp, type Handler } from '../../test/harness'
-import { category, page, post } from '../a03/fixtures'
 import GraphCanvas from './GraphCanvas'
-import { graph, ids, node, relation } from './fixtures'
+import { category, graph, ids, node, page, post, relation } from './fixtures'
 import { findPrerequisiteCycle, groupedGridLayout, loadPositions, positionsKey, radialLayout, resetPositions, savePosition, TYPE_LABEL } from './model'
 
 afterEach(() => vi.unstubAllGlobals())
