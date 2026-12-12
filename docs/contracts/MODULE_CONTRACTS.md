@@ -439,6 +439,8 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 
 접근이 "로그인"인 경로의 역할 기본값은 ADMIN·USER다. 구현 단계 전의 경로는 등록하지 않으며 메뉴에도 나오지 않는다.
 
+**아래 표의 "메뉴" 열은 11.4(UX 2단계 메뉴 재구성)가 대체한다.** 경로·소유·접근은 그대로다.
+
 | 경로 | route id | 소유 | 단계 | 접근 | 메뉴(그룹/순서/아이콘) | 비고 |
 |---|---|---|---|---|---|---|
 | `/login` | `a10.login` | A10 | S1 | 비로그인, bare | 없음 | `?error=<code>` 표시 |
@@ -495,6 +497,44 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 - A07: `/publish/github`를 `post_id` 없이 열면 맨 위에 발행할 글 목록과 3단계 안내(GitHub 연결 → 저장소 정하기 → 미리보기·발행)를 보인다. 연결로 보낼 때 `return_to`에 현재 발행 화면을 넣는다. 화면 문구에 hash·revision 같은 내부 용어를 쓰지 않는다(서버 계약 17.4는 그대로).
 - A03: 글 카드 제목은 편집기(`/posts/:postId/edit`)로 가고 상세는 보조 링크다. 목록 필터(분류·태그·상태·정렬·검색)는 URL 검색 인자로 둔다(`/posts?category=<id>`, `/posts?tag=<id>`). 분류·태그 화면의 글 수는 그 목록으로 가는 링크다. 글 상세의 주 버튼은 "편집"과 "발행"이다.
 - A08: 글은 있는데 관계가 없으면 관계 없는 글까지 기본으로 보인다(18.4의 빈 상태는 글이 하나도 없을 때만). 고급 필터는 접어 둔다.
+
+### 11.4 UX 2단계: 메뉴 재구성 (2026-12-12, 사용자 요청)
+
+상시 메뉴를 23개에서 9개로 줄인다(관리자 메뉴는 접힌 '관리' 하나). 메뉴에서 빠진 화면은 경로를 그대로 두고 **구역 탭**으로 연다.
+
+**메뉴 그룹**(`MenuGroup`): `create`(제목 없음, 주 버튼 모양) → `main`(제목 없음) → `personal`(제목 없음, 구분선) → `admin`('관리', 접을 수 있고 처음에는 접힘).
+
+| 그룹/순서 | 이름 | 경로 | route id | 아이콘 | 배지 |
+|---|---|---|---|---|---|
+| create/10 | 새 글 | `/posts/new` | `a02.new` | new-post | |
+| main/10 | 홈 | `/` | `a01.home` | home | |
+| main/20 | 글 | `/posts` | `a03.posts` | posts | |
+| main/30 | 지식 그래프 | `/graph` | `a08.graph` | graph | |
+| main/40 | 자료 | `/references` | `a06.references` | reference | |
+| main/50 | 발행 | `/publish/github` | `a07.github` | github | |
+| personal/10 | 알림·작업 | `/notifications` | `a11.notifications` | bell | `notifications.unread` |
+| personal/20 | 연결 | `/settings/connections` | `a10.connections` | drive | |
+| personal/30 | 설정 | `/settings/account` | `a10.account` | settings | |
+| admin/10 | 시스템 상태 | `/admin/health` | `a11.health` | health | |
+| admin/20 | 시스템 로그 | `/admin/logs` | `a11.logs` | logs | |
+| admin/30 | 사용자 관리 | `/admin/users` | `a11.users` | users | |
+| admin/40 | 백업 기록 | `/admin/backups` | `a11.backups` | backup | |
+
+메뉴가 없어진 경로: `/recent`(홈의 '이어 쓰기'가 대신함), `/posts/drafts`·`/categories`·`/tags`·`/posts/trash`(글 탭), `/assets`(자료 탭), `/publish/history`(발행 탭), `/jobs`(알림·작업 탭), `/storage/drive`·`/storage/sync`(연결 탭), `/system/health`('시스템 상태'로 합침. 경로는 남겨 링크가 깨지지 않게 한다), `/settings`(설정으로 이동).
+
+**구역 탭**: 셸(A01)이 본문 맨 위에 그린다. 현재 경로가 아래 탭 경로 중 하나와 **정확히 같을 때만** 보인다(글 상세·편집 같은 하위 화면에는 없다). 탭 목록의 SSOT는 `frontend/src/shared/sections.ts`다.
+
+| 구역(메뉴) | 탭(순서대로) |
+|---|---|
+| 글 | 전체 `/posts` · 작성 중 `/posts/drafts` · 분류 `/categories` · 태그 `/tags` · 휴지통 `/posts/trash` |
+| 자료 | 참고 자료 `/references` · 이미지·파일 `/assets` |
+| 발행 | 발행하기 `/publish/github` · 발행 이력 `/publish/history` |
+| 알림·작업 | 알림 `/notifications` · 작업 현황 `/jobs` |
+| 연결 | Google·GitHub 연결 `/settings/connections` · Drive 저장 `/storage/drive` · 저장 현황 `/storage/sync` |
+
+- 메뉴의 현재 위치는 하나다. 구역 탭 경로이거나 그 하위 경로(`/posts/7/edit`, `/jobs/12`)이면 그 구역의 메뉴가 현재 위치다. 탭은 `aria-current="page"`를 정확히 일치하는 탭 하나에만 준다.
+- 홈(A03 대시보드)은 처음 설정이 끝나지 않았으면 맨 위에 **처음 설정 순서**를 보인다: ① Google Drive 연결 ② GitHub 연결 ③ 첫 글 저장 ④ 첫 발행. 끝난 단계는 '완료'로 표시하고, 네 단계가 모두 끝나면 숨긴다. 조회는 `GET /auth/connections`(Drive·GitHub의 `connected`)와 `GET /dashboard`(저장한 글: `recent` 중 `revision`>0, 발행: `published_current`>0)를 쓰며, 하나가 실패하면 그 단계만 '확인할 수 없음'으로 둔다.
+- A10의 '계정 / 외부 연결' 페이지 안 탭은 없앤다(구역 탭과 겹친다).
 
 ## 12. A10 인증 계약 (AUD-P1-02, AUD-P1-20, AUD-P2-29, 작성자 제안)
 

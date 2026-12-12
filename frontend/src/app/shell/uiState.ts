@@ -66,3 +66,8 @@ export function saveUiState(accountId: string, state: UiState): void {
     // Storage may be blocked or full; the UI still works for this session.
   }
 }
+
+/** Only "admin" has a heading and starts collapsed; an explicit toggle is remembered per account. */
+export function isGroupCollapsed(group: string, collapsedGroups: Record<string, boolean>): boolean {
+  return collapsedGroups[group] ?? group === 'admin'
+}

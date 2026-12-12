@@ -168,6 +168,66 @@
   font-weight: 700;
 }
 
+/* MODULE_CONTRACTS 11.4: "새 글" is the one primary action, drawn as a button; "personal" starts after a divider. */
+.ws-group--create .ws-link {
+  justify-content: center;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-weight: 700;
+}
+.ws-group--create .ws-link:hover,
+.ws-group--create .ws-link.active {
+  background: var(--primary);
+  color: var(--primary-text);
+  filter: brightness(1.08);
+}
+.ws-group--create .ws-link-label {
+  flex: 0 1 auto;
+}
+.ws-group--create + .ws-group {
+  margin-top: 12px;
+}
+.ws-group--personal {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+/* Section tabs above the page (MODULE_CONTRACTS 11.4). Wraps instead of scrolling so every tab stays visible. */
+.ws-section-tabs {
+  /* Same column as .page so the tabs sit right above the page title. */
+  max-width: 960px;
+  margin: 0 auto 16px;
+  border-bottom: 1px solid var(--border);
+}
+.ws-section-tabs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ws-section-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-decoration: none;
+  word-break: keep-all;
+  white-space: nowrap;
+}
+.ws-section-tab:hover {
+  color: var(--text);
+  background: var(--muted-bg);
+}
+.ws-section-tab.is-current {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
 .ws-link-label {
   flex: 1;
   min-width: 0;

@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews
 import { getDashboard, type Post } from './api'
 import { a03Keys, usePostPath } from './hooks'
 import { NewPostDialog } from './NewPostDialog'
+import { SetupChecklist } from './SetupChecklist'
 import { postTitle } from './util'
 import './a03.css'
 
@@ -54,6 +55,7 @@ export default function DashboardPage() {
           새 글 쓰기
         </button>
       </div>
+      <SetupChecklist dashboard={d} />
       {dash.isPending && <LoadingState />}
       {dash.isError && (
         <ErrorState

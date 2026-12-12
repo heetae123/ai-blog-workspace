@@ -18,7 +18,7 @@ const codes = (list: readonly ModuleRegistration[]) => validateRegistry(list).ma
 
 describe('module registry validation', () => {
   it('A01-R11 accepts a valid registration', () => {
-    expect(codes([mod('a03', [route('a03.posts', '/posts', { menu: { group: 'learning', label: '전체 게시글', order: 10, icon: 'posts' } })])])).toEqual([])
+    expect(codes([mod('a03', [route('a03.posts', '/posts', { menu: { group: 'main', label: '전체 게시글', order: 10, icon: 'posts' } })])])).toEqual([])
   })
 
   it('A01-R11 rejects duplicate module ids', () => {
@@ -49,21 +49,21 @@ describe('module registry validation', () => {
   })
 
   it('A01-R11 rejects a menu on bare layout or on a path with parameters', () => {
-    const menu = { group: 'system', label: 'x', order: 1, icon: 'jobs' } as const
+    const menu = { group: 'admin', label: 'x', order: 1, icon: 'jobs' } as const
     expect(codes([mod('a09', [route('a09.x', '/x', { layout: 'bare', menu })])])).toContain('MENU_NOT_ALLOWED')
     expect(codes([mod('a09', [route('a09.job', '/jobs/:jobId', { menu })])])).toContain('MENU_NOT_ALLOWED')
   })
 
   it('A01-R11 rejects duplicate menu order inside a group but allows it across groups and for disabled routes', () => {
-    const m = (group: 'quick' | 'system', order: number) => ({ group, label: 'x', order, icon: 'home' as const })
+    const m = (group: 'create' | 'admin', order: number) => ({ group, label: 'x', order, icon: 'home' as const })
     expect(
-      codes([mod('a03', [route('a03.a', '/a', { menu: m('system', 10) }), route('a03.b', '/b', { menu: m('system', 10) })])]),
+      codes([mod('a03', [route('a03.a', '/a', { menu: m('admin', 10) }), route('a03.b', '/b', { menu: m('admin', 10) })])]),
     ).toContain('DUPLICATE_MENU_ORDER')
     expect(
-      codes([mod('a03', [route('a03.a', '/a', { menu: m('system', 10) }), route('a03.b', '/b', { menu: m('quick', 10) })])]),
+      codes([mod('a03', [route('a03.a', '/a', { menu: m('admin', 10) }), route('a03.b', '/b', { menu: m('create', 10) })])]),
     ).toEqual([])
     expect(
-      codes([mod('a03', [route('a03.a', '/a', { menu: m('system', 10) }), route('a03.b', '/b', { menu: m('system', 10), enabled: false })])]),
+      codes([mod('a03', [route('a03.a', '/a', { menu: m('admin', 10) }), route('a03.b', '/b', { menu: m('admin', 10), enabled: false })])]),
     ).toEqual([])
   })
 
@@ -86,20 +86,21 @@ describe('module registry validation', () => {
   })
 
   it('A01-R02 menu follows the fixed group order and ascending item order; disabled and role-denied routes are hidden', () => {
-    const menu = (group: 'quick' | 'learning' | 'system', order: number, label: string) => ({ group, label, order, icon: 'home' as const })
+    const menu = (group: 'create' | 'main' | 'personal' | 'admin', order: number, label: string) => ({ group, label, order, icon: 'home' as const })
     const registry = createRegistry([
       mod('a03', [
-        route('a03.z', '/z', { menu: menu('system', 20, '시스템 둘') }),
-        route('a03.a', '/a', { menu: menu('system', 10, '시스템 하나') }),
-        route('a03.l', '/l', { menu: menu('learning', 10, '학습') }),
-        route('a03.q', '/q', { menu: menu('quick', 10, '빠른') }),
-        route('a03.off', '/off', { menu: menu('quick', 20, '꺼짐'), enabled: false }),
-        route('a03.admin', '/admin', { menu: menu('learning', 20, '관리자 전용'), roles: ['ADMIN'] }),
+        route('a03.z', '/z', { menu: menu('admin', 20, '시스템 둘') }),
+        route('a03.a', '/a', { menu: menu('admin', 10, '시스템 하나') }),
+        route('a03.l', '/l', { menu: menu('main', 10, '학습') }),
+        route('a03.q', '/q', { menu: menu('create', 10, '빠른') }),
+        route('a03.off', '/off', { menu: menu('create', 20, '꺼짐'), enabled: false }),
+        route('a03.admin', '/admin', { menu: menu('main', 20, '관리자 전용'), roles: ['ADMIN'] }),
+        route('a03.p', '/p', { menu: menu('personal', 10, '내 설정') }),
       ]),
     ])
     const labels = (role: 'ADMIN' | 'USER') => buildMenu(registry, role).flatMap((s) => [s.group, ...s.items.map((i) => i.menu.label)])
-    expect(labels('ADMIN')).toEqual(['quick', '빠른', 'learning', '학습', '관리자 전용', 'system', '시스템 하나', '시스템 둘'])
-    expect(labels('USER')).toEqual(['quick', '빠른', 'learning', '학습', 'system', '시스템 하나', '시스템 둘'])
+    expect(labels('ADMIN')).toEqual(['create', '빠른', 'main', '학습', '관리자 전용', 'personal', '내 설정', 'admin', '시스템 하나', '시스템 둘'])
+    expect(labels('USER')).toEqual(['create', '빠른', 'main', '학습', 'personal', '내 설정', 'admin', '시스템 하나', '시스템 둘'])
   })
 
   it('A01-R11 types.ts is textually identical to docs/contracts/module-registry.ts', () => {

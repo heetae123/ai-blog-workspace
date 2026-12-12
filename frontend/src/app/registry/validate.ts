@@ -6,15 +6,14 @@ import type {
   ValidateRegistry,
 } from './types'
 
-export const MENU_GROUP_ORDER: readonly MenuGroup[] = ['quick', 'learning', 'assets', 'publish', 'storage', 'system']
+export const MENU_GROUP_ORDER: readonly MenuGroup[] = ['create', 'main', 'personal', 'admin']
 
+// MODULE_CONTRACTS 11.4. Only "admin" shows its label as a (collapsible) heading; the others are labelled lists.
 export const MENU_GROUP_LABEL: Record<MenuGroup, string> = {
-  quick: '빠른 접근',
-  learning: '글 관리',
-  assets: '자료 관리',
-  publish: '외부 발행',
-  storage: '저장소 관리',
-  system: '시스템',
+  create: '만들기',
+  main: '주 메뉴',
+  personal: '내 계정',
+  admin: '관리',
 }
 
 const ROUTE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/

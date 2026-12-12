@@ -7,7 +7,7 @@ const access = { layout: 'workspace', access: 'authenticated', roles: ['ADMIN', 
 export const a02 = registerModule({
   id: 'a02',
   routes: [
-    { id: 'a02.new', path: '/posts/new', load: () => import('./EditorPage'), menu: { group: 'quick', label: '새 글', order: 20, icon: 'new-post' }, ...access },
+    { id: 'a02.new', path: '/posts/new', load: () => import('./EditorPage'), menu: { group: 'create', label: '새 글', order: 10, icon: 'new-post' }, ...access },
     {
       id: 'a02.editor',
       path: '/posts/:postId/edit',

@@ -15,7 +15,8 @@ describe('A10 account settings', () => {
     expect(within(section).getByText('관리자')).toBeInTheDocument()
     expect(within(section).getByText('이메일과 비밀번호')).toBeInTheDocument()
     expect(within(section).queryByText('ADMIN')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '외부 연결' })).toHaveAttribute('href', '/settings/connections')
+    // 연결 is its own menu entry now (MODULE_CONTRACTS 11.4).
+    expect(screen.getByRole('link', { name: '연결' })).toHaveAttribute('href', '/settings/connections')
   })
 
   it('A10-R04 shows a very long email without breaking the layout (wrapping allowed)', async () => {
