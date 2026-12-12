@@ -83,11 +83,8 @@ else
   if [ "$ENV" = STAGING ]; then
     backend_id="$(docker image inspect --format '{{.Id}}' "aibw-backend:$VERSION")"
     frontend_id="$(docker image inspect --format '{{.Id}}' "aibw-frontend:$VERSION")"
-    if ! release_record get "$VERSION" version >/dev/null 2>&1; then
-      release_record init "$VERSION" --commit "$(git -C "$AIBW_ROOT" rev-parse HEAD)"
-    fi
-    release_record set "$VERSION" image_ids.backend "\"$backend_id\""
-    release_record set "$VERSION" image_ids.frontend "\"$frontend_id\""
+    release_record staging-build "$VERSION" --commit "$(git -C "$AIBW_ROOT" rev-parse HEAD)" \
+      --backend "$backend_id" --frontend "$frontend_id"
   else
     for pair in backend:backend frontend:frontend; do
       image="$(compose config --images | grep -E "(^|[-_/])${pair%%:*}\$" | head -n 1)"

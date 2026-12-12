@@ -7,6 +7,11 @@ The record holds no secrets and no paths. Sub-commands:
   set <version> <dotted.key> <json>  set a value (JSON literal or plain string)
   verify-image <version> <backend|frontend> <image id>   exit 3 when the ID differs
   require-staging <version>          exit 3 unless staging.verified is true
+  staging-build <version> --commit <sha> --backend <id> --frontend <id>
+                                     record a STAGING build (creates the record if missing). A
+                                     redeploy of the same version records the new commit, and when
+                                     an image ID changes it clears the earlier STAGING sign-off:
+                                     PROD trusts the sign-off for exactly these images.
 Set AIBW_RELEASES_DIR to use another folder (tests).
 """
 
@@ -73,6 +78,25 @@ def dig(data: dict[str, Any], dotted: str) -> Any:
     return node
 
 
+def record_staging_build(version: str, commit: str, backend: str, frontend: str) -> int:
+    for which, image_id in (("backend", backend), ("frontend", frontend)):
+        if not IMAGE_RE.fullmatch(image_id):
+            print(f"invalid {which} image ID", file=sys.stderr)
+            return 2
+    data = load(version) if path_for(version).exists() else skeleton(version, commit)
+    images = data.get("image_ids") or {}
+    if (images.get("backend"), images.get("frontend")) != (backend, frontend):
+        staging = data.setdefault("staging", {})
+        if staging.get("verified"):
+            print(f"{version}: images changed, STAGING sign-off cleared", file=sys.stderr)
+        staging["verified"] = False
+        staging["verified_by"] = None
+    data["git_commit"] = commit
+    data["image_ids"] = {"backend": backend, "frontend": frontend}
+    save(version, data)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -92,7 +116,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("image_id")
     p = sub.add_parser("require-staging")
     p.add_argument("version")
+    p = sub.add_parser("staging-build")
+    p.add_argument("version")
+    p.add_argument("--commit", required=True)
+    p.add_argument("--backend", required=True)
+    p.add_argument("--frontend", required=True)
     args = parser.parse_args(argv)
+
+    if args.cmd == "staging-build":
+        return record_staging_build(args.version, args.commit, args.backend, args.frontend)
 
     if args.cmd == "init":
         if path_for(args.version).exists():

@@ -813,3 +813,54 @@ def test_test_compose_keeps_plain_secrets_mandatory_and_runs_both_schedulers(
     assert services["asset-scheduler"]["deploy"]["resources"]["limits"]["memory"] == "268435456"
     assert [p["host_ip"] for p in services["frontend"]["ports"]] == ["127.0.0.1"]
     assert not any(s.get("ports") for n, s in services.items() if n != "frontend")
+
+
+def test_release_record_staging_build_tracks_redeploys_and_clears_a_stale_sign_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("AIBW_RELEASES_DIR", str(tmp_path))
+    a, b, c = ("sha256:" + ch * 64 for ch in "abc")
+
+    def record() -> dict[str, object]:
+        return json.loads((tmp_path / "v1.json").read_text(encoding="utf-8"))
+
+    assert (
+        release_record.main(
+            ["staging-build", "v1", "--commit", "c1", "--backend", a, "--frontend", b]
+        )
+        == 0
+    )
+    assert record()["git_commit"] == "c1"
+    assert release_record.main(["set", "v1", "staging.verified", "true"]) == 0
+    assert release_record.main(["set", "v1", "staging.verified_by", '"operator"']) == 0
+
+    # Same images, new commit (docs-only change): the commit follows, the sign-off stays.
+    assert (
+        release_record.main(
+            ["staging-build", "v1", "--commit", "c2", "--backend", a, "--frontend", b]
+        )
+        == 0
+    )
+    assert record()["git_commit"] == "c2"
+    assert release_record.main(["require-staging", "v1"]) == 0
+
+    # A new image: PROD must not run it on the old sign-off.
+    assert (
+        release_record.main(
+            ["staging-build", "v1", "--commit", "c3", "--backend", c, "--frontend", b]
+        )
+        == 0
+    )
+    data = record()
+    assert data["git_commit"] == "c3"
+    assert data["image_ids"] == {"backend": c, "frontend": b}
+    assert data["staging"] == {"deployed_at": None, "verified": False, "verified_by": None}
+    assert release_record.main(["require-staging", "v1"]) == 3
+    assert "sign-off cleared" in capsys.readouterr().err
+
+    assert (
+        release_record.main(
+            ["staging-build", "v1", "--commit", "c4", "--backend", "latest", "--frontend", b]
+        )
+        == 2
+    )
