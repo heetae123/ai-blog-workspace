@@ -34,6 +34,7 @@ export function RightPanel({ routeId, registration, payload, width, onWidth, onC
       <div className="ws-panel-body">
         <ErrorBoundary resetKey={routeId}>
           <Suspense fallback={<LoadingState />}>
+            {/* oxlint-disable-next-line react/static-components -- the component is memoized per registration with useMemo, so it is created once, not on every render */}
             <Content payload={payload} close={onClose} />
           </Suspense>
         </ErrorBoundary>

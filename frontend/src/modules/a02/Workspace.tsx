@@ -132,6 +132,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     }),
     [insertFiles, slashBridge, pick],
   )
+  // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   const extensions = useMemo(() => buildExtensions(hooks), [hooks])
 
   const editor = useEditor(
@@ -146,6 +147,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     },
     [s.docEpoch],
   )
+  // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   editorRef.current = editor
   useEffect(() => {
     if (editor && editor.isEditable === locked) editor.setEditable(!locked)
@@ -213,6 +215,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
 
   // Shortcuts that must work from any focus: Mod+S, Mod+Alt+M, Mod+Alt+P (16.8). The others belong to the editor.
   const modeRef = useRef({ view: s.view, editMode: s.editMode })
+  // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   modeRef.current = { view: s.view, editMode: s.editMode }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

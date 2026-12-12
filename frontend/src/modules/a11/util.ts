@@ -119,3 +119,83 @@ const DETAIL_VALUE_LABEL: Record<string, Record<string, string>> = {
 export function labelledDetailRows(details: Record<string, unknown> | null): Array<[string, string]> {
   return detailRows(details).map(([key, value]) => [DETAIL_KEY_LABEL[key] ?? key, DETAIL_VALUE_LABEL[key]?.[value] ?? value])
 }
+
+/** Korean names of the developer event names the backend writes as `action` (or as the message when no action is set). */
+export const EVENT_LABEL: Record<string, string> = {
+  http_request: 'HTTP 요청',
+  job_claimed: '작업 시작',
+  job_success: '작업 완료',
+  job_failed: '작업 실패',
+  job_retrying: '작업 재시도 대기',
+  job_review_required: '작업 확인 필요',
+  job_cancelled: '작업 취소',
+  job_pending: '작업 대기',
+  job_running: '작업 진행',
+  job_lease_expired: '작업 점유 시간 만료',
+  job_lease_lost: '작업 점유 상실(결과 폐기)',
+  job_exception: '작업 처리 중 예외',
+  job_crashed: '작업 처리기 중단',
+  job_timeout: '작업 최대 실행 시간 초과',
+  job_bad_result: '작업 결과 형식 오류',
+  job_abandoned: '종료로 작업 중단',
+  job_owner_inactive: '작업 소유자 비활성',
+  job_listener_failed: '작업 알림 처리 실패',
+  'job.admin_action': '관리자 작업 조치',
+  'job.success': '작업 완료',
+  'job.failed': '작업 실패',
+  'job.review_required': '작업 확인 필요',
+  'job.cancelled': '작업 취소',
+  converter_call: '변환기 호출',
+  convert: '변환기 오류',
+  heartbeat: '프로세스 생존 신호',
+  heartbeat_failed: '생존 신호 기록 실패',
+  heartbeat_db_error: '작업 생존 신호 DB 오류',
+  handler_missing: '작업 처리기 없음',
+  error_details_dropped: '오류 상세 정보 생략',
+  periodic_failed: '정기 작업 실패',
+  worker_started: '작업 처리기 시작',
+  worker_stopped: '작업 처리기 종료',
+  worker_db_error: '작업 처리기 DB 오류',
+  jobs_purged: '오래된 작업 정리',
+  a11_pruned: '오래된 로그·알림 정리',
+  a10_token_refresh: '연결 토큰 갱신',
+  a10_revoke_failed: '연결 해제 중 토큰 폐기 실패',
+  a10_oauth_callback: '외부 계정 연결 콜백',
+  a10_oauth_exchange: '외부 계정 연결 인증 교환',
+  a03_fetch_original: '원본 저장 실패',
+  a03_enqueue_sync: '동기화 작업 접수 실패',
+  unhandled_exception: '처리되지 않은 서버 예외',
+  asset_scheduler_beat_failed: '자료 정리 스케줄러 신호 실패',
+  asset_upload_enqueue_failed: '자료 업로드 작업 접수 실패',
+  app_error_details_dropped: '오류 상세 정보 생략',
+}
+
+/** `convert_to_markdown` style names (converter op) share one label. */
+function eventLabel(name: string): string | undefined {
+  if (!name) return undefined
+  if (EVENT_LABEL[name]) return EVENT_LABEL[name]
+  if (name.startsWith('convert_')) return EVENT_LABEL.converter_call
+  if (name.startsWith('heartbeat')) return EVENT_LABEL.heartbeat
+  return undefined
+}
+
+const RAW_EVENT_MESSAGE = /^[a-z][a-z0-9_.]*(\s+[a-z_]+=\S*)*$/
+
+/**
+ * Display text for a log record: a Korean label when the message is just a developer event name (`job_claimed`,
+ * `converter_call op=convert ok=True`), otherwise the message as written. `raw` is the original name for admins.
+ */
+export function logHeadline(item: { action?: string | null; message: string }): { text: string; raw: string | null } {
+  const message = item.message ?? ''
+  const rawLike = message === '' || RAW_EVENT_MESSAGE.test(message)
+  if (!rawLike) return { text: message, raw: null }
+  const label = eventLabel(item.action ?? '') ?? eventLabel(message.split(/\s+/)[0] ?? '')
+  if (!label) return { text: message, raw: null }
+  const raw = [item.action, message].filter((v, i, a): v is string => !!v && a.indexOf(v) === i).join(' · ')
+  return { text: label, raw: raw || null }
+}
+
+/** Routine request records (`http_request` below WARNING) that the default log view hides. */
+export function isRoutineRequest(item: { action?: string | null; level: string }): boolean {
+  return item.action === 'http_request' && (item.level === 'INFO' || item.level === 'DEBUG')
+}

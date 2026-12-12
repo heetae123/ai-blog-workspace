@@ -6,6 +6,7 @@ A03 never computes a hash itself: ``content_hash`` is the converter's ``output_h
 from __future__ import annotations
 
 import copy
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -48,6 +49,27 @@ def empty_bundle() -> DocBundle:
         )
         _empty[version] = cached
     return DocBundle(copy.deepcopy(cached.document), cached.content_hash, cached.converter_version)
+
+
+def asset_node_kinds(document: Mapping[str, Any]) -> dict[uuid.UUID, frozenset[str]]:
+    """Per asset ID, the node types (``image``, ``attachment``) that point at it (15.5)."""
+    found: dict[uuid.UUID, set[str]] = {}
+    stack: list[Any] = [document.get("doc")]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, Mapping):
+            continue
+        attrs = node.get("attrs")
+        raw = attrs.get("asset_id") if isinstance(attrs, Mapping) else None
+        if raw and isinstance(node.get("type"), str):
+            try:
+                found.setdefault(uuid.UUID(str(raw)), set()).add(node["type"])
+            except ValueError:
+                pass
+        children = node.get("content")
+        if isinstance(children, list):
+            stack.extend(children)
+    return {k: frozenset(v) for k, v in found.items()}
 
 
 def asset_ids_of(document: Mapping[str, Any]) -> tuple[str, ...]:

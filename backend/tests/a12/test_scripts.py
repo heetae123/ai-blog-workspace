@@ -415,6 +415,7 @@ def test_restore_execute_with_confirmation_runs_the_steps_in_order(
     shims: Shims, tmp_path: Path
 ) -> None:
     backup_dir = make_backup_dir(tmp_path)
+    shims.curl_health("TEST")  # never depend on a real TEST stack being up on 18580
     shims.docker(
         [
             ("manage.py shell", '{"accounts": "0001"}\n', 0),

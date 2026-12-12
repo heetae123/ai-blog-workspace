@@ -69,7 +69,9 @@ def test_a06_r02_attachment_nodes_are_usage_too_and_revisions_track_history(api:
     asset = put_asset(api, "d.pdf", pdf())
     post = create_post(api, "첨부")
     save(api, post, with_asset_nodes(asset["id"], kind="attachment"))
-    save(api, post, with_asset_nodes(asset["id"], kind="image"))  # a second revision, still used
+    changed = with_asset_nodes(asset["id"], kind="attachment")
+    changed["doc"]["content"][0]["content"][0]["text"] = "고침"
+    save(api, post, changed)  # a second revision, still used
     row = AssetUsage.objects.get(asset_id=asset["id"])
     assert (row.first_revision, row.last_revision, row.current) == (1, 2, True)
     assert_error_body(delete(api, asset["id"]), "A06_ASSET_IN_USE", 409)
@@ -422,3 +424,49 @@ def test_a06_r04_permanent_delete_rechecks_under_lock_before_trashing_drive(
     assert_error_body(delete(connected, asset["id"], True), "A06_ASSET_NOT_TRASHED", 409)
     assert Asset.objects.filter(pk=asset["id"]).exists()
     assert fake_drive.file_ids(user.pk, kind="asset") == [row.drive_file_id]
+
+
+def test_a06_r05_file_asset_in_image_node_is_refused(api: Api) -> None:
+    """15.5: a FILE asset in an `image` node -> 422 A06_ASSET_NOT_USABLE / KIND_MISMATCH;
+    image in image and PDF in attachment keep working."""
+    doc_file = put_asset(api, "d.pdf", pdf())
+    img = put_asset(api, "i.png", png())
+    post = create_post(api, "종류")
+    resp = api.put(
+        f"{POSTS}/{post['id']}/draft",
+        {
+            "base_revision": 0,
+            "document": with_asset_nodes(doc_file["id"]),
+            "idempotency_key": key(),
+        },
+    )
+    err = assert_error_body(resp, "A06_ASSET_NOT_USABLE", 422)
+    assert err["details"]["asset_ids"] == [doc_file["id"]]
+    assert err["details"]["reasons"] == ["KIND_MISMATCH"]
+    assert body_of(api.get(f"{POSTS}/{post['id']}"))["revision"] == 0
+    assert AssetUsage.objects.count() == 0
+    save(api, post, with_asset_nodes(img["id"]))
+    save(api, post, with_asset_nodes(doc_file["id"], kind="attachment"))
+    assert get_asset(api, doc_file["id"])["usage_count"] == 1
+
+
+def test_a06_r05_kind_mismatch_in_sink_and_lenient_origins(user: Any) -> None:
+    """The sink refuses FILE-in-image for strict origins and passes restore-type origins."""
+    asset = Asset.objects.create(
+        owner=user,
+        title="d",
+        file_name="d.pdf",
+        kind="FILE",
+        mime="application/pdf",
+        size=1,
+        sha256="b" * 64,
+    )
+    image_use = {asset.id: frozenset({"image"})}
+    for origin in ("DRAFT", "IMPORT", "DUPLICATE"):
+        with pytest.raises(Exception) as caught:
+            SINK.check_assets(user.pk, [asset.id], origin=origin, node_kinds=image_use)
+        assert caught.value.details["reasons"] == ["KIND_MISMATCH"]  # type: ignore[attr-defined]
+    attach_use = {asset.id: frozenset({"attachment"})}
+    SINK.check_assets(user.pk, [asset.id], origin="DRAFT", node_kinds=attach_use)
+    SINK.check_assets(user.pk, [asset.id], origin="DRAFT")
+    SINK.check_assets(user.pk, [asset.id], origin="REBUILD", node_kinds=image_use)

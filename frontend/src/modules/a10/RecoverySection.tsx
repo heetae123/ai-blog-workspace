@@ -26,6 +26,7 @@ export function RecoverySection() {
   }, [account.id])
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- loads the IndexedDB record count (external system) on mount; the async result is stored in state
     void load()
   }, [load])
 

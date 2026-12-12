@@ -17,7 +17,7 @@ function hasExternalImage(node: DocNode): boolean {
   return (node.content ?? []).some(hasExternalImage)
 }
 
-export function buildPreview(source: PreviewSource): Built {
+function buildPreview(source: PreviewSource): Built {
   try {
     let doc: Document | undefined
     let html: string | undefined

@@ -51,6 +51,7 @@ export function StatusPanel({ status: s, canWrite }: Props) {
     const last = s.last_checked_at ? new Date(s.last_checked_at).getTime() : 0
     if (Date.now() - last > TEN_MIN) {
       autoRef.current = true
+      // oxlint-disable-next-line react/set-state-in-effect -- one-time reconcile when the screen opens (17.7); refresh() sets state after the request
       void refresh(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

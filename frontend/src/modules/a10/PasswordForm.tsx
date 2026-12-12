@@ -13,7 +13,7 @@ interface Errors {
   confirm?: string
 }
 
-export function validatePasswordChange(current: string, next: string, confirm: string): Errors {
+function validatePasswordChange(current: string, next: string, confirm: string): Errors {
   const errors: Errors = {}
   if (!current) errors.current = '현재 비밀번호를 입력해 주세요.'
   if (next.length < PASSWORD_MIN || next.length > PASSWORD_MAX) {

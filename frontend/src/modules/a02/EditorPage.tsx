@@ -36,6 +36,7 @@ function ExistingPost({ postId }: { postId: string }) {
     let session: EditorSession | null = null
     let lock: EditLock | null = null
     let adopted: { session: EditorSession; post: Post } | null = null
+    // oxlint-disable-next-line react/set-state-in-effect -- resets the load phase before reloading the editor session when post or attempt changes
     setLoad({ phase: 'loading' })
 
     const end = () => {
@@ -131,6 +132,7 @@ function NewPost() {
   const handedOff = useRef(false)
   const sessionRef = useRef<EditorSession | null>(null)
   const navRef = useRef({ navigate, ws })
+  // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   navRef.current = { navigate, ws }
 
   const start = useCallback(

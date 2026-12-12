@@ -69,3 +69,37 @@ Docker TEST 실제 HTTP(127.0.0.1:18580): 비로그인 `/auth/me` 401, CSRF 없�
 화면 확인: E2E `visual.spec`가 19개 화면 × 2 크기에서 가로 넘침·44px 미만 터치 대상·영어 상태 코드 노출을 검사, 캡처는 `screenshots/e2e/`. 직접 확인한 것: 모바일 홈(긴 제목 줄바꿈, 상태 카드 세로 배치), 모바일 편집기 미리보기(KaTeX·Mermaid가 CSP 아래에서 그려짐), 삭제된 글의 발행물 화면, 관리자 로그.
 
 미검증(실계정·실환경 필요)과 후속 개선: 검토 보고서 4절.
+
+### 후속 작업과 STAGING 실계정 검증 (2026-12-12)
+
+후속 4건: 관리자 로그 화면 사건 이름 한국어화·요청 기록 기본 숨김(A11-R02), 영구 삭제 성공 뒤 그 글의 편집기 복구 기록 자동 삭제(A09-R06, §19.5), 프론트 lint 경고 34 → 0, 이미지 자리의 FILE 자료 거부(`A06_ASSET_NOT_USABLE` `reason=KIND_MISMATCH`, A03 sink가 자료별 노드 종류 전달, A06-R05·A03-R05) + 편집기 한국어 안내.
+
+STAGING(`aibw-staging`, `http://127.0.0.1:8081`, `AIBW_EXTERNAL_MODE=real`, 비밀은 저장소 밖 폴더의 `*_FILE`)에서 사용자가 만든 Google OAuth 클라이언트로 실제 확인:
+
+| 항목 | 결과 |
+|---|---|
+| Google 로그인 왕복(동의 → 코드 교환 → ID 토큰 검증) | 통과 |
+| 연결 안 된 Google 계정 로그인 거부(`A10_GOOGLE_ACCOUNT_NOT_LINKED`) | 통과 |
+| Google 계정 연결 → 로그아웃 → Google로 로그인 | 통과(사용자 브라우저) |
+| Drive 연결(refresh token 보유) | 통과 |
+| 첫 동기화 때 Drive 최상위 폴더 자동 생성 | 통과 |
+| 글 생성·저장 → `DRIVE_SYNC` → 조회(`synced_revision` 일치, 본문) | 통과 |
+| 수정 → 재동기화(Drive 파일이 최신 revision과 일치) | 통과 |
+| 버전 보존(`POST /posts/{id}/versions`) | 통과 |
+| access token 만료(STAGING DB에서 `expires_at`을 과거로) → 동기화 시 자동 갱신 | 통과(새 만료 시각, `a10_token_refresh` 1건) |
+| 휴지통 → 삭제 계획 → `POST_DELETE` → 404, Drive 글 파일 휴지통 이동 | 통과 |
+| 컨테이너 5개 로그의 토큰·client secret·인증 코드 형태 문자열 | 0건 |
+
+이때 고친 것: Google 범위 긴 이름 동일시(`scopes_satisfied`, A10-R03 시험), 비밀 파일 BOM 허용(시험), nginx 접근 로그에서 쿼리 문자열 제거(`nginx -t` 통과). GitHub 실계정·PROD는 아직이다.
+
+
+최종 재검증(후속·STAGING 수정 뒤, 직접 실행):
+
+| 항목 | 결과 |
+|---|---|
+| 계약 정적 시험 | 95 passed |
+| 백엔드 ruff·format·mypy(336 파일)·migration 검사 | 통과 |
+| 백엔드 pytest(캐시 없이) | 1202 passed, 1 failed → 원인: `test_restore_execute_with_confirmation_runs_the_steps_in_order`가 가짜 `curl` 없이 실제 TEST 스택(18580)의 health에 의존(스택을 멈추자 120초 대기로 실패). 가짜 health 응답(`Shims.curl_health`)을 넣어 고친 뒤 a12 91 passed |
+| 프론트 typecheck·lint(경고 0·오류 0)·build | 통과 |
+| 프론트 vitest | 476 passed |
+| E2E(최신 코드로 TEST 스택 재빌드) | 63 passed, 2 skipped, 1 failed → 모바일 관리자 로그 화면의 새 "요청 기록 숨기기" 체크박스에 A11 입력칸 높이 규칙이 적용돼 터치 대상 판정 24×44. 체크박스를 규칙에서 빼고 재실행: 두 화면 크기 모두 통과. 390px 실제 캡처로 확인 |

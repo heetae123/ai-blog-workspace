@@ -1,9 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '../../app/shell/contexts'
 import { ApiError } from '../../shared/api/client'
 import { queryKeys } from '../../shared/api/queries'
 import { formatDateTime } from '../../shared/format'
+import { getRecoveryAdmin } from '../../shared/recoveryAdmin'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { cancelJob, resolveJob, retryJob, type Decision, type Job } from './api'
@@ -131,6 +133,14 @@ export default function JobDetailPage() {
   const resolveKey = useRef(newKey())
 
   const job = query.data
+  const { account } = useAuth()
+  const userId = account?.id
+  const purgedPostId = job?.kind === 'POST_DELETE' && job.state === 'SUCCESS' ? job.post_id : null
+  // MODULE_CONTRACTS 19.5: the server cannot clear the browser's recovery buffer, so the screen that sees the delete succeed does.
+  useEffect(() => {
+    if (!userId || !purgedPostId) return
+    void getRecoveryAdmin()?.deletePost(userId, purgedPostId).catch(() => undefined)
+  }, [userId, purgedPostId])
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: a09Keys.root }),

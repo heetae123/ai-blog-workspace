@@ -22,7 +22,9 @@ export function ConfirmDialog({ title, children, actions, onCancel }: Props) {
   const titleId = useId()
   const ref = useRef<HTMLDivElement>(null)
   const cancelRef = useRef(onCancel)
-  cancelRef.current = onCancel
+  useEffect(() => {
+    cancelRef.current = onCancel
+  })
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null

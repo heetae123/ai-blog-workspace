@@ -57,11 +57,18 @@ class FakeSink:
         self.checked: list[tuple[tuple[uuid.UUID, ...], str]] = []
         self.recorded: list[tuple[uuid.UUID, int, tuple[uuid.UUID, ...]]] = []
         self.refuse: set[uuid.UUID] = set()
+        self.node_kinds: list[dict[uuid.UUID, frozenset[str]]] = []
 
     def check_assets(
-        self, owner_id: uuid.UUID, asset_ids: Sequence[uuid.UUID], *, origin: str
+        self,
+        owner_id: uuid.UUID,
+        asset_ids: Sequence[uuid.UUID],
+        *,
+        origin: str,
+        node_kinds: Mapping[uuid.UUID, frozenset[str]] | None = None,
     ) -> None:
         self.checked.append((tuple(asset_ids), origin))
+        self.node_kinds.append(dict(node_kinds or {}))
         bad = [a for a in asset_ids if a in self.refuse]
         if bad:
             raise AppError(

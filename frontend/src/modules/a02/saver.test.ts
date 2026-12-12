@@ -171,6 +171,17 @@ describe('A02-R03 draft autosave cadence', () => {
     expect(t.calls).toHaveLength(1)
   })
 
+  it('A02-R03 explains a FILE asset placed in an image node (KIND_MISMATCH) in Korean', async () => {
+    const t = setup()
+    t.state.fail = () =>
+      new ApiError({ status: 422, code: 'A06_ASSET_NOT_USABLE', message: 'x', details: { asset_ids: ['a1'], reasons: ['KIND_MISMATCH'] } })
+    t.edit('PDF를 이미지 자리에')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(t.saver.status).toBe('halted')
+    expect(t.saver.haltMessage).toContain('첨부로 넣어 주세요')
+    expect(t.saver.haltMessage).not.toContain('KIND_MISMATCH')
+  })
+
   it('A02-R03 stops without retrying on 422 and on a trashed post', async () => {
     const t = setup()
     t.state.fail = () => new ApiError({ status: 422, code: 'A04_DOCUMENT_INVALID', message: 'bad', details: { path: '/doc/content/0' } })

@@ -277,7 +277,12 @@ def commit_revision(
     sink = registry.asset_sink()
     asset_ids = [uuid.UUID(a) for a in docs.asset_ids_of(bundle.document)]
     if changed and sink is not None and usage_origin is not None:
-        sink.check_assets(post.owner_id, asset_ids, origin=usage_origin)  # type: ignore[arg-type]
+        sink.check_assets(
+            post.owner_id,
+            asset_ids,
+            origin=usage_origin,  # type: ignore[arg-type]
+            node_kinds=docs.asset_node_kinds(bundle.document),
+        )
     post.revision += 1
     post.updated_at = now
     post.content_hash = bundle.content_hash

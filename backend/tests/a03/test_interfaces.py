@@ -348,3 +348,19 @@ def test_isolation_between_owners_in_interfaces(
         assert err.value.code == "NOT_FOUND"
     assert interfaces.sync_overview(user.pk) == interfaces.SyncOverview(0, 0)
     assert fetch(other_api, post["id"])["revision"] == 1
+
+
+def test_a03_r05_sink_receives_node_kinds_per_asset(api: Api) -> None:
+    """S3/15.5: A03 tells the sink which node types use each asset (image vs attachment)."""
+    sink = FakeSink()
+    interfaces.register_asset_usage_sink(sink)
+    img, att = uuid.uuid4(), uuid.uuid4()
+    doc = document(
+        paragraph("종류"),
+        {"type": "image", "attrs": {"asset_id": str(img), "src": None, "alt": "", "title": None}},
+        {"type": "attachment", "attrs": {"asset_id": str(att), "name": "첨부"}},
+        asset_ids=(str(img), str(att)),
+    )
+    post = create_post(api, "종류")
+    save(api, post, doc)
+    assert sink.node_kinds[-1] == {img: frozenset({"image"}), att: frozenset({"attachment"})}

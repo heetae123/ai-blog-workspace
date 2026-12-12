@@ -416,7 +416,11 @@ export class DraftSaver {
       this.keyed = null
       return 'sent'
     }
-    const known = FAIL_MESSAGES[err.code]
+    const reasons = Array.isArray(err.details?.reasons) ? err.details.reasons : []
+    const known =
+      err.code === 'A06_ASSET_NOT_USABLE' && reasons.includes('KIND_MISMATCH')
+        ? '이미지 자리에 파일 자료(PDF 등)가 들어 있어 자동 저장을 멈췄습니다. 그 항목을 지우고 첨부로 넣어 주세요.'
+        : FAIL_MESSAGES[err.code]
     const reason: HaltReason = err.status === 422 || err.status === 413 ? 'invalid' : 'error'
     const where = err.details && typeof err.details.path === 'string' ? ` (위치: ${err.details.path})` : ''
     this.halt(reason, known ? `${known}${where}` : `${err.message}${where}`)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from django.db import transaction
 from django.utils import timezone
@@ -20,14 +20,21 @@ class UsageSink:
     """Implements the A03 ``AssetUsageSink`` protocol."""
 
     def check_assets(
-        self, owner_id: uuid.UUID, asset_ids: Sequence[uuid.UUID], *, origin: UsageOrigin
+        self,
+        owner_id: uuid.UUID,
+        asset_ids: Sequence[uuid.UUID],
+        *,
+        origin: UsageOrigin,
+        node_kinds: Mapping[uuid.UUID, frozenset[str]] | None = None,
     ) -> None:
         unique = list(dict.fromkeys(asset_ids))
         if not unique:
             return
         found = {
             row[0]: row
-            for row in Asset.objects.filter(id__in=unique).values_list("id", "owner_id", "trashed")
+            for row in Asset.objects.filter(id__in=unique).values_list(
+                "id", "owner_id", "trashed", "kind"
+            )
         }
         lenient = origin in LENIENT_ORIGINS
         reasons: dict[uuid.UUID, str] = {}
@@ -40,6 +47,12 @@ class UsageSink:
                 reasons[asset_id] = "NOT_FOUND"  # never reveal another owner's asset
             elif row[2] and not lenient:
                 reasons[asset_id] = "TRASHED"
+            elif (
+                not lenient
+                and row[3] != "IMAGE"
+                and "image" in (node_kinds or {}).get(asset_id, ())
+            ):
+                reasons[asset_id] = "KIND_MISMATCH"  # a FILE asset in an image node (15.5)
         if reasons:
             raise errors.asset_not_usable(reasons)
 

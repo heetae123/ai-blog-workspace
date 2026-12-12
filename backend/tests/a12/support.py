@@ -83,6 +83,21 @@ exit 0
         Path(f"{base}.out").write_text("", encoding="utf-8")
         Path(f"{base}.rc").write_text("0", encoding="utf-8")
 
+    def curl_health(self, environment: str = "TEST", version: str = "0.1.0-dev") -> None:
+        """Fake `curl` answering every call with a healthy `/api/v1/health` body, so a script's
+        health wait never reaches a real stack on the developer's machine."""
+        body = (
+            f'{{"status":"OK","db":"OK","environment":"{environment}","version":"{version}",'
+            '"checked_at":"2026-01-01T00:00:00Z"}'
+        )
+        self.write(
+            "curl",
+            f"""#!/usr/bin/env bash
+echo "curl $*" >> "{posix(self.log)}"
+printf '%s' '{body}'
+""",
+        )
+
     def write(self, name: str, script: str) -> None:
         path = self.dir / name
         path.write_text(script, encoding="utf-8", newline="\n")

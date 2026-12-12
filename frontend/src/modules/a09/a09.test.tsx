@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { account, errorBody, installFakeApi, loggedInApi, renderApp } from '../../test/harness'
+import { setRecoveryAdminOverride, type RecoveryAdmin } from '../../shared/recoveryAdmin'
 import type { components } from '../../shared/api/schema'
 
 // Polling intervals are shortened so "keeps polling / stops at a resting state" can run in real time.
@@ -10,6 +11,7 @@ vi.mock('./util', async (orig) => ({ ...(await orig<typeof import('./util')>()),
 type S = components['schemas']
 afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => window.localStorage.clear())
+afterEach(() => setRecoveryAdminOverride(null))
 
 const PID = '00000000-0000-4000-8000-000000000001'
 const J1 = '30000000-0000-4000-8000-000000000001'
@@ -686,5 +688,46 @@ describe('A09 permanent delete screen', () => {
     await screen.findByText(/글을 찾을 수 없습니다/)
     expect(screen.getByRole('link', { name: '휴지통으로 이동' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '영구 삭제' })).toBeNull()
+  })
+})
+
+describe('A09-R06 recovery buffer cleanup after permanent delete (19.5)', () => {
+  function fakeAdmin() {
+    const deleted: Array<[string, string]> = []
+    const admin: RecoveryAdmin = {
+      count: async () => 0,
+      clear: async () => undefined,
+      deletePost: async (u, k) => {
+        deleted.push([u, k])
+      },
+    }
+    setRecoveryAdminOverride(admin)
+    return deleted
+  }
+
+  it('A09-R06 a POST_DELETE that reached SUCCESS deletes this user\'s recovery record of that post', async () => {
+    const deleted = fakeAdmin()
+    installFakeApi(loggedInApi({ [`GET /jobs/${J1}`]: { body: job({ kind: 'POST_DELETE', post_id: PID }) } }))
+    renderApp({ path: `/jobs/${J1}` })
+    await screen.findByText(/글과 관련 데이터를 삭제했습니다/)
+    await waitFor(() => expect(deleted).toEqual([[account.id, PID]]))
+  })
+
+  it('A09-R06 a POST_DELETE that is still running or a different job kind keeps the recovery buffer', async () => {
+    const deleted = fakeAdmin()
+    installFakeApi(loggedInApi({ [`GET /jobs/${J1}`]: { body: job({ kind: 'POST_DELETE', post_id: PID, state: 'RUNNING', finished_at: null, allowed_actions: ['CANCEL'], step: 'drive_trash' }) } }))
+    renderApp({ path: `/jobs/${J1}` })
+    await screen.findByText('진행 중')
+    await new Promise((r) => setTimeout(r, 100))
+    expect(deleted).toEqual([])
+  })
+
+  it('A09-R06 a finished DRIVE_SYNC does not touch the recovery buffer', async () => {
+    const deleted = fakeAdmin()
+    installFakeApi(loggedInApi({ [`GET /jobs/${J1}`]: { body: job() } }))
+    renderApp({ path: `/jobs/${J1}` })
+    await screen.findAllByText('완료')
+    await new Promise((r) => setTimeout(r, 100))
+    expect(deleted).toEqual([])
   })
 })

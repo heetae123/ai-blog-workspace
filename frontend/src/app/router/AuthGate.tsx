@@ -11,7 +11,7 @@ function FullPage({ children }: { children: React.ReactNode }) {
   return <div className="fullpage">{children}</div>
 }
 
-export function loginPathFor(pathname: string, search: string): string {
+function loginPathFor(pathname: string, search: string): string {
   const next = `${pathname}${search}`
   return next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`
 }
@@ -21,9 +21,12 @@ export function AuthGate({ children }: { children?: React.ReactNode }) {
   const me = useMe()
   const location = useLocation()
   const lastAccount = useRef<Account | null>(null)
+  // oxlint-disable-next-line react/refs -- keeps the last loaded account so a failed refetch does not unmount the app; the ref is only a fallback
   if (me.data) lastAccount.current = me.data
+  // oxlint-disable-next-line react/refs -- keeps the last loaded account so a failed refetch does not unmount the app; the ref is only a fallback
   const account = me.data ?? lastAccount.current
 
+  // oxlint-disable-next-line react/refs -- keeps the last loaded account so a failed refetch does not unmount the app; the ref is only a fallback
   if (!account) {
     if (me.isError && me.error instanceof ApiError && me.error.status === 401) {
       return <Navigate to={loginPathFor(location.pathname, location.search)} replace />

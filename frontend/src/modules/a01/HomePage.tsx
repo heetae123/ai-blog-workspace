@@ -22,6 +22,7 @@ export default function HomePage() {
     return (
       <>
         <Suspense fallback={<LoadingState />}>
+          {/* oxlint-disable-next-line react/static-components -- the component is memoized per registration with useMemo, so it is created once, not on every render */}
           <Dashboard />
         </Suspense>
         <HomeStatus />

@@ -362,7 +362,12 @@ def restore_from_original(
         asset_ids = [uuid.UUID(a) for a in docs.asset_ids_of(bundle.document)]
         sink = registry.asset_sink()
         if sink is not None:
-            sink.check_assets(owner_id, asset_ids, origin="REBUILD")
+            sink.check_assets(
+                owner_id,
+                asset_ids,
+                origin="REBUILD",
+                node_kinds=docs.asset_node_kinds(bundle.document),
+            )
         wanted = str(meta.get("slug") or "")
         base = (
             wanted

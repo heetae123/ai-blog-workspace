@@ -29,7 +29,12 @@ class AssetUsageSink(Protocol):
     """Implemented and registered by A06."""
 
     def check_assets(
-        self, owner_id: UUID, asset_ids: Sequence[UUID], *, origin: UsageOrigin
+        self,
+        owner_id: UUID,
+        asset_ids: Sequence[UUID],
+        *,
+        origin: UsageOrigin,
+        node_kinds: Mapping[UUID, frozenset[str]] | None = None,
     ) -> None: ...
 
     def record_usage(

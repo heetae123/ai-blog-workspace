@@ -103,3 +103,14 @@ def test_token_keys_env_value_refused_outside_test(tmp_path: Path) -> None:
     f = tmp_path / "keys"
     f.write_text("k1\nk2\n", encoding="utf-8")
     assert load_token_keys({"APP_ENV": "PROD", "AIBW_TOKEN_ENC_KEYS_FILE": str(f)}) == ["k1", "k2"]
+
+
+def test_read_secret_tolerates_a_windows_bom_and_trailing_newline(tmp_path: Path) -> None:
+    """A secret saved with Notepad (UTF-8 with BOM, CRLF) is read as the bare value."""
+    from config.env import read_secret
+
+    secret = tmp_path / "google_client_secret"
+    secret.write_bytes("\ufeffvalue-123\r\n".encode())
+    environ = {"AIBW_GOOGLE_CLIENT_SECRET_FILE": str(secret)}
+    value = read_secret("STAGING", environ, "AIBW_GOOGLE_CLIENT_SECRET", required=True)
+    assert value == "value-123"

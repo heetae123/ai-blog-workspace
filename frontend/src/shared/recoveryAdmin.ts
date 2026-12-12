@@ -7,6 +7,8 @@ export interface RecoveryAdmin {
   count(userId: string): Promise<number>
   /** Removes every stored record of this user. */
   clear(userId: string): Promise<void>
+  /** Removes this user's record of one post (key `[user_id, post_key]`, post_key = the post UUID). */
+  deletePost(userId: string, postKey: string): Promise<void>
 }
 
 const STORE = 'drafts'
@@ -44,6 +46,9 @@ export function createIndexedDbRecoveryAdmin(env: string, factory: IDBFactory): 
     count: async (userId) => (await mine(userId)).length,
     clear: async (userId) => {
       for (const r of await mine(userId)) await wrap((await db()).transaction(STORE, 'readwrite').objectStore(STORE).delete([r.user_id, r.post_key]))
+    },
+    deletePost: async (userId, postKey) => {
+      await wrap((await db()).transaction(STORE, 'readwrite').objectStore(STORE).delete([userId, postKey]))
     },
   }
 }

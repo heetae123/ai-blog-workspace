@@ -781,7 +781,8 @@ def enqueue_due_syncs(now: datetime | None = None) -> int: ...                  
 UsageOrigin = Literal["DRAFT", "IMPORT", "DUPLICATE", "VERSION_RESTORE", "ACCEPT_REMOTE", "REBUILD"]
 
 class AssetUsageSink(Protocol):          # A06이 구현해 등록한다
-    def check_assets(self, owner_id: UUID, asset_ids: Sequence[UUID], *, origin: UsageOrigin) -> None: ...   # AppError(A06_ASSET_NOT_USABLE)
+    def check_assets(self, owner_id: UUID, asset_ids: Sequence[UUID], *, origin: UsageOrigin,
+                     node_kinds: Mapping[UUID, frozenset[str]] | None = None) -> None: ...   # AppError(A06_ASSET_NOT_USABLE)
     def record_usage(self, owner_id: UUID, post_id: UUID, revision: int, asset_ids: Sequence[UUID]) -> None: ...
 
 def register_asset_usage_sink(sink: AssetUsageSink) -> None: ...
@@ -1112,13 +1113,14 @@ Drive 응답과 오류 코드:
 UsageOrigin = Literal["DRAFT", "IMPORT", "DUPLICATE", "VERSION_RESTORE", "ACCEPT_REMOTE", "REBUILD"]
 
 class AssetUsageSink(Protocol):
-    def check_assets(self, owner_id: UUID, asset_ids: Sequence[UUID], *, origin: UsageOrigin) -> None: ...
+    def check_assets(self, owner_id: UUID, asset_ids: Sequence[UUID], *, origin: UsageOrigin,
+                     node_kinds: Mapping[UUID, frozenset[str]] | None = None) -> None: ...
     def record_usage(self, owner_id: UUID, post_id: UUID, revision: int, asset_ids: Sequence[UUID]) -> None: ...
 ```
 
 | 호출 지점(A03) | `check_assets` | `record_usage` |
 |---|---|---|
-| `write_draft`(revision이 오를 때), 가져오기, 복제 | `DRAFT`·`IMPORT`·`DUPLICATE`: 없는 ID·남의 자산·휴지통 자산·`image`에 쓴 FILE 자산이 하나라도 있으면 422 `A06_ASSET_NOT_USABLE`(`details.asset_ids`, `details.reasons`) | 새 revision의 `asset_ids` |
+| `write_draft`(revision이 오를 때), 가져오기, 복제 | `DRAFT`·`IMPORT`·`DUPLICATE`: 없는 ID·남의 자산·휴지통 자산·`image`에 쓴 FILE 자산이 하나라도 있으면 422 `A06_ASSET_NOT_USABLE`(`details.asset_ids`, `details.reasons`). 사유 값은 `NOT_FOUND`·`TRASHED`·`KIND_MISMATCH`(FILE 자산을 `image` 노드에 씀)다. A03이 `node_kinds`(자산 ID → 그 자산을 가리키는 노드 type 집합: `image`·`attachment`)를 넘긴다 | 새 revision의 `asset_ids` |
 | `apply_external_document`(버전 복원, 원격 받아들이기), `restore_from_original` | `VERSION_RESTORE`·`ACCEPT_REMOTE`·`REBUILD`: 남의 자산만 거부한다. 없는(영구 삭제된) 자산은 통과시키고 화면이 깨진 이미지 자리로 보인다. 휴지통 자산은 통과시키며 `record_usage`가 휴지통에서 꺼낸다 | 같음 |
 | 메타만 바뀐 revision, 분류·태그 삭제로 오른 revision | 부르지 않음 | 부르지 않음(본문이 같음) |
 

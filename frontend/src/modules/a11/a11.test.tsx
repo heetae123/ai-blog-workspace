@@ -324,6 +324,63 @@ describe('A11-R02 logs', () => {
   })
 })
 
+describe('A11-R02 logs: event labels and default view', () => {
+  const routine = (id: string) => log({ id, level: 'INFO', action: 'http_request', message: 'http_request', status: 200, error_code: null })
+
+  it('A11-R02 developer event names read as Korean labels with the raw name as small secondary text', async () => {
+    installFakeApi(
+      loggedInApi({
+        'GET /admin/logs': page([
+          log({ id: 'a', level: 'INFO', action: 'job_claimed', message: 'job_claimed', error_code: null }),
+          log({ id: 'b', level: 'INFO', action: 'job_success', message: 'job_success', error_code: null }),
+          log({ id: 'c', level: 'INFO', action: 'convert_convert', message: 'converter_call op=convert ok=True', error_code: null }),
+          log({ id: 'd', level: 'WARNING', action: 'heartbeat_failed', message: 'heartbeat_failed', error_code: null }),
+          log({ id: 'e', level: 'ERROR', action: 'job.failed', message: 'Drive 저장 작업: 실패' }),
+        ]),
+      }),
+    )
+    renderApp({ path: '/admin/logs' })
+    expect(await screen.findByText('작업 시작')).toBeInTheDocument()
+    expect(screen.getByText('작업 완료')).toBeInTheDocument()
+    expect(screen.getByText('변환기 호출')).toBeInTheDocument()
+    expect(screen.getByText('생존 신호 기록 실패')).toBeInTheDocument()
+    expect(screen.getAllByText('job_claimed')).toHaveLength(1)
+    expect(screen.getByText('convert_convert · converter_call op=convert ok=True')).toBeInTheDocument()
+    // A message that is already human text stays as it is.
+    expect(screen.getByText('Drive 저장 작업: 실패')).toBeInTheDocument()
+  })
+
+  it('A11-R02 routine http_request records are hidden by default and shown when "요청 기록 숨기기" is off', async () => {
+    const user = userEvent.setup()
+    const api = installFakeApi(
+      loggedInApi({
+        'GET /admin/logs': page([routine('r1'), routine('r2'), log({ id: 'x', message: '서버 오류가 났습니다.' })]),
+      }),
+    )
+    renderApp({ path: '/admin/logs' })
+    await screen.findByText('서버 오류가 났습니다.')
+    expect(screen.queryByText('HTTP 요청')).not.toBeInTheDocument()
+    expect(screen.getByText('요청 기록 2건을 숨겼습니다.', { exact: false })).toBeInTheDocument()
+    const box = screen.getByLabelText('요청 기록 숨기기')
+    expect(box).toBeChecked()
+    await user.click(box)
+    await user.click(screen.getByRole('button', { name: '조회' }))
+    expect(await screen.findAllByText('HTTP 요청')).toHaveLength(2)
+    expect(api.calls.at(-1)!.url).not.toContain('requests')
+  })
+
+  it('A11-R02 an http_request error (WARNING+) stays visible, and URL query filters still work with the default', async () => {
+    const api = installFakeApi(
+      loggedInApi({ 'GET /admin/logs': page([log({ id: 'e1', level: 'ERROR', action: 'http_request', message: 'http_request', status: 500 })]) }),
+    )
+    renderApp({ path: '/admin/logs?level=WARNING&module=a09' })
+    expect(await screen.findByText('HTTP 요청')).toBeInTheDocument()
+    const url = api.calls.find((c) => c.path === '/admin/logs')!.url
+    expect(url).toContain('level=WARNING')
+    expect(url).toContain('module=a09')
+  })
+})
+
 describe('A11-R01 users', () => {
   const other = { ...account, id: '33333333-3333-4333-8333-333333333333', email: 'other@example.com', role: 'USER' as const }
   const list = () => page([account, other])

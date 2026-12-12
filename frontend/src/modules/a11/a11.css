@@ -79,7 +79,7 @@
 }
 
 .a11-filters .field select,
-.a11-filters .field input {
+.a11-filters .field input:not([type='checkbox']) {
   min-height: 44px;
   max-width: 100%;
   box-sizing: border-box;
@@ -138,4 +138,11 @@
   .a11-list {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.a11-raw {
+  margin: -4px 0 8px;
+  font-size: 0.75rem;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
 }

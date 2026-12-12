@@ -172,7 +172,12 @@ def duplicate_post(
         asset_ids = [uuid.UUID(a) for a in docs.asset_ids_of(bundle.document)]
         sink = registry.asset_sink()
         if sink is not None:
-            sink.check_assets(owner_id, asset_ids, origin="DUPLICATE")
+            sink.check_assets(
+                owner_id,
+                asset_ids,
+                origin="DUPLICATE",
+                node_kinds=docs.asset_node_kinds(bundle.document),
+            )
         now = timezone.now()
         post = core.create_post_row(
             owner_id,

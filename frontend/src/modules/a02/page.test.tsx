@@ -85,7 +85,7 @@ describe('A02 editor page', () => {
     expect(screen.getByText(/남기지 않은 중간 상태는 나중에 복원할 수 없습니다/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '지정' }))
     await waitFor(() => expect(d.api.count(`POST /posts/${POST_ID}/versions`)).toBe(1))
-    expect((d.api.last(`POST /posts/${POST_ID}/versions`)?.body as { revision: number }).revision).toBe(3)
+    expect((d.api.last(`POST /posts/${POST_ID}/versions`)?.body as { revision: number } | undefined)?.revision).toBe(3)
   })
 
   it('A02-R06 a trashed post opens read-only with an explanation', async () => {

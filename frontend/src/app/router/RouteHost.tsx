@@ -14,7 +14,7 @@ const lazyCache = new WeakMap<RouteRegistration, Page>()
  * One lazy component per registration. A failed import (stale chunk after a deploy, network) is dropped from
  * the cache so "다시 불러오기" in the error boundary really retries the download.
  */
-export function lazyPageFor(route: RouteRegistration): Page {
+function lazyPageFor(route: RouteRegistration): Page {
   let page = lazyCache.get(route)
   if (!page) {
     page = lazy(() =>
@@ -32,6 +32,7 @@ function PageSlot({ route }: { route: RouteRegistration }) {
   const Page = lazyPageFor(route)
   return (
     <Suspense fallback={<LoadingState label="화면을 불러오는 중…" />}>
+      {/* oxlint-disable-next-line react/static-components -- lazyPageFor caches one lazy component per route registration outside render */}
       <Page />
     </Suspense>
   )

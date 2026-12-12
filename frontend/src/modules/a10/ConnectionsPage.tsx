@@ -13,7 +13,7 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/St
 import { SettingsTabs } from './SettingsTabs'
 import './a10.css'
 
-export const STATUS_LABEL: Record<ConnectionStatus, string> = {
+const STATUS_LABEL: Record<ConnectionStatus, string> = {
   CONNECTED: '연결됨',
   REAUTH_REQUIRED: '다시 연결 필요',
   ERROR: '오류',
@@ -53,6 +53,7 @@ function useCallbackResult(): [Result | null, () => void] {
     const providerName = PROVIDER_PATH_LABEL[params.get('provider') ?? connected ?? ''] ?? '외부 서비스'
     if (error) {
       const reason = messageForCode(error) ?? '알 수 없는 오류가 발생했습니다.'
+      // oxlint-disable-next-line react/set-state-in-effect -- shows the one-time OAuth return result from the URL; runs once per visit
       setResult({ kind: 'error', text: `${providerName} 연결에 실패했습니다. ${reason}` })
     } else {
       setResult({ kind: 'success', text: `${providerName} 연결이 완료되었습니다.` })

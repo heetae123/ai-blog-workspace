@@ -25,14 +25,16 @@ const guardState: { guard: NavigationGuard | null; saveDraft: ReturnType<typeof 
 
 function EditorPage() {
   const ws = useWorkspace()
+  const { setNavigationGuard } = ws
+  const { setPayload } = ws.rightPanel
   const [dirty, setDirty] = useState(false)
   useEffect(() => {
-    ws.setNavigationGuard({ dirty, saveDraft: guardState.saveDraft as NavigationGuard['saveDraft'], discard: guardState.discard as NavigationGuard['discard'] })
-    return () => ws.setNavigationGuard(null)
-  }, [ws.setNavigationGuard, dirty])
+    setNavigationGuard({ dirty, saveDraft: guardState.saveDraft as NavigationGuard['saveDraft'], discard: guardState.discard as NavigationGuard['discard'] })
+    return () => setNavigationGuard(null)
+  }, [setNavigationGuard, dirty])
   useEffect(() => {
-    ws.rightPanel.setPayload({ words: 42 })
-  }, [ws.rightPanel.setPayload])
+    setPayload({ words: 42 })
+  }, [setPayload])
   return (
     <div>
       <h1>편집기</h1>

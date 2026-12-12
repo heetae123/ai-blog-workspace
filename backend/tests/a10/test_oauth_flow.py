@@ -566,3 +566,17 @@ def test_no_plaintext_secrets_in_logs(caplog: pytest.LogCaptureFixture) -> None:
     assert text  # logging is active
     for secret in (state, verifier, token, "fake-refresh:tester", PASSWORD):
         assert secret not in text
+
+
+def test_a10_r03_google_full_url_scope_names_count_as_granted() -> None:
+    """Real Google answers the requested `email` scope with its full userinfo.email URL (the fake
+    answers `email`); linking Google sign-in must not end in REAUTH_REQUIRED."""
+    from apps.accounts.providers import scopes_satisfied
+
+    real_google = ("openid", "https://www.googleapis.com/auth/userinfo.email")
+    assert scopes_satisfied(real_google, "GOOGLE_LOGIN")
+    assert scopes_satisfied(("openid", "email"), "GOOGLE_LOGIN")
+    assert not scopes_satisfied(("openid",), "GOOGLE_LOGIN")
+    assert scopes_satisfied(("https://www.googleapis.com/auth/drive.file",), "GOOGLE_DRIVE")
+    assert not scopes_satisfied(("https://www.googleapis.com/auth/drive",), "GOOGLE_DRIVE")
+    assert not scopes_satisfied(("repo:status",), "GITHUB")

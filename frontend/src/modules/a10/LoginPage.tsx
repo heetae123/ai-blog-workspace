@@ -13,7 +13,7 @@ const DEFAULT_RETRY_SECONDS = 60
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const RETURN_TO_PATTERN = /^\/(?!\/)[A-Za-z0-9\-._~/%?=&]*$/
 
-export function formatWait(seconds: number): string {
+function formatWait(seconds: number): string {
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
   return m > 0 ? `${m}분 ${s}초` : `${s}초`

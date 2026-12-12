@@ -100,7 +100,7 @@ def read_secret(app_env: str, environ: Mapping[str, str], name: str, *, required
     """
     path = environ.get(f"{name}_FILE")
     if path:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:  # tolerate a BOM from Windows editors
             value = fh.read().strip()
         if not value:
             raise ImproperlyConfigured(f"{name}_FILE points to an empty file.")

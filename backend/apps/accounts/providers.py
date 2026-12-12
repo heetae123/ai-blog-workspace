@@ -32,8 +32,21 @@ def redirect_uri(provider_path: str) -> str:
     return f"{settings.AIBW_PUBLIC_ORIGIN}/api/v1/auth/oauth/{provider_path}/callback"
 
 
+# Google answers the short OIDC scope names with their full URLs in the token response
+# (`email` -> `https://www.googleapis.com/auth/userinfo.email`), so both spellings count.
+SCOPE_ALIASES: dict[str, frozenset[str]] = {
+    "email": frozenset({"email", "https://www.googleapis.com/auth/userinfo.email"}),
+    "profile": frozenset({"profile", "https://www.googleapis.com/auth/userinfo.profile"}),
+}
+
+
 def scopes_satisfied(granted: tuple[str, ...] | list[str], provider: str) -> bool:
-    return all(scope in granted for scope in SCOPES[provider] if scope not in ("openid",))
+    have = set(granted)
+    return all(
+        have & SCOPE_ALIASES.get(scope, frozenset({scope}))
+        for scope in SCOPES[provider]
+        if scope != "openid"
+    )
 
 
 def valid_return_to(value: str) -> bool:

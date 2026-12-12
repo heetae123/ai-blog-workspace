@@ -14,10 +14,12 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 
 // ---- image ----
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function ImageView({ node, selected, updateAttributes }: NodeViewProps) {
   const [broken, setBroken] = useState(false)
   const assetId = node.attrs.asset_id as string | null
   const src = assetId ? assetUrl(assetId) : (node.attrs.src as string | null)
+  // oxlint-disable-next-line react/set-state-in-effect -- resets the broken-image flag when the image source changes; there is no event to derive it from
   useEffect(() => setBroken(false), [src])
   return (
     <NodeViewWrapper className={`a02-image${selected ? ' is-selected' : ''}`} data-drag-handle>
@@ -89,6 +91,7 @@ export const ImageNode = Node.create({
 
 // ---- attachment ----
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function AttachmentView({ node, selected }: NodeViewProps) {
   const assetId = String(node.attrs.asset_id ?? '')
   return (
@@ -135,6 +138,7 @@ export const AttachmentNode = Node.create({
 
 // ---- callout ----
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
   const kind = (node.attrs.kind as CalloutKind) ?? 'NOTE'
   return (
@@ -201,6 +205,7 @@ function useRendered(render: (el: HTMLElement) => Promise<boolean>, deps: unknow
   return { ref, failed }
 }
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function MathInlineView({ node, selected, updateAttributes, deleteNode, editor }: NodeViewProps) {
   const latex = String(node.attrs.latex ?? '')
   const { ref, failed } = useRendered((el) => renderMathInto(el, latex, false), [latex])
@@ -246,6 +251,7 @@ export const MathInlineNode = Node.create({
   },
 })
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function SourceBlock(props: { label: string; value: string; max: number; editable: boolean; onChange: (v: string) => void; onEmpty: () => void; children: React.ReactNode }) {
   return (
     <>
@@ -268,6 +274,7 @@ function SourceBlock(props: { label: string; value: string; max: number; editabl
   )
 }
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function MathBlockView({ node, selected, updateAttributes, deleteNode, editor }: NodeViewProps) {
   const latex = String(node.attrs.latex ?? '')
   const { ref, failed } = useRendered((el) => renderMathInto(el, latex, true), [latex])
@@ -304,6 +311,7 @@ export const MathBlockNode = Node.create({
 
 // ---- mermaid ----
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function MermaidView({ node, selected, updateAttributes, deleteNode, editor }: NodeViewProps) {
   const code = String(node.attrs.code ?? '')
   const [url, setUrl] = useState<string | null>(null)
@@ -359,6 +367,7 @@ export const MermaidNode = Node.create({
 
 // ---- unsupportedBlock (read only) ----
 
+// oxlint-disable-next-line react/only-export-components -- TipTap node definitions and label constants live next to the views they render; fast refresh only, no behaviour impact
 function UnsupportedView({ node }: NodeViewProps) {
   return (
     <NodeViewWrapper className="a02-unsupported" contentEditable={false}>

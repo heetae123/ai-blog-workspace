@@ -6,7 +6,7 @@ import type { Preferences } from '../../shared/api/models'
 import { queryKeys, usePreferences } from '../../shared/api/queries'
 import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 
-export const DEFAULT_PREFERENCES: Preferences = { theme: 'system', language: 'ko', font_scale: 1.0, notifications: true }
+const DEFAULT_PREFERENCES: Preferences = { theme: 'system', language: 'ko', font_scale: 1.0, notifications: true }
 
 const THEME_LABEL: Record<Preferences['theme'], string> = { system: '기기 설정 따르기', light: '밝게', dark: '어둡게' }
 const LANGUAGE_LABEL: Record<Preferences['language'], string> = { ko: '한국어', en: 'English (번역은 아직 제공되지 않습니다)' }

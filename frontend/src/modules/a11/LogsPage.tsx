@@ -6,11 +6,13 @@ import { formatDateTime } from '../../shared/format'
 import { EmptyState, LoadingState } from '../../shared/ui/StateViews'
 import { getLogs, type LogFilters, type LogItem } from './api'
 import { AdminError } from './Common'
-import { labelledDetailRows, KIND_LABEL, LEVEL_BADGE, LEVEL_LABEL, PROCESS_LABEL } from './util'
+import { isRoutineRequest, labelledDetailRows, logHeadline, KIND_LABEL, LEVEL_BADGE, LEVEL_LABEL, PROCESS_LABEL } from './util'
 import './a11.css'
 
 const FILTER_KEYS = ['kind', 'level', 'module', 'from', 'to', 'trace_id', 'job_id', 'error_code'] as const
 const LONG_MESSAGE = 160
+/** URL flag: `requests=show` turns off the default hiding of routine HTTP request records. */
+const SHOW_REQUESTS = 'requests'
 
 /** The date inputs hold KST wall time; the API takes an offset time. */
 function kstToIso(local: string): string {
@@ -28,11 +30,13 @@ function filtersFromParams(params: URLSearchParams): LogFilters {
 
 function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onApply: (next: URLSearchParams) => void; onReset: () => void }) {
   const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])))
+  const [hideRequests, setHideRequests] = useState(params.get(SHOW_REQUESTS) !== 'show')
   const set = (k: string, v: string) => setDraft((d) => ({ ...d, [k]: v }))
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const next = new URLSearchParams()
     for (const k of FILTER_KEYS) if (draft[k].trim()) next.set(k, draft[k].trim())
+    if (!hideRequests) next.set(SHOW_REQUESTS, 'show')
     onApply(next)
   }
   return (
@@ -80,6 +84,10 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
           <label htmlFor="lf-err">오류 코드</label>
           <input id="lf-err" type="text" value={draft.error_code} onChange={(e) => set('error_code', e.target.value)} />
         </div>
+        <div className="field field-check">
+          <input id="lf-hide-requests" type="checkbox" checked={hideRequests} onChange={(e) => setHideRequests(e.target.checked)} />
+          <label htmlFor="lf-hide-requests">요청 기록 숨기기</label>
+        </div>
         <div className="actions">
           <button type="submit" className="btn">
             조회
@@ -97,6 +105,7 @@ function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => voi
   const [open, setOpen] = useState(false)
   const long = item.message.length > LONG_MESSAGE
   const details = labelledDetailRows(item.details)
+  const headline = logHeadline(item)
   return (
     <li className="card a11-item">
       <div className="a11-meta">
@@ -104,7 +113,8 @@ function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => voi
         <span className="badge badge-muted">{KIND_LABEL[item.kind]}</span>
         <span className="text">{formatDateTime(item.timestamp)}</span>
       </div>
-      <p className={`a11-message${long && !open ? ' a11-message-clamped' : ''}`}>{item.message || '(내용 없음)'}</p>
+      <p className={`a11-message${long && !open ? ' a11-message-clamped' : ''}`}>{headline.text || '(내용 없음)'}</p>
+      {headline.raw && <p className="text a11-wrap a11-raw">{headline.raw}</p>}
       <p className="text a11-wrap">
         {item.module} · {PROCESS_LABEL[item.process] ?? item.process}
       </p>
@@ -185,7 +195,10 @@ export default function LogsPage() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 0,
   })
-  const items = q.data?.pages.flatMap((p) => p.items) ?? []
+  const all = q.data?.pages.flatMap((p) => p.items) ?? []
+  const hideRequests = params.get(SHOW_REQUESTS) !== 'show'
+  const items = hideRequests ? all.filter((it) => !isRoutineRequest(it)) : all
+  const hidden = all.length - items.length
   const unprocessable = q.isError && q.error instanceof ApiError && q.error.status === 422
   const restart = () => void q.refetch()
 
@@ -214,6 +227,7 @@ export default function LogsPage() {
           </div>
         </div>
       )}
+      {hidden > 0 && <p className="text">요청 기록 {hidden}건을 숨겼습니다. 조건에서 "요청 기록 숨기기"를 끄면 보입니다.</p>}
       {q.data && items.length === 0 && (
         <EmptyState title="조건에 맞는 로그가 없습니다.">조건을 넓히거나 기간을 바꿔 보세요.</EmptyState>
       )}

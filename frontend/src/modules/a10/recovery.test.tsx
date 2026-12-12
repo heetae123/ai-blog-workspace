@@ -17,6 +17,7 @@ function fakeAdmin(initial: number) {
       state.cleared.push(userId)
       state.n = 0
     },
+    deletePost: async () => undefined,
   }
   setRecoveryAdminOverride(admin)
   return state

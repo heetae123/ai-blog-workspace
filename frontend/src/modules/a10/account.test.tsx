@@ -141,7 +141,7 @@ describe('A10 password change', () => {
     await user.paste('b'.repeat(128))
     await user.click(screen.getByRole('button', { name: '비밀번호 변경' }))
     await waitFor(() => expect(api.count('POST /auth/password')).toBe(1))
-    expect((api.last('POST /auth/password')?.body as { new_password: string }).new_password).toHaveLength(128)
+    expect((api.last('POST /auth/password')?.body as { new_password: string } | undefined)?.new_password).toHaveLength(128)
   })
 
   it('A10-R01 mismatching confirmation and unchanged password are rejected', async () => {
