@@ -544,7 +544,9 @@ describe('A01 S1 review fixes', () => {
     const button = await screen.findByRole('button', { name: '로그아웃' })
     api.set('GET /auth/me', { status: 401, body: errorBody('AUTH_REQUIRED', '로그인이 필요합니다.') })
     await userEvent.click(button)
-    expect(await screen.findByRole('form', { name: '이메일 로그인' })).toBeInTheDocument()
+    // The cache is cleared one tick after the redirect and the login page may re-render: look the form
+    // up again until it holds, instead of asserting on a node that can be replaced in between.
+    await waitFor(() => expect(screen.getByRole('form', { name: '이메일 로그인' })).toBeInTheDocument())
     expect(screen.queryByText(/로그아웃하지 못했습니다/)).not.toBeInTheDocument()
   })
 
