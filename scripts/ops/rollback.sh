@@ -11,6 +11,7 @@
 # PROD needs --i-am-the-operator, a terminal, no AIBW_AGENT and the typed phrase "PROD rollback".
 set -euo pipefail
 # shellcheck source=./common.sh
+# shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }

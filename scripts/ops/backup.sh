@@ -10,6 +10,7 @@
 # Token keys, env files, secret files and age private keys are never part of a backup.
 set -euo pipefail
 # shellcheck source=./common.sh
+# shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -110,6 +111,7 @@ trap on_error ERR
 record() {
   compose exec -T backend python manage.py record_backup <"$OUT/manifest.json"
 }
+# shellcheck disable=SC2016  # expanded by the shell inside the db container
 psql_db() { compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "$(printf "\t")" -c "$1"' _ "$1"; }
 
 GIT_COMMIT="$(git -C "$AIBW_ROOT" rev-parse HEAD 2>/dev/null || true)"
@@ -125,6 +127,7 @@ CURRENT_STEP=dump_database; step dump_database start
 psql_db "SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1" >"$WORK/rows.tsv"
 psql_db "SELECT app, max(name) FROM django_migrations GROUP BY app ORDER BY 1" >"$WORK/migrations.tsv"
 PG_VERSION="$(compose exec -T db pg_dump --version | awk '{print $NF}' | tr -d '\r')"
+# shellcheck disable=SC2016  # expanded by the shell inside the db container
 compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner' >"$WORK/db.dump"
 step dump_database ok
 

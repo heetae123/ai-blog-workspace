@@ -206,6 +206,7 @@ summary() { # summary <action> <impact text> [extra lines...]
   printf '   impact      : %s\n' "$impact"
 }
 
+# shellcheck disable=SC2034  # SHIFT_BY is read by the sourcing script
 parse_common_flag() { # returns 0 and sets SHIFT_BY when a common flag is consumed
   SHIFT_BY=0
   case "$1" in
@@ -259,6 +260,7 @@ use_version_images() { # use_version_images <version>: point compose at the imag
 wait_db_ready() { # wait_db_ready <seconds>
   local i
   for ((i = 0; i < $1; i += 2)); do
+    # shellcheck disable=SC2016  # expanded by the shell inside the db container
     if compose exec -T db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then return 0; fi
     sleep 2
   done

@@ -12,6 +12,7 @@
 # Agents may run TEST and STAGING; PROD needs the operator guard (--i-am-the-operator, terminal).
 set -euo pipefail
 # shellcheck source=./common.sh
+# shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -74,7 +75,7 @@ fi
 
 # 5: unknown Host header
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'Host: example.com' "http://127.0.0.1:$PORT/api/v1/health" || true)"
-[ "$code" = 400 ] && check host_header_rejected PASS "400" || check host_header_rejected FAIL "status ${code:-none}, expected 400"
+if [ "$code" = 400 ]; then check host_header_rejected PASS "400"; else check host_header_rejected FAIL "status ${code:-none}, expected 400"; fi
 
 # 6: environment name
 if body="$(curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/v1/health" 2>/dev/null)" && printf '%s' "$body" | opsutil check-health --env "$ENV" 2>/dev/null; then
@@ -86,7 +87,7 @@ fi
 # 7: another environment's session cookie
 other=staging; [ "$ENV" = STAGING ] && other=prod
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Cookie: aibw_${other}_sessionid=not-a-real-session" "http://127.0.0.1:$PORT/api/v1/auth/me" || true)"
-[ "$code" = 401 ] && check foreign_cookie_rejected PASS "401 (synthetic cookie)" || check foreign_cookie_rejected FAIL "status ${code:-none}, expected 401"
+if [ "$code" = 401 ]; then check foreign_cookie_rejected PASS "401 (synthetic cookie)"; else check foreign_cookie_rejected FAIL "status ${code:-none}, expected 401"; fi
 
 if [ "$FAILED" = 1 ]; then die 5 "verify_local_only FAILED for $ENV"; fi
 printf 'verify_local_only passed for %s (other devices on the LAN: user check, not covered)\n' "$ENV"

@@ -13,6 +13,7 @@
 # PROD needs --i-am-the-operator, a terminal, no AIBW_AGENT and the typed phrase "PROD restore".
 set -euo pipefail
 # shellcheck source=./common.sh
+# shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -109,6 +110,7 @@ fi
 step decrypt ok
 
 restore_database() {
+  # shellcheck disable=SC2016  # expanded by the shell inside the db container
   compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"' &&
     compose exec -T db sh -c 'pg_restore --no-owner --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <"$WORK/db.dump"
 }

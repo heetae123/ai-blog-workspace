@@ -8,6 +8,7 @@
 # Default is a DRY-RUN. PROD needs the operator guard (--i-am-the-operator, terminal, no AIBW_AGENT).
 set -euo pipefail
 # shellcheck source=./common.sh
+# shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -37,7 +38,7 @@ body="$(curl -fsS --max-time 5 "$BASE/health")" || die 5 "GET /health failed"
 printf '%s' "$body" | opsutil check-health --env "$ENV" || exit 5
 step health ok
 csrf="$(curl -fsS --max-time 5 "$BASE/auth/csrf")" || die 5 "GET /auth/csrf failed"
-printf '%s' "$csrf" | grep -q '"csrf_token"\|"token"' || die 5 "GET /auth/csrf returned no token"
+grep -q '"csrf_token"\|"token"' <<<"$csrf" || die 5 "GET /auth/csrf returned no token"
 step csrf ok
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE/auth/me")"
 [ "$code" = 401 ] || die 5 "GET /auth/me without a session returned $code, expected 401"

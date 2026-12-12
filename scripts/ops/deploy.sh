@@ -11,6 +11,7 @@
 # PROD needs --i-am-the-operator, a terminal, no AIBW_AGENT and the typed phrase "PROD deploy".
 set -euo pipefail
 # shellcheck source=./common.sh
+# shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -131,7 +132,9 @@ wait_health 120 "$VERSION" || rollback_or_stop "health"
 step health ok
 compose exec -T backend python manage.py check_runtime --wait 60 || rollback_or_stop "check_runtime"
 step check_runtime ok
-"$OPS_DIR/smoke.sh" --env "$ENV" --execute $([ "$ENV" != PROD ] || echo --i-am-the-operator) || rollback_or_stop "smoke"
+smoke_args=(--env "$ENV" --execute)
+[ "$ENV" != PROD ] || smoke_args+=(--i-am-the-operator)
+"$OPS_DIR/smoke.sh" "${smoke_args[@]}" || rollback_or_stop "smoke"
 step smoke ok
 
 mkdir -p "$STATE_DIR"
