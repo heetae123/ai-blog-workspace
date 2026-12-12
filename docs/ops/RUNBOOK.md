@@ -25,7 +25,7 @@ scripts/ops/deploy.sh --env STAGING --version 0.1.0 --execute
 
 순서: 사전 확인(작업 트리 깨끗함, HEAD가 `<version>` 태그, `check_stubs --mode staging`, 릴리스 기록) → 백업 → 이미지 build·태그 `aibw-backend:<version>`/`aibw-frontend:<version>`(STAGING) → `migrate --plan` 출력 → worker·scheduler·backend·frontend 정지 → `migrate` → `up -d` → `/api/v1/health`(environment·version 일치)·`manage.py check_runtime`(45초 안의 worker·sync_scheduler·asset_scheduler heartbeat) → `smoke.sh` → 릴리스 기록 갱신.
 
-- STAGING은 이미지 ID를 `docs/ops/releases/<version>.json`에 적는다. 릴리스 기록은 `scripts/ops/release_record.py init <version> --commit <sha>`로 만들 수도 있다.
+- STAGING은 이미지 ID를 `docs/ops/releases/<version>.json`에 적는다(`release_record.py staging-build`). 같은 버전을 다시 배포하면 커밋을 새로 적고, 이미지 ID가 바뀌었으면 `staging.verified`를 지운다: 확인 표시는 그 이미지에 대해서만 유효하므로 다시 확인해야 PROD 배포가 된다. 릴리스 기록은 `scripts/ops/release_record.py init <version> --commit <sha>`로 만들 수도 있다.
 - 되돌릴 수 없는 migration(삭제·형 변환)이면 릴리스 작성자가 기록의 `migrations.reversible`을 `false`로 적고, 배포 때 확인 문구(`IRREVERSIBLE <version>`)를 한 번 더 받는다(TEST·STAGING은 `--confirm`으로 줄 수 있음).
 - 실패하면 migration이 없었거나 `reversible=true`일 때 직전 버전으로 자동 되돌린다(`rollback.sh`). `reversible=false`면 서비스를 멈춘 채 exit 4로 끝나고 백업 복원 절차를 안내한다.
 - **PROD**: 기록의 `staging.verified == true`여야 하고, PROD env의 `AIBW_BACKEND_IMAGE`/`AIBW_FRONTEND_IMAGE`가 기록의 ID와 같고 로컬에 있어야 한다(아니면 exit 3). PROD는 build하지 않는다. 승인과 실행은 사용자가 한다.

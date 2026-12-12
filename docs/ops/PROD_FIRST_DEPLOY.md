@@ -31,7 +31,7 @@ python scripts/ops/release_record.py get 0.1.0 image_ids     # 아래 3단계에
 
 | 서비스 | 할 일 |
 |---|---|
-| Google Cloud | 새 OAuth 클라이언트(웹 애플리케이션) `ai-blog-workspace-prod`. 리디렉션 URI 2개: `http://127.0.0.1:8080/api/v1/auth/oauth/google_login/callback`, `http://127.0.0.1:8080/api/v1/auth/oauth/google_drive/callback`. 동의 화면 게시 상태 "프로덕션"(테스트 상태면 7일마다 Drive 재연결) |
+| Google Cloud | 새 OAuth 클라이언트(웹 애플리케이션) `ai-blog-workspace-prod`. 리디렉션 URI 2개: `http://127.0.0.1:8080/api/v1/auth/oauth/google_login/callback`, `http://127.0.0.1:8080/api/v1/auth/oauth/google_drive/callback`. 동의 화면 게시 상태 "프로덕션"(Google Auth Platform → 대상 → 앱 게시). 테스트 상태로 두면 테스트 사용자로 등록한 계정만 로그인되고("액세스 차단됨 … 403 access_denied") 7일마다 Drive를 다시 연결해야 한다 |
 | GitHub | 새 OAuth App `ai-blog-workspace-prod`. Homepage `http://127.0.0.1:8080`, callback `http://127.0.0.1:8080/api/v1/auth/oauth/github/callback`. 발행 대상은 실제 블로그 저장소 |
 
 ## 3. PROD 폴더 (저장소 밖)
