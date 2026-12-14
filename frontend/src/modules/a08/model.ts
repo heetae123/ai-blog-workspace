@@ -1,6 +1,6 @@
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
-import type { Graph, GraphNode, Relation, RelationType } from './api'
+import type { Category, Graph, GraphNode, Relation, RelationType } from './api'
 
 export const TYPES: readonly RelationType[] = ['PRE_REQUISITE', 'SUBCONCEPT', 'TOOL', 'RELATED']
 
@@ -139,8 +139,37 @@ export function groupedGridLayout(nodes: readonly GraphNode[]): Map<string, Poin
   return out
 }
 
+/**
+ * Whole and category modes: a compact network instead of a wide strip. Few posts sit on one ring; more posts put
+ * the most connected one in the middle and fill rings outward. Deterministic: degree (desc), then title, then id.
+ * Categories are listed in the left tree, so the canvas does not need to group by category.
+ */
+export function networkLayout(nodes: readonly GraphNode[]): Map<string, Point> {
+  const sorted = [...nodes].sort((a, b) => b.degree - a.degree || a.title.localeCompare(b.title, 'ko') || a.id.localeCompare(b.id))
+  const out = new Map<string, Point>()
+  let rest = sorted
+  if (sorted.length > 7) {
+    out.set(sorted[0].id, { x: 0, y: 0 })
+    rest = sorted.slice(1)
+  }
+  let ring = 1
+  while (rest.length > 0) {
+    const radius = ring * RING
+    const capacity = Math.max(6, Math.floor((2 * Math.PI * radius) / NODE_SPACING))
+    const members = rest.slice(0, capacity)
+    rest = rest.slice(capacity)
+    const r = ring === 1 && out.size === 0 ? Math.max(RING, (members.length * NODE_SPACING) / (2 * Math.PI)) : radius
+    members.forEach((n, i) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * i) / members.length
+      out.set(n.id, { x: Math.round(Math.cos(angle) * r), y: Math.round(Math.sin(angle) * r) })
+    })
+    ring += 1
+  }
+  return out
+}
+
 export function layoutGraph(graph: Pick<Graph, 'nodes' | 'center_id'>): Map<string, Point> {
-  return graph.center_id ? radialLayout(graph.nodes) : groupedGridLayout(graph.nodes)
+  return graph.center_id ? radialLayout(graph.nodes) : networkLayout(graph.nodes)
 }
 
 // ---- saved positions (UI placement only: LocalStorage, per user and per view scope) ----
@@ -186,3 +215,42 @@ export function resetPositions(key: string, scope: string): void {
 }
 
 export const APP_ENV: string = (import.meta.env as Record<string, string | undefined>).VITE_APP_ENV ?? 'local'
+
+export interface TreeCat {
+  id: string
+  name: string
+  children: TreeCat[]
+  posts: GraphNode[]
+  total: number
+}
+
+/** 분류 계층(최대 2단계)에 그래프에 표시된 글을 담는다. 글이 하나도 없는 분류는 뺀다. */
+export function buildCategoryTree(categories: readonly Category[], nodes: readonly GraphNode[]): { roots: TreeCat[]; uncategorized: GraphNode[] } {
+  const known = new Set(categories.map((c) => c.id))
+  const byCat = new Map<string, GraphNode[]>()
+  const uncategorized: GraphNode[] = []
+  for (const n of nodes) {
+    if (n.category_id && known.has(n.category_id)) byCat.set(n.category_id, [...(byCat.get(n.category_id) ?? []), n])
+    else uncategorized.push(n)
+  }
+  const make = (c: Category): TreeCat => {
+    const children = categories.filter((x) => x.parent_id === c.id).map(make).filter((x) => x.total > 0)
+    const posts = byCat.get(c.id) ?? []
+    return { id: c.id, name: c.name, children, posts, total: posts.length + children.reduce((s, x) => s + x.total, 0) }
+  }
+  const roots = categories.filter((c) => !c.parent_id || !known.has(c.parent_id)).map(make).filter((x) => x.total > 0)
+  return { roots, uncategorized }
+}
+
+/** 분류 색: 대분류마다 하나씩 돌려 쓰고 소분류는 대분류 색을 따른다. 트리 점과 그래프 노드가 같은 색을 쓴다. */
+export const CATEGORY_PALETTE = ['#3b82f6', '#16a34a', '#db2777', '#d97706', '#7c3aed', '#0d9488'] as const
+export const NO_CATEGORY_COLOR = '#7b8394'
+
+export function categoryColors(categories: readonly Category[]): Map<string, string> {
+  const known = new Set(categories.map((c) => c.id))
+  const out = new Map<string, string>()
+  const roots = categories.filter((c) => !c.parent_id || !known.has(c.parent_id))
+  roots.forEach((r, i) => out.set(r.id, CATEGORY_PALETTE[i % CATEGORY_PALETTE.length]))
+  for (const c of categories) if (!out.has(c.id)) out.set(c.id, (c.parent_id && out.get(c.parent_id)) || NO_CATEGORY_COLOR)
+  return out
+}

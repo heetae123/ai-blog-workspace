@@ -5,7 +5,7 @@ import { modules } from '../../app/registry/modules'
 import { errorBody, installFakeApi, loggedInApi, renderApp, type Handler } from '../../test/harness'
 import GraphCanvas from './GraphCanvas'
 import { category, graph, ids, node, page, post, relation } from './fixtures'
-import { findPrerequisiteCycle, groupedGridLayout, loadPositions, positionsKey, radialLayout, resetPositions, savePosition, TYPE_LABEL } from './model'
+import { buildCategoryTree, findPrerequisiteCycle, groupedGridLayout, networkLayout, loadPositions, positionsKey, radialLayout, resetPositions, savePosition, TYPE_LABEL } from './model'
 
 afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => window.localStorage.clear())
@@ -278,3 +278,50 @@ async function pickNode(title: string) {
   const heading = await screen.findByRole('heading', { name: /^글 \d+개$/ })
   return within(heading.closest('section')!).getByRole('button', { name: title })
 }
+
+describe('A08 category tree', () => {
+  const parent = category({ id: '10000000-0000-4000-8000-0000000000aa', name: '개발' })
+  const child = category({ id: '10000000-0000-4000-8000-0000000000bb', name: '프론트엔드', parent_id: parent.id })
+  const empty = category({ id: '10000000-0000-4000-8000-0000000000cc', name: '빈 분류' })
+
+  it('puts posts under their category, nests subcategories, hides empty ones and groups the rest as 분류 없음', () => {
+    const { roots, uncategorized } = buildCategoryTree(
+      [parent, child, empty],
+      [node({ id: ids.a, category_id: child.id }), node({ id: ids.b, category_id: null }), node({ id: ids.c, category_id: parent.id })],
+    )
+    expect(roots.map((r) => r.name)).toEqual(['개발'])
+    expect(roots[0].total).toBe(2)
+    expect(roots[0].children.map((c) => c.name)).toEqual(['프론트엔드'])
+    expect(roots[0].posts.map((p) => p.id)).toEqual([ids.c])
+    expect(uncategorized.map((p) => p.id)).toEqual([ids.b])
+  })
+
+  it('shows the tree beside the graph, folds a folder with aria-expanded and selects a post from it', async () => {
+    const user = userEvent.setup()
+    api()
+    renderApp({ path: '/graph?view=list' })
+    const tree = await screen.findByRole('navigation', { name: '분류별 글' })
+    const folder = within(tree).getByRole('button', { name: /분류 없음/ })
+    expect(folder).toHaveAttribute('aria-expanded', 'true')
+    const post = within(tree).getByRole('button', { name: '리액트 기초' })
+    await user.click(post)
+    expect(post).toHaveAttribute('aria-pressed', 'true')
+    await user.click(folder)
+    expect(folder).toHaveAttribute('aria-expanded', 'false')
+    expect(within(tree).queryByRole('button', { name: '리액트 기초' })).not.toBeInTheDocument()
+  })
+})
+
+describe('A08 network layout', () => {
+  it('is deterministic, never overlaps, and stays roughly square instead of a wide strip', () => {
+    const nodes = Array.from({ length: 12 }, (_, i) => node({ id: `n${i}`, title: `글 ${i}`, degree: i % 4 }))
+    const first = networkLayout(nodes)
+    expect(networkLayout([...nodes].reverse())).toEqual(first)
+    expect(new Set([...first.values()].map((p) => `${p.x},${p.y}`)).size).toBe(12)
+    const xs = [...first.values()].map((p) => p.x)
+    const ys = [...first.values()].map((p) => p.y)
+    const w = Math.max(...xs) - Math.min(...xs)
+    const h = Math.max(...ys) - Math.min(...ys)
+    expect(w / h).toBeLessThan(2)
+  })
+})

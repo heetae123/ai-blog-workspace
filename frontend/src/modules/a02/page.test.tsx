@@ -114,7 +114,7 @@ describe('A02 editor page', () => {
     renderApp({ path: `/posts/${POST_ID}/edit` })
     await screen.findByLabelText('제목')
     for (const name of ['편집', 'Markdown', '미리보기']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
-    expect(screen.getByTestId('a02-save-status').textContent).toBe('변경 없음')
+    expect(screen.getByTestId('a02-save-status').textContent).toContain('저장됨')
     expect(screen.queryByRole('button', { name: /병합|분할/ })).toBeNull()
   })
 

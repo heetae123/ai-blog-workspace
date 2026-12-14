@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { Editor } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useAuth, useRegistry, useWorkspace } from '../../app/shell/contexts'
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
@@ -15,8 +15,9 @@ import { LibraryDialog, LinkDialog, SessionDialog } from './Dialogs'
 import type { EditLock } from './editLock'
 import { addUploadPlaceholder, buildExtensions, findUploadPlaceholder, removeUploadPlaceholder, type EditorHooks } from './extensions'
 import { a02Keys, useDriveSync } from './hooks'
-import { MODE_LABEL, saveLabel, saveTone, UPLOAD_ERRORS } from './labels'
+import { driveNote, MODE_LABEL, saveLabel, saveTone, UPLOAD_ERRORS } from './labels'
 import { countWords, outlineOf, plainText, toMarkdown, violationText, type DocNode } from './model'
+import { PostMeta } from './PostMeta'
 import { PreviewPane, type PreviewSource } from './PreviewPane'
 import type { EditorSession, Mode } from './session'
 import { SlashMenu } from './SlashMenu'
@@ -56,6 +57,8 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   const s = useSyncExternalStore(session.subscribe, session.getSnapshot)
   const ws = useWorkspace()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const hasPublish = useRegistry().routeById.has('a07.github')
   const [slash, setSlash] = useState<SlashState | null>(null)
   const [linkOpen, setLinkOpen] = useState<{ initial: string } | null>(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
@@ -197,7 +200,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     }
     try {
       await preserveVersion(snap.postId, { revision: snap.revision, idempotency_key: newKey() })
-      setMessage({ kind: 'success', text: `수정본 ${snap.revision}을 중요 버전으로 지정했습니다.` })
+      setMessage({ kind: 'success', text: '중요 버전으로 지정했습니다.' })
     } catch (err) {
       setMessage({ kind: 'error', text: errorMessage(err) })
     }
@@ -264,13 +267,25 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   // ---- render ----
 
   const label = saveLabel(s, drive.data)
+  const note = driveNote(s, drive.data)
   const tone = saveTone(s)
+  // Publishing needs a saved post with nothing pending. The button stays focusable (aria-disabled) so the reason is read out.
+  const publishReason = !hasPublish
+    ? '발행 화면을 아직 사용할 수 없습니다.'
+    : !s.postId || (s.revision ?? 0) === 0
+      ? '본문을 쓰고 저장하면 발행할 수 있습니다.'
+      : locked
+        ? '읽기 전용 상태에서는 발행할 수 없습니다.'
+        : s.dirty || s.saver.status !== 'clean'
+          ? '저장되지 않은 변경이 있습니다. 저장한 뒤 발행할 수 있습니다.'
+          : null
   const previewSource: PreviewSource = s.editMode === 'MARKDOWN' && s.mdUnapplied ? { kind: 'markdown', text: s.markdown } : { kind: 'doc', doc: s.doc }
   const tabs: Mode[] = ['RICH', 'MARKDOWN', 'PREVIEW']
 
   return (
     <div className="page a02-page">
       <div className="a02-head">
+        <h1 className="a02-sr-only">{s.postId ? '글 편집' : '글 쓰기'}</h1>
         <p className="hint a02-back">
           <Link to={s.postId ? `/posts/${s.postId}` : '/posts'}>← {s.postId ? '글 상세' : '게시글 목록'}</Link>
         </p>
@@ -299,11 +314,27 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
             ))}
           </div>
           <p className={`a02-status a02-status-${tone}`} role="status" aria-live="polite" data-testid="a02-save-status">
-            {label}
+            <span>{label}</span>
+            {note && (
+              <span className="a02-status-note" data-testid="a02-drive-status">
+                {note}
+              </span>
+            )}
           </p>
           <div className="a02-actions">
-            <button type="button" className="btn" onClick={() => void saveNow()} disabled={locked}>
+            <button type="button" className="btn btn-quiet a02-save" onClick={() => void saveNow()} disabled={locked}>
               지금 저장
+            </button>
+            <button
+              type="button"
+              className="btn a02-publish"
+              aria-disabled={publishReason !== null}
+              aria-describedby={publishReason ? 'a02-publish-reason' : undefined}
+              onClick={() => {
+                if (publishReason === null && s.postId) void navigate(`/publish/github?post_id=${encodeURIComponent(s.postId)}`)
+              }}
+            >
+              발행
             </button>
             <button type="button" className="btn btn-quiet" onClick={() => setVersionOpen(true)} disabled={locked || !s.postId || (s.revision ?? 0) === 0}>
               중요 버전으로 지정
@@ -313,6 +344,12 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
             </button>
           </div>
         </div>
+        {publishReason && (
+          <p id="a02-publish-reason" className="text hint a02-publish-reason">
+            {publishReason}
+          </p>
+        )}
+        <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} />
       </div>
 
       {s.readOnly === 'locked' && (
