@@ -94,7 +94,7 @@ OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixt
 
 | 코드 | HTTP | retryable | 의미 |
 |---|---|---|---|
-| `A10_INVALID_CREDENTIALS` | 401 | false | 이메일·비밀번호 불일치(없는 이메일·비활성 계정과 구분하지 않음). 비밀번호 변경·연결 시작의 재인증 실패에도 사용 |
+| `A10_INVALID_CREDENTIALS` | 401 | false | 이메일·비밀번호 불일치(없는 이메일·비활성 계정과 구분하지 않음). 비밀번호 변경의 재인증 실패에도 사용 |
 | `A10_PASSWORD_POLICY` | 422 | false | 새 비밀번호가 정책 위반. `details.fields.new_password` |
 | `A10_LAST_ADMIN` | 409 | false | 마지막 활성 ADMIN의 비활성화·강등, 자기 자신 비활성화 |
 | `A10_LAST_LOGIN_METHOD` | 409 | false | 비밀번호가 없는 계정의 Google 로그인 연결 해제 |
@@ -512,7 +512,7 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | 흐름 | 시작 | 인증 | 결과 |
 |---|---|---|---|
 | LOGIN(Google 로그인) | `GET /auth/oauth/google_login/start`(최상위 이동) | 비로그인. `Sec-Fetch-Site: cross-site`이면 403 | 연결된 Google 계정이면 로그인, 아니면 `/login?error=A10_GOOGLE_ACCOUNT_NOT_LINKED`. 계정을 만들지 않는다 |
-| LINK(Google 로그인 연결) | `POST /auth/connections/google_login/start` | 세션 + CSRF + `current_password` 재인증 | 로그인한 계정에 Google subject 연결. 이메일이 같다는 이유만으로 연결하지 않는다 |
+| LINK(Google 로그인 연결) | `POST /auth/connections/google_login/start` | 세션 + CSRF (비밀번호 재인증 없음 — 개인 1인 사용 기준으로 제거) | 로그인한 계정에 Google subject 연결. 이메일이 같다는 이유만으로 연결하지 않는다 |
 | CONNECT(Drive·GitHub) | `POST /auth/connections/google_drive/start`, `…/github/start` | 세션 + CSRF | 암호화한 자격 증명 저장, `Connection.status = CONNECTED` |
 
 - GET 시작은 로그인 전용이다. 서버가 하는 일은 익명 세션에 state를 적는 것뿐이고 자격 증명을 연결하지 않으며, callback은 그 세션에서 시작된 state만 받는다. 상태를 바꾸는 연결 시작은 POST + CSRF로만 한다. 이로써 "안전하지 않은 메서드에 CSRF" 원칙과 어긋나지 않는다.
