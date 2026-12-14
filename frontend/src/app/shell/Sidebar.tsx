@@ -48,7 +48,7 @@ export function Sidebar({ id, sections, badges, collapsed, collapsedGroups, onTo
                     <NavLink
                       to={path}
                       end={path === '/'}
-                      className="ws-link"
+                      className={menu.icon === 'new-post' ? 'ws-link ws-link-cta' : 'ws-link'}
                       aria-label={collapsed || shownCount !== undefined ? accessible : undefined}
                       title={collapsed ? accessible : undefined}
                     >

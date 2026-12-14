@@ -164,3 +164,15 @@ describe('A02 toolbar: 자주 쓰는 도구만 보이고 나머지는 더 보기
     expect(screen.queryByRole('group', { name: '표 편집' })).not.toBeInTheDocument()
   })
 })
+
+describe('사이드바 "새 글"', () => {
+  it('is drawn as the one filled primary button in the menu', async () => {
+    installDraftApi(loggedInApi())
+    renderApp({ path: '/posts/new' })
+    await screen.findByLabelText('제목')
+    const link = screen.getByRole('link', { name: '새 글' })
+    expect(link).toHaveClass('ws-link-cta')
+    expect(link).toHaveAttribute('href', '/posts/new')
+    expect(document.querySelectorAll('.ws-link-cta')).toHaveLength(1)
+  })
+})
