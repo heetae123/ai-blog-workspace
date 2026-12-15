@@ -14,6 +14,8 @@ export interface MenuActions {
   metaOpen: boolean
   onToggleMeta: () => void
   onMarkdown: () => void
+  /** Back to block editing from the Markdown view. */
+  onBlocks: () => void
   onMarkVersion: () => void
   onExport: () => void
   onSave: () => void
@@ -45,7 +47,8 @@ export function EditorBar({ title, titleReadOnly, onTitle, onTitleEnter, status,
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
-  const items = () => Array.from(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled):not([aria-disabled="true"])') ?? [])
+  // aria-disabled items stay in the arrow-key order so a screen reader announces them as unavailable.
+  const items = () => Array.from(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
 
   const close = (restoreFocus: boolean) => {
     setOpen(false)
@@ -91,13 +94,24 @@ export function EditorBar({ title, titleReadOnly, onTitle, onTitleEnter, status,
     else if (e.key === 'ArrowUp') go(at < 0 ? -1 : at - 1)
     else if (e.key === 'Home') go(0)
     else if (e.key === 'End') go(-1)
-    else if (e.key === 'Tab') setOpen(false)
+    else if (e.key === 'Tab') {
+      // Focus goes back to the ⋯ button (the next Tab continues from there).
+      e.preventDefault()
+      close(true)
+    }
   }
 
   const pick = (fn: () => void) => () => {
     close(true)
     fn()
   }
+  /** Props of a button item: unavailable items stay focusable (aria-disabled) and ignore activation. */
+  const item = (fn: () => void, unavailable = false) => ({
+    role: 'menuitem' as const,
+    className: 'a02-menu-item',
+    'aria-disabled': unavailable || undefined,
+    onClick: unavailable ? undefined : pick(fn),
+  })
 
   const reasonId = `${uid}-publish-reason`
   return (
@@ -128,13 +142,13 @@ export function EditorBar({ title, titleReadOnly, onTitle, onTitleEnter, status,
         )}
       </p>
       <div className="a02-barend">
-        {view === 'RICH' ? (
-          <button type="button" className="btn btn-quiet a02-pill" onClick={onPreview}>
-            미리보기
-          </button>
-        ) : (
+        {view === 'PREVIEW' ? (
           <button type="button" className="btn btn-quiet a02-pill" onClick={onBackToEdit}>
             편집으로
+          </button>
+        ) : (
+          <button type="button" className="btn btn-quiet a02-pill" onClick={onPreview}>
+            미리보기
           </button>
         )}
         <button
@@ -169,29 +183,47 @@ export function EditorBar({ title, titleReadOnly, onTitle, onTitleEnter, status,
           </button>
           {open && (
             <div id={menuId} ref={list} className="a02-menu" role="menu" aria-label="더 보기" onKeyDown={onMenuKey}>
-              <button type="button" role="menuitem" className="a02-menu-item" disabled={view === 'MARKDOWN'} onClick={pick(menu.onMarkdown)}>
-                Markdown 원문
-              </button>
-              <button type="button" role="menuitem" className="a02-menu-item" onClick={pick(menu.onToggleMeta)}>
-                분류·태그
+              {view === 'MARKDOWN' ? (
+                <button type="button" {...item(menu.onBlocks)}>
+                  블록 편집으로
+                </button>
+              ) : (
+                <button type="button" {...item(menu.onMarkdown)}>
+                  Markdown 원문
+                </button>
+              )}
+              <button type="button" {...item(menu.onToggleMeta)}>
+                {menu.metaOpen ? '분류·태그 닫기' : '분류·태그'}
               </button>
               {menu.onOpenInfo && (
-                <button type="button" role="menuitem" className="a02-menu-item" onClick={pick(menu.onOpenInfo)}>
+                <button type="button" {...item(menu.onOpenInfo)}>
                   글 정보
                 </button>
               )}
               <hr className="a02-menu-sep" />
-              <button type="button" role="menuitem" className="a02-menu-item" disabled={menu.locked || !menu.canMarkVersion} onClick={pick(menu.onMarkVersion)}>
+              <button type="button" {...item(menu.onMarkVersion, menu.locked || !menu.canMarkVersion)}>
                 중요 버전으로 지정
               </button>
-              <button type="button" role="menuitem" className="a02-menu-item" onClick={pick(menu.onExport)}>
+              <button type="button" {...item(menu.onExport)}>
                 Markdown 내보내기
               </button>
-              <button type="button" role="menuitem" className="a02-menu-item" disabled={menu.locked} onClick={pick(menu.onSave)}>
+              <button type="button" {...item(menu.onSave, menu.locked)}>
                 지금 저장
               </button>
               <hr className="a02-menu-sep" />
-              <Link role="menuitem" className="a02-menu-item" to={menu.backTo} onClick={() => setOpen(false)}>
+              <Link
+                role="menuitem"
+                className="a02-menu-item"
+                to={menu.backTo}
+                onClick={() => setOpen(false)}
+                onKeyDown={(e) => {
+                  // Links activate with Enter only; menu items also take Space.
+                  if (e.key === ' ') {
+                    e.preventDefault()
+                    e.currentTarget.click()
+                  }
+                }}
+              >
                 {menu.backLabel}
               </Link>
             </div>

@@ -40,7 +40,7 @@ export function errorBody(code: string, message: string, extra: Record<string, u
   return { code, message, trace_id: 'trace-test-1', retryable: false, ...extra }
 }
 
-/** The sidebar's 최근 글 request. Tests set its handler under this key; otherwise it answers an empty page and is not recorded, so it never disturbs tests of "GET /posts". */
+/** The sidebar's 최근 글 request. It is recorded under this key (never under "GET /posts", so it does not disturb those tests); without a handler it answers an empty page. */
 export const SIDEBAR_RECENT_KEY = 'GET /posts?recent'
 
 /** Fake fetch keyed by "METHOD /path" (no /api/v1 prefix, no query). Unmatched calls are 404 Error bodies. */
@@ -54,8 +54,8 @@ export function installFakeApi(handlers: Record<string, Handler>) {
     const path = isSidebarRecent ? '/posts?recent' : url.replace(/^\/api\/v1/, '').split('?')[0]
     const headers = new Headers(init?.headers)
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined
-    if (isSidebarRecent && !table.has(SIDEBAR_RECENT_KEY)) return jsonResponse({ body: { items: [], next_cursor: null } })
     calls.push({ method, path, url, body, headers })
+    if (isSidebarRecent && !table.has(SIDEBAR_RECENT_KEY)) return jsonResponse({ body: { items: [], next_cursor: null } })
     const handler = table.get(`${method} ${path}`)
     if (!handler) {
       return jsonResponse({ status: 404, body: errorBody('NOT_FOUND', '요청한 대상을 찾을 수 없습니다.') })

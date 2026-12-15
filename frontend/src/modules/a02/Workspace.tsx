@@ -18,6 +18,7 @@ import { ConflictScreen } from './ConflictScreen'
 import { SessionDialog } from './Dialogs'
 import { EditorBar } from './EditorBar'
 import type { EditLock } from './editLock'
+import { rememberFocus, takeFocusMemo } from './handoff'
 import { buildExtensions, type EditorHooks } from './extensions'
 import { a02Keys, useBlockCount, useDriveSync } from './hooks'
 import { driveNote, saveLabel, saveTone } from './labels'
@@ -66,6 +67,15 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null)
   const [takingOver, setTakingOver] = useState(false)
   const [metaOpen, setMetaOpen] = useState(false)
+  const metaPanel = useRef<HTMLDivElement>(null)
+  // Opening 분류·태그 brings the panel into view (it may be far above after scrolling) and moves focus into it.
+  useEffect(() => {
+    const panel = metaPanel.current
+    if (!metaOpen || !panel) return
+    panel.scrollIntoView?.({ block: 'nearest' })
+    const first = panel.querySelector<HTMLElement>('select:not(:disabled), input:not(:disabled), button:not(:disabled)')
+    ;(first ?? panel).focus({ preventScroll: true })
+  }, [metaOpen])
   const composerApi = useRef<ComposerApi>(null)
   const editorRef = useRef<Editor | null>(null)
 
@@ -80,7 +90,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   // A saved change moves the post to the top of the sidebar's 최근 글 list.
   useEffect(() => {
     if (s.postId && s.savedInSession) void queryClient.invalidateQueries({ queryKey: queryKeys.recentPosts })
-  }, [s.postId, s.revision, s.title, s.savedInSession, queryClient])
+  }, [s.postId, s.revision, s.savedInSession, queryClient])
 
   // Leave guard (A01-C04): registered again whenever `dirty` flips, so A01 always reads the current value.
   // An unsent composer draft (text or files) counts as unsaved too; "저장하지 않고 이동" drops it.
@@ -135,14 +145,52 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   editorRef.current = editor
   const blocks = useBlockCount(editor)
-  // A post without blocks opens with the caret in the composer: the first block takes no click.
+  // Focus on open. After the create handoff (title typed on /posts/new) the field that had focus gets it back with its caret;
+  // a genuine fresh open of an empty post puts the caret in the composer, unless focus already sits in some field.
+  const memoRef = useRef<ReturnType<typeof takeFocusMemo> | undefined>(undefined)
+  if (memoRef.current === undefined) memoRef.current = takeFocusMemo()
+  useEffect(() => {
+    const m = memoRef.current
+    if (m?.kind !== 'title') return
+    const input = document.querySelector<HTMLInputElement>('input.a02-title')
+    if (!input) return
+    input.focus()
+    input.setSelectionRange(m.start, m.end)
+  }, [])
   const autoFocused = useRef(false)
   const composerReady = editor !== null && lockedReason === null
   useEffect(() => {
-    if (autoFocused.current || !composerReady || !editor || blockCount(editor) > 0 || s.view !== 'RICH') return
-    autoFocused.current = true
-    composerApi.current?.focus()
+    if (autoFocused.current || !composerReady || !editor || s.view !== 'RICH') return
+    const m = memoRef.current
+    if (m?.kind === 'title') {
+      autoFocused.current = true
+      return
+    }
+    const active = document.activeElement
+    const inField = active instanceof HTMLElement && (active.matches('input, textarea, select') || active.isContentEditable)
+    if (m?.kind === 'composer' || (blockCount(editor) === 0 && !inField)) {
+      autoFocused.current = true
+      composerApi.current?.focus()
+    }
   }, [composerReady, editor, s.view])
+  // Remember which field has focus: if the page is rebuilt by the create handoff, the new instance restores it.
+  const trackFocus = (e: { target: EventTarget }) => {
+    const el = e.target
+    if (el instanceof HTMLInputElement && el.classList.contains('a02-title')) {
+      rememberFocus({ kind: 'title', start: el.selectionStart ?? el.value.length, end: el.selectionEnd ?? el.value.length, at: Date.now() })
+    } else if (el instanceof HTMLTextAreaElement && el.classList.contains('a02-cinput')) {
+      rememberFocus({ kind: 'composer', start: 0, end: 0, at: Date.now() })
+    }
+  }
+  const releaseFocus = (e: { target: EventTarget }) => {
+    const el = e.target as HTMLElement
+    // Removal of the field (handoff rebuild) also blurs it; only a field that is still in the page was really left.
+    setTimeout(() => {
+      const active = document.activeElement
+      const inTracked = active instanceof HTMLElement && active.matches('input.a02-title, textarea.a02-cinput')
+      if (el.isConnected && !inTracked) rememberFocus(null)
+    }, 0)
+  }
   // Alt+Up/Down (composer or an action group) walks the blocks; the 수정/삭제 buttons of the chosen block take focus.
   const moveActive = useCallback(
     (delta: number) => {
@@ -287,7 +335,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   const empty = blocks === 0
 
   return (
-    <div className="page a02-page">
+    <div className="page a02-page" onFocus={trackFocus} onSelect={trackFocus} onChange={trackFocus} onBlur={releaseFocus}>
       <h1 className="a02-sr-only">{s.postId ? '글 편집' : '글 쓰기'}</h1>
       <EditorBar
         title={s.title}
@@ -299,7 +347,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
         tone={tone}
         view={s.view}
         onPreview={() => session.requestMode('PREVIEW')}
-        onBackToEdit={() => session.requestMode('RICH')}
+        onBackToEdit={() => session.requestMode(s.editMode)}
         publishReason={publishReason}
         onPublish={() => {
           if (s.postId) void navigate(`/publish/github?post_id=${encodeURIComponent(s.postId)}`)
@@ -314,13 +362,14 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           metaOpen,
           onToggleMeta: () => setMetaOpen((v) => !v),
           onMarkdown: () => session.requestMode('MARKDOWN'),
+          onBlocks: () => session.requestMode('RICH'),
           onMarkVersion: () => setVersionOpen(true),
           onExport: exportMarkdown,
           onSave: () => void saveNow(),
         }}
       />
       {/* Kept mounted while closed so the category and tag choices survive. */}
-      <div className="a02-metapanel" hidden={!metaOpen}>
+      <div className="a02-metapanel" ref={metaPanel} tabIndex={-1} hidden={!metaOpen}>
         {meta}
       </div>
 

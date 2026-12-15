@@ -1,6 +1,8 @@
 /* A02 editor styles. Tiptap's injectCSS is off (CSP), so the ProseMirror base rules live here. */
 
 .a02-page {
+  /* Height of the sticky top bar; blocks scroll to just below it. */
+  --a02-bar-h: 56px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -18,12 +20,10 @@
   display: flex;
   align-items: center;
   gap: 8px 12px;
-  min-height: 56px;
-  /* Bleeds over the shell's main padding so scrolled blocks never show above the bar. */
-  margin: -24px -24px 0;
-  padding: 6px 24px;
+  min-height: var(--a02-bar-h);
+  padding: 6px 0;
+  /* No rule under the bar: the page column is narrower than the main area, a line would stop mid-width. */
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
 }
 
 .a02-title {
@@ -92,7 +92,7 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 22%, transparent);
 }
 
 .a02-menu-item {
@@ -111,7 +111,7 @@
   word-break: keep-all;
 }
 
-.a02-menu-item:hover:not(:disabled),
+.a02-menu-item:hover:not([aria-disabled='true']),
 .a02-menu-item:focus-visible {
   background: var(--muted-bg);
 }
@@ -121,7 +121,7 @@
   outline-offset: -2px;
 }
 
-.a02-menu-item:disabled {
+.a02-menu-item[aria-disabled='true'] {
   color: var(--text-muted);
   cursor: not-allowed;
   opacity: 0.7;
@@ -137,6 +137,11 @@
 
 .a02-metapanel {
   padding: 8px 0;
+  scroll-margin-top: calc(var(--ws-header-h, 56px) + var(--a02-bar-h) + 8px);
+}
+
+.a02-metapanel:focus {
+  outline: none;
 }
 
 .a02-metapanel[hidden] {
@@ -959,7 +964,7 @@
 
 .a02-stream .a02-prose > * {
   /* Keep a scrolled-to block clear of the sticky header and the composer pinned at the bottom. */
-  scroll-margin-top: calc(var(--ws-header-h, 56px) + 16px);
+  scroll-margin-top: calc(var(--ws-header-h, 56px) + var(--a02-bar-h) + 16px);
   scroll-margin-bottom: 170px;
   margin-top: 0;
   margin-bottom: 0;
@@ -1328,8 +1333,6 @@
     font-size: 1.4rem;
   }
   .a02-topbar {
-    margin: -16px -12px 0;
-    padding: 6px 12px;
     gap: 4px;
   }
   .a02-barend {
@@ -1338,14 +1341,34 @@
   .a02-pill {
     padding: 0 12px;
   }
-  /* The save status stays in the accessibility tree but gives its room to the title. */
+  /* Phones: a quiet dot while all is well (the text stays for screen readers); warnings and errors show their full text
+     in a strip under the bar, which overlays instead of pushing the blocks down. */
   .a02-status {
-    position: absolute;
-    width: 1px;
-    height: 1px;
+    flex: none;
     max-width: none;
-    margin: -1px;
-    clip: rect(0 0 0 0);
+  }
+  .a02-status-ok,
+  .a02-status-muted {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: currentColor;
+    font-size: 0;
+  }
+  .a02-status-warn,
+  .a02-status-error {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 2px 4px;
+    background: var(--bg);
+    font-size: 0.8rem;
+    white-space: normal;
+  }
+  .a02-status-note {
+    display: block;
+    margin-left: 0;
   }
   .a02-chip-name {
     max-width: 130px;

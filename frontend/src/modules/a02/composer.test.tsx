@@ -496,7 +496,7 @@ describe('chat-style composer', () => {
     expect(screen.getByText(/수정 중/)).toBeInTheDocument()
     await clickMenuItem(user, 'Markdown 원문')
     await user.type(await screen.findByLabelText('Markdown 원문'), ' 추가')
-    await user.click(screen.getByRole('button', { name: '편집으로' }))
+    await clickMenuItem(user, '블록 편집으로')
     await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })).toBeInTheDocument())
     const after = screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
     await waitFor(() => expect(screen.queryByText(/수정 중/)).toBeNull())

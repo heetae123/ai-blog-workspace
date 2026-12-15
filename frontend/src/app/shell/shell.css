@@ -245,9 +245,11 @@
 
 /* Main + panel */
 .ws-main {
+  --ws-main-pad-y: 24px;
+  --ws-main-pad-x: 24px;
   flex: 1;
   min-width: 0;
-  padding: 24px;
+  padding: var(--ws-main-pad-y) var(--ws-main-pad-x);
 }
 
 .ws-main:focus {
@@ -427,7 +429,8 @@
   }
 
   .ws-main {
-    padding: 16px 12px;
+    --ws-main-pad-y: 16px;
+    --ws-main-pad-x: 12px;
   }
 
   .ws-sidebar {

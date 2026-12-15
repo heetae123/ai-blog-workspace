@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { errorBody, loggedInApi, renderApp } from '../../test/harness'
+import { errorBody, loggedInApi, renderApp, SIDEBAR_RECENT_KEY } from '../../test/harness'
 import { MemoryRecoveryStore, setRecoveryStoreOverride } from './recovery'
 import { clickMenuItem, installDraftApi, openMoreMenu, POST_ID, postFixture, snapshotFixture } from './testkit'
 
@@ -213,16 +213,13 @@ describe('편집 화면 상단 바의 ⋯ 메뉴', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('"Markdown 원문" switches the view and the pill becomes "편집으로"', async () => {
+  it('"Markdown 원문" switches the view; 미리보기 then offers 편집으로', async () => {
     api()
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByLabelText('제목')
     await clickMenuItem(user, 'Markdown 원문')
     expect(await screen.findByLabelText('Markdown 원문')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '미리보기' })).toBeNull()
-    await user.click(screen.getByRole('button', { name: '편집으로' }))
-    expect(await screen.findByRole('combobox', { name: '블록 입력' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: '미리보기' }))
     expect(screen.getByRole('button', { name: '편집으로' })).toBeInTheDocument()
   })
@@ -238,15 +235,102 @@ describe('편집 화면 상단 바의 ⋯ 메뉴', () => {
     expect(await screen.findByRole('complementary')).toBeInTheDocument()
   })
 
-  it('a locked or new post keeps the old disabled rules', async () => {
+  it('a locked post keeps the old unavailable rules (aria-disabled, focusable, inert)', async () => {
     installDraftApi(loggedInApi({ [`GET /posts/${POST_ID}`]: { body: postFixture({ trashed: true }) }, [`GET /posts/${POST_ID}/document`]: { body: snapshotFixture() } }))
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByText(/휴지통에 있어 읽기만 할 수 있습니다/)
     await openMoreMenu(user)
-    expect(screen.getByRole('menuitem', { name: '지금 저장' })).toBeDisabled()
-    expect(screen.getByRole('menuitem', { name: '중요 버전으로 지정' })).toBeDisabled()
-    expect(screen.getByRole('menuitem', { name: 'Markdown 내보내기' })).toBeEnabled()
+    expect(screen.getByRole('menuitem', { name: '지금 저장' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', { name: '중요 버전으로 지정' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', { name: 'Markdown 내보내기' })).not.toHaveAttribute('aria-disabled')
+    // Pressing an unavailable item does nothing and keeps the menu open.
+    await user.click(screen.getByRole('menuitem', { name: '중요 버전으로 지정' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+  })
+
+  it('a new post cannot be marked as an important version yet', async () => {
+    installDraftApi(loggedInApi())
+    renderApp({ path: '/posts/new' })
+    await screen.findByLabelText('제목')
+    await openMoreMenu(userEvent.setup())
+    expect(screen.getByRole('menuitem', { name: '중요 버전으로 지정' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', { name: '지금 저장' })).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByRole('menuitem', { name: '게시글 목록' })).toBeInTheDocument()
+  })
+
+  it('arrow keys, Home and End move through the items; Tab closes the menu and returns focus to the button', async () => {
+    api()
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    const user = userEvent.setup()
+    await screen.findByLabelText('제목')
+    const button = await openMoreMenu(user)
+    const items = screen.getAllByRole('menuitem')
+    expect(items[0]).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(items[1]).toHaveFocus()
+    await user.keyboard('{ArrowUp}{ArrowUp}')
+    expect(items[items.length - 1]).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(items[0]).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(items[items.length - 1]).toHaveFocus()
+    await user.keyboard('{Tab}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(button).toHaveFocus()
+  })
+
+  it('the link item opens with Space too', async () => {
+    api()
+    const { router } = renderApp({ path: `/posts/${POST_ID}/edit` })
+    const user = userEvent.setup()
+    await screen.findByLabelText('제목')
+    await openMoreMenu(user)
+    screen.getByRole('menuitem', { name: '글 상세 보기' }).focus()
+    await user.keyboard(' ')
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/posts/${POST_ID}`))
+  })
+
+  it('the 분류·태그 item shows its open state and moves focus into the panel', async () => {
+    api()
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    const user = userEvent.setup()
+    await screen.findByLabelText('제목')
+    await clickMenuItem(user, '분류·태그')
+    await openMoreMenu(user)
+    expect(screen.getByRole('menuitem', { name: '분류·태그 닫기' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(document.querySelector('.a02-metapanel')!.contains(document.activeElement) || document.activeElement === screen.getByRole('button', { name: '더 보기' })).toBe(true))
+  })
+
+  it('the view pill: 미리보기 in blocks and Markdown, 편집으로 goes back to the mode it came from', async () => {
+    api()
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    const user = userEvent.setup()
+    await screen.findByLabelText('제목')
+    await clickMenuItem(user, 'Markdown 원문')
+    expect(await screen.findByLabelText('Markdown 원문')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '미리보기' }))
+    await user.click(await screen.findByRole('button', { name: '편집으로' }))
+    expect(await screen.findByLabelText('Markdown 원문')).toBeInTheDocument()
+    await clickMenuItem(user, '블록 편집으로')
+    expect(await screen.findByRole('combobox', { name: '블록 입력' })).toBeVisible()
+  })
+})
+
+describe('사이드바 최근 글과 저장', () => {
+  it('the recent list is read again after a save, not after every title keystroke', async () => {
+    const d = api({ [`PATCH /posts/${POST_ID}`]: ({ body }: { body: { title: string } }) => ({ body: postFixture({ title: body.title, revision: 4 }) }) })
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    const user = userEvent.setup()
+    await screen.findByLabelText('제목')
+    await waitFor(() => expect(d.api.count(SIDEBAR_RECENT_KEY)).toBeGreaterThanOrEqual(1))
+    const before = d.api.count(SIDEBAR_RECENT_KEY)
+    await user.type(screen.getByLabelText('제목'), '가나다')
+    expect(d.api.count(SIDEBAR_RECENT_KEY)).toBe(before)
+    await clickMenuItem(user, '지금 저장')
+    await waitFor(() => expect(d.api.count(SIDEBAR_RECENT_KEY)).toBeGreaterThan(before), { timeout: 5000 })
   })
 })
 

@@ -29,7 +29,8 @@ test('편집기 미리보기: Mermaid와 KaTeX가 CSP 아래에서 그려진다'
   await sendBlock(page, '/수식 \\int_0^1 x^2 dx = \\frac{1}{3}')
   await sendBlock(page, '/도식 graph TD\n  A[시작] --> B[끝]')
   await page.getByRole('button', { name: '미리보기', exact: true }).click()
-  const preview = page.locator('main')
+  // The editor stream stays in the DOM (hidden) while the preview shows: scope to the preview pane.
+  const preview = page.locator('.a02-preview')
   const katex = preview.locator('.katex').first()
   const mermaid = preview.locator('img[src^="blob:"]').first()
   const katexOk = await katex.waitFor({ timeout: 20_000 }).then(() => true, () => false)
