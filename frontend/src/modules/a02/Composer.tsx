@@ -1,8 +1,9 @@
 // Chat-style composer: the user's own text becomes the post, one block per message (no AI in the loop).
 import type { Editor } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
 import { newKey, uploadAsset, type Asset } from './api'
-import { blockCount, blockDom, blockMarkdown, deleteBlock, insertBlocks, moveBlock, replaceBlock } from './blocks'
+import { blockAt, blockCount, blockDom, blockMarkdown, blockNumberAt, blockOffset, deleteBlock, insertBlocks, moveBlock, replaceBlock } from './blocks'
 import { filterCommands, interpret, parseBlockNumber, popupQuery, SHORTCUT_PREFIX, type CommandDef } from './commands'
 import { COMPOSER_HINT, uploadErrorText, warningText } from './labels'
 import { fromMarkdown, significantWarnings, type DocNode } from './model'
@@ -13,6 +14,8 @@ export interface ComposerApi {
   startEdit: (n: number) => void
   removeBlock: (n: number) => void
   addFiles: (files: File[]) => void
+  /** Drops the unsent draft (text, files, edit target): "저장하지 않고 이동". */
+  discardDraft: () => void
 }
 
 interface Chip {
@@ -24,7 +27,48 @@ interface Chip {
   error?: string
 }
 
-type Mode = { kind: 'edit'; n: number } | { kind: 'after'; n: number }
+/** Where the next message goes: replaces a block (edit) or is inserted behind it (after). `pos` follows the block through every change. */
+interface Mode {
+  kind: 'edit' | 'after'
+  pos: number
+  editor: Editor
+  /** Markdown of the block when editing started (edit only). */
+  original: string | null
+}
+
+interface StoredDraft {
+  text: string
+  mode: { kind: 'edit' | 'after'; n: number; original: string | null } | null
+  t: number
+}
+
+const DRAFT_PREFIX = 'a02:composer-draft:'
+
+function loadDraft(key: string): StoredDraft | null {
+  try {
+    const read = (k: string) => {
+      const raw = window.sessionStorage.getItem(DRAFT_PREFIX + k)
+      return raw ? (JSON.parse(raw) as StoredDraft) : null
+    }
+    const own = read(key)
+    if (own || key === 'new') return own
+    // A new post is created on its first input and the page moves to its edit route: take over the draft written a moment ago.
+    const fresh = read('new')
+    return fresh && Date.now() - fresh.t < 20_000 ? fresh : null
+  } catch {
+    return null
+  }
+}
+
+function saveDraft(key: string, draft: StoredDraft | null): void {
+  try {
+    if (draft) window.sessionStorage.setItem(DRAFT_PREFIX + key, JSON.stringify(draft))
+    else window.sessionStorage.removeItem(DRAFT_PREFIX + key)
+    if (draft && key !== 'new') window.sessionStorage.removeItem(`${DRAFT_PREFIX}new`)
+  } catch {
+    // Storage may be unavailable (private mode, quota): the draft then lives only in this page.
+  }
+}
 interface Notice {
   kind: 'info' | 'error'
   text: string
@@ -36,6 +80,12 @@ interface Props {
   /** Why typing is not possible right now (locked, read-only, conflict); null when it is. */
   disabledReason: string | null
   apiRef: Ref<ComposerApi>
+  /** Storage key of the unsent draft: the post id, or "new". */
+  draftKey: string
+  /** True while the composer holds text or files that were not sent. */
+  onDirtyChange?: (dirty: boolean) => void
+  /** Alt+Up / Alt+Down: pick the previous / next block for 수정·삭제. */
+  onSelectBlock?: (delta: number) => void
 }
 
 function assetNode(asset: Asset): DocNode {
@@ -47,22 +97,84 @@ function revoke(url: string | null): void {
   if (url && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url)
 }
 
-export function Composer({ editor, disabledReason, apiRef }: Props) {
-  const [text, setText] = useState('')
+export function Composer({ editor, disabledReason, apiRef, draftKey, onDirtyChange, onSelectBlock }: Props) {
+  const [initial] = useState(() => loadDraft(draftKey))
+  const [text, setText] = useState(initial?.text ?? '')
   const [chips, setChips] = useState<Chip[]>([])
   const [mode, setMode] = useState<Mode | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [popIndex, setPopIndex] = useState(0)
   const [dismissedFor, setDismissedFor] = useState<string | null>(null)
+  const [cancelArmed, setCancelArmed] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const chipsRef = useRef<Chip[]>([])
+  const modeRef = useRef<Mode | null>(null)
+  const selfEdit = useRef(false)
+  const restored = useRef(false)
   const disabled = disabledReason !== null || editor === null
+
+  const applyMode = useCallback((m: Mode | null) => {
+    modeRef.current = m
+    setMode(m)
+    setCancelArmed(false)
+  }, [])
 
   useEffect(() => {
     chipsRef.current = chips
   }, [chips])
   useEffect(() => () => chipsRef.current.forEach((c) => revoke(c.preview)), [])
+
+  // Follow the target block through every change of the document (other blocks added, removed or moved, undo, ...).
+  useEffect(() => {
+    if (!editor) return
+    const onTx = ({ transaction }: { transaction: Transaction }) => {
+      const m = modeRef.current
+      if (!m || m.editor !== editor || !transaction.docChanged || selfEdit.current) return
+      const r = transaction.mapping.mapResult(m.pos, 1)
+      if (r.deletedAfter) {
+        applyMode(null)
+        setNotice({ kind: 'info', text: `${m.kind === 'edit' ? '수정하던' : '기준으로 삼은'} 블록이 없어져 ${m.kind === 'edit' ? '수정' : '위치 지정'}을 취소했습니다. 입력한 내용은 그대로 두었습니다.` })
+      } else {
+        applyMode({ ...m, pos: r.pos })
+      }
+    }
+    editor.on('transaction', onTx)
+    return () => {
+      editor.off('transaction', onTx)
+    }
+  }, [editor, applyMode])
+
+  // The editor is rebuilt when the document is replaced (Markdown round trip, recovery, server version): the target is gone.
+  useEffect(() => {
+    const m = modeRef.current
+    if (m && m.editor !== editor) {
+      applyMode(null)
+      setNotice({ kind: 'info', text: '글 내용이 바뀌어 수정·위치 지정을 취소했습니다. 입력한 내용은 그대로 두었습니다.' })
+    }
+  }, [editor, applyMode])
+
+  // A draft kept from before a reload: the edit target only comes back when that block is still the same.
+  useEffect(() => {
+    if (!editor || restored.current) return
+    restored.current = true
+    const m = initial?.mode
+    if (!m || m.n < 1 || m.n > blockCount(editor)) return
+    if (m.kind === 'edit' && blockMarkdown(editor, m.n) !== m.original) return
+    // oxlint-disable-next-line react/set-state-in-effect -- one-time restore once the external editor instance exists
+    applyMode({ kind: m.kind, pos: blockOffset(editor, m.n), editor, original: m.original })
+  }, [editor, initial, applyMode])
+
+  const modeN = mode && editor && mode.editor === editor ? blockNumberAt(editor, mode.pos) : null
+
+  useEffect(() => {
+    const empty = text === '' && mode === null
+    saveDraft(draftKey, empty ? null : { text, mode: mode && modeN ? { kind: mode.kind, n: modeN, original: mode.original } : null, t: Date.now() })
+  }, [text, mode, modeN, draftKey])
+
+  useEffect(() => {
+    onDirtyChange?.(text !== '' || chips.length > 0)
+  }, [text, chips.length, onDirtyChange])
 
   // Auto-grow up to 40% of the viewport.
   useLayoutEffect(() => {
@@ -73,13 +185,14 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
   }, [text])
 
   const query = popupQuery(text)
-  const items: CommandDef[] = query !== null && dismissedFor !== text ? filterCommands(query) : []
+  const items: CommandDef[] = query !== null && dismissedFor !== text && mode?.kind !== 'edit' ? filterCommands(query) : []
   const popupOpen = !disabled && items.length > 0
   const active = Math.min(popIndex, Math.max(0, items.length - 1))
 
   const change = useCallback((value: string) => {
     setText(value)
     setPopIndex(0)
+    setCancelArmed(false)
     setNotice((n) => (n?.kind === 'error' ? null : n))
   }, [])
 
@@ -97,6 +210,26 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
       if (editor) blockDom(editor, n)?.scrollIntoView?.({ block: 'nearest' })
     },
     [editor],
+  )
+
+  // ---- history ----
+
+  const history = useCallback(
+    (dir: 'undo' | 'redo') => {
+      if (!editor || disabledReason !== null) return
+      const before = editor.state.doc
+      const ok = dir === 'undo' ? editor.commands.undo() : editor.commands.redo()
+      if (!ok) {
+        setNotice({ kind: 'info', text: dir === 'undo' ? '되돌릴 변경이 없습니다.' : '다시 적용할 변경이 없습니다.' })
+        return
+      }
+      const diff = before.content.findDiffStart(editor.state.doc.content)
+      const n = diff === null || diff === undefined ? null : blockAt(editor, Math.min(diff, editor.state.doc.content.size))
+      const what = dir === 'undo' ? '되돌렸습니다' : '다시 적용했습니다'
+      setNotice({ kind: 'info', text: n ? `${n}번 블록 변경을 ${what}.` : `마지막 변경을 ${what}.` })
+      if (n) showBlock(n)
+    },
+    [editor, disabledReason, showBlock],
   )
 
   // ---- files ----
@@ -144,12 +277,12 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
         return
       }
       setText(md)
-      setMode({ kind: 'edit', n: parsed.n })
+      applyMode({ kind: 'edit', pos: blockOffset(editor, parsed.n), editor, original: md })
       setNotice(null)
       showBlock(parsed.n)
       focusEnd()
     },
-    [editor, text, showBlock, focusEnd],
+    [editor, text, showBlock, focusEnd, applyMode],
   )
 
   const removeBlock = useCallback(
@@ -160,13 +293,22 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
         setNotice({ kind: 'error', text: parsed.error })
         return false
       }
+      const hadMode = modeRef.current !== null
       deleteBlock(editor, parsed.n)
-      setMode(null)
-      setNotice({ kind: 'info', text: `${parsed.n}번 블록을 삭제했습니다 · `, action: { label: '되돌리기(Ctrl+Z)', run: () => void editor.commands.undo() } })
+      const cancelled = hadMode && modeRef.current === null ? '수정·위치 지정하던 블록이어서 취소했습니다. 입력한 내용은 그대로 두었습니다. ' : ''
+      setNotice({ kind: 'info', text: `${parsed.n}번 블록을 삭제했습니다. ${cancelled}· `, action: { label: '되돌리기(Ctrl+Z)', run: () => history('undo') } })
       return true
     },
-    [editor],
+    [editor, history],
   )
+
+  const discardDraft = useCallback(() => {
+    chipsRef.current.forEach((c) => revoke(c.preview))
+    setChips([])
+    setText('')
+    applyMode(null)
+    saveDraft(draftKey, null)
+  }, [draftKey, applyMode])
 
   useImperativeHandle(
     apiRef,
@@ -175,15 +317,16 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
       startEdit: (n) => startEdit(n, false),
       removeBlock: (n) => void removeBlock(n),
       addFiles,
+      discardDraft,
     }),
-    [startEdit, removeBlock, addFiles],
+    [startEdit, removeBlock, addFiles, discardDraft],
   )
 
   const send = () => {
     if (disabled || !editor) return
     const trimmed = text.trim()
     if (trimmed === '' && chips.length === 0) return
-    const step = trimmed === '' ? ({ kind: 'markdown', markdown: '' } as const) : interpret(text)
+    const step = trimmed === '' ? ({ kind: 'markdown', markdown: '' } as const) : interpret(text, mode?.kind === 'edit')
     const fail = (msg: string) => setNotice({ kind: 'error', text: msg })
     if (step.kind === 'error') return fail(step.text)
     if (step.kind === 'load') {
@@ -204,15 +347,14 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
       if ('error' in b) return fail(b.error)
       moveBlock(editor, a.n, b.n)
       setText('')
-      setMode(null)
-      setNotice({ kind: 'info', text: `${a.n}번 블록을 ${b.n}번 자리로 옮겼습니다. ` , action: { label: '되돌리기(Ctrl+Z)', run: () => void editor.commands.undo() } })
+      setNotice({ kind: 'info', text: `${a.n}번 블록을 ${b.n}번 자리로 옮겼습니다. `, action: { label: '되돌리기(Ctrl+Z)', run: () => history('undo') } })
       showBlock(b.n)
       return
     }
     if (step.kind === 'after') {
       const a = parseBlockNumber(step.n, blockCount(editor))
       if ('error' in a) return fail(a.error)
-      setMode({ kind: 'after', n: a.n })
+      applyMode({ kind: 'after', pos: blockOffset(editor, a.n), editor, original: null })
       setText('')
       setNotice(null)
       showBlock(a.n)
@@ -241,17 +383,26 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
       return
     }
     try {
-      if (mode?.kind === 'edit') {
-        if (mode.n > blockCount(editor)) {
-          setMode(null)
-          return fail(`수정하던 ${mode.n}번 블록이 없어졌습니다. 입력창의 내용은 그대로 두었습니다.`)
+      const target = mode && mode.editor === editor ? blockNumberAt(editor, mode.pos) : null
+      if (mode && target === null) {
+        applyMode(null)
+        return fail('수정하거나 기준으로 삼던 블록을 찾을 수 없어 취소했습니다. 입력창의 내용은 그대로 두었습니다.')
+      }
+      if (mode?.kind === 'edit' && target !== null) {
+        if (blockMarkdown(editor, target) !== mode.original) {
+          applyMode(null)
+          return fail(`${target}번 블록의 내용이 그 사이 달라져 덮어쓰지 않았습니다. 입력창의 내용은 그대로 두었습니다.`)
         }
-        replaceBlock(editor, mode.n, nodes)
-        setNotice({ kind: 'info', text: `${mode.n}번 블록을 고쳤습니다.` })
-        showBlock(mode.n)
+        selfEdit.current = true
+        try {
+          replaceBlock(editor, target, nodes)
+        } finally {
+          selfEdit.current = false
+        }
+        setNotice({ kind: 'info', text: `${target}번 블록을 고쳤습니다.` })
+        showBlock(target)
       } else {
-        const at = mode?.kind === 'after' ? Math.min(mode.n, blockCount(editor)) : null
-        const first = insertBlocks(editor, nodes, at)
+        const first = insertBlocks(editor, nodes, target)
         setNotice({ kind: 'info', text: nodes.length > 1 ? `${first}번부터 블록 ${nodes.length}개를 추가했습니다.` : `${first}번 블록을 추가했습니다.` })
         showBlock(first + nodes.length - 1)
       }
@@ -261,7 +412,7 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
     ready.forEach((c) => revoke(c.preview))
     setChips((c) => c.filter((x) => x.status === 'error'))
     setText('')
-    setMode(null)
+    applyMode(null)
   }
 
   const pick = (c: CommandDef) => {
@@ -277,14 +428,34 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
 
   const withPrefix = (prefix: string) => change(prefix + (text.startsWith('/') ? text.replace(/^\/\S*\s*/, '') : text))
 
+  const cancelMode = () => {
+    if (mode?.kind === 'edit') setText('')
+    applyMode(null)
+    setNotice(null)
+  }
+
+  /** Esc / ✕: edited text is not thrown away on the first press. */
+  const requestCancel = () => {
+    if (!mode) return
+    const changed = mode.kind === 'edit' && mode.original !== null && text.replace(/\s+$/, '') !== mode.original
+    if (changed && !cancelArmed) {
+      setCancelArmed(true)
+      setNotice({ kind: 'info', text: '고친 내용이 있습니다. Esc를 한 번 더 누르면 취소합니다. (✕도 같습니다)' })
+      return
+    }
+    cancelMode()
+  }
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const composing = e.nativeEvent.isComposing || e.keyCode === 229
     if (composing) return
     const mod = e.ctrlKey || e.metaKey
-    if (mod && e.shiftKey && !e.altKey && e.code === 'KeyP') return void (e.preventDefault(), withPrefix(SHORTCUT_PREFIX.py))
-    if (mod && e.shiftKey && !e.altKey && e.code === 'KeyC') return void (e.preventDefault(), withPrefix(SHORTCUT_PREFIX.code))
-    if (mod && e.altKey && !e.shiftKey && e.code === 'Digit2') return void (e.preventDefault(), withPrefix(SHORTCUT_PREFIX.h2))
-    if (mod && e.shiftKey && !e.altKey && e.code === 'KeyM') return void (e.preventDefault(), withPrefix(SHORTCUT_PREFIX.math))
+    // Alt+letter: not Ctrl+Alt (that is AltGr on many keyboards) and not browser shortcuts.
+    if (e.altKey && !mod && !e.shiftKey) {
+      const prefix = { KeyP: SHORTCUT_PREFIX.py, KeyC: SHORTCUT_PREFIX.code, Digit2: SHORTCUT_PREFIX.h2, Digit3: SHORTCUT_PREFIX.h3, KeyM: SHORTCUT_PREFIX.math }[e.code]
+      if (prefix) return void (e.preventDefault(), withPrefix(prefix))
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return void (e.preventDefault(), onSelectBlock?.(e.key === 'ArrowUp' ? -1 : 1))
+    }
 
     if (popupOpen) {
       if (e.key === 'ArrowDown') return void (e.preventDefault(), setPopIndex((active + 1) % items.length))
@@ -299,7 +470,7 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
     }
     if (e.key === 'Escape' && mode) {
       e.preventDefault()
-      cancelMode()
+      requestCancel()
       return
     }
     if (e.key === 'ArrowUp' && text === '' && !mod && !e.shiftKey && !e.altKey && editor) {
@@ -311,15 +482,9 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
       return
     }
     if (mod && !e.altKey && text === '' && editor) {
-      if (e.key.toLowerCase() === 'z' && !e.shiftKey) return void (e.preventDefault(), editor.commands.undo())
-      if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') return void (e.preventDefault(), editor.commands.redo())
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) return void (e.preventDefault(), history('undo'))
+      if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') return void (e.preventDefault(), history('redo'))
     }
-  }
-
-  const cancelMode = () => {
-    if (mode?.kind === 'edit') setText('')
-    setMode(null)
-    setNotice(null)
   }
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -330,12 +495,24 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
   }
 
   const reasonId = 'a02-composer-reason'
+  const modeText = mode ? (mode.kind === 'edit' ? `${modeN ?? '?'}번 블록 수정 중 · Esc 취소` : `${modeN ?? '?'}번 블록 뒤에 추가 · Esc 취소`) : ''
   return (
-    <div className="a02-composer-wrap">
+    <div
+      className="a02-composer-wrap"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length === 0) return
+        // Always stop the browser from opening the file; it is only taken while the composer is usable.
+        e.preventDefault()
+        addFiles(Array.from(e.dataTransfer.files))
+      }}
+    >
       {mode && (
         <div className="a02-cbar" role="status">
-          <span>{mode.kind === 'edit' ? `${mode.n}번 블록 수정 중 · Esc 취소` : `${mode.n}번 블록 뒤에 추가 · Esc 취소`}</span>
-          <button type="button" className="btn btn-quiet a02-cbtn" aria-label="취소" onClick={cancelMode}>
+          <span>{modeText}</span>
+          <button type="button" className="btn btn-quiet a02-cbtn" aria-label="취소" onClick={requestCancel}>
             ✕
           </button>
         </div>
@@ -388,9 +565,13 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
         <textarea
           ref={area}
           className="a02-cinput"
+          role="combobox"
           aria-label="블록 입력"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-expanded={popupOpen}
+          aria-controls="a02-cmd-list"
           aria-describedby={disabledReason ? reasonId : undefined}
-          aria-controls={popupOpen ? 'a02-cmd-list' : undefined}
           aria-activedescendant={popupOpen ? `a02-cmd-${active}` : undefined}
           placeholder={disabled ? '' : '여기에 쓰고 Enter를 누르세요'}
           rows={1}
@@ -406,15 +587,20 @@ export function Composer({ editor, disabledReason, apiRef }: Props) {
         </button>
       </div>
       {disabledReason && (
-        <p id={reasonId} className="a02-chint a02-creason" role="status">
+        <p id={reasonId} className="a02-chint a02-creason">
           {disabledReason}
         </p>
       )}
-      <div className="a02-cnotice-slot" aria-live="polite">
-        {notice && (
-          <p className={`a02-cnotice is-${notice.kind}`} data-testid="a02-notice" role={notice.kind === 'error' ? 'alert' : 'status'}>
+      {notice?.kind === 'error' && (
+        <p className="a02-cnotice is-error" data-testid="a02-notice" role="alert">
+          {notice.text}
+        </p>
+      )}
+      <div className="a02-cnotice-slot" role="status">
+        {notice?.kind === 'info' && (
+          <p className="a02-cnotice is-info" data-testid="a02-notice">
             {notice.text}
-            {notice.action && (
+            {notice.action && !disabled && (
               <button type="button" className="btn btn-quiet a02-cundo" onClick={notice.action.run}>
                 {notice.action.label}
               </button>

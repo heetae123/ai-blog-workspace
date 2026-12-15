@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner } from '../../shared/ui/StateViews'
 import { createJob, getDocument, getDriveStatus, newKey, preserveVersion, type Post } from './api'
 import { BlockGutter } from './BlockGutter'
+import { blockCount } from './blocks'
 import { Composer, type ComposerApi } from './Composer'
 import { ConflictScreen } from './ConflictScreen'
 import { SessionDialog } from './Dialogs'
@@ -74,9 +75,30 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   }, [s.postId, s.revision, s.savedInSession, queryClient])
 
   // Leave guard (A01-C04): registered again whenever `dirty` flips, so A01 always reads the current value.
+  // An unsent composer draft (text or files) counts as unsaved too; "저장하지 않고 이동" drops it.
+  const [draftDirty, setDraftDirty] = useState(false)
   useEffect(() => {
-    ws.setNavigationGuard(session.getGuard())
-  }, [ws, session, s.dirty])
+    const g = session.getGuard()
+    ws.setNavigationGuard({
+      dirty: g.dirty || draftDirty,
+      saveDraft: g.saveDraft,
+      discard: () => {
+        g.discard()
+        composerApi.current?.discardDraft()
+      },
+    })
+  }, [ws, session, s.dirty, draftDirty])
+  useEffect(() => {
+    if (!draftDirty) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [draftDirty])
+  const [activeBlock, setActiveBlock] = useState<number | null>(null)
+  const [focusSeq, setFocusSeq] = useState(0)
   useEffect(() => () => ws.setNavigationGuard(null), [ws])
   // The session ended while editing: the recovery record must survive "저장하지 않고 이동" (16.4, 401).
   const { sessionExpired } = useAuth()
@@ -105,6 +127,20 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   editorRef.current = editor
   const blocks = useBlockCount(editor)
+  // Alt+Up/Down (composer or an action group) walks the blocks; the 수정/삭제 buttons of the chosen block take focus.
+  const moveActive = useCallback(
+    (delta: number) => {
+      const count = editorRef.current ? blockCount(editorRef.current) : 0
+      if (count === 0) return
+      setActiveBlock((cur) => Math.min(count, Math.max(1, (cur ?? (delta < 0 ? count + 1 : 0)) + delta)))
+      setFocusSeq((n) => n + 1)
+    },
+    [],
+  )
+  const exitBlocks = useCallback(() => {
+    setActiveBlock(null)
+    composerApi.current?.focus()
+  }, [])
 
   // ---- saving ----
 
@@ -353,10 +389,11 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           {message.text}
         </Banner>
       )}
-      {s.conflict ? (
+      {s.conflict && (
         <ConflictScreen conflict={s.conflict} onUseServer={() => session.useServerVersion()} onOverwrite={() => void session.overwriteWithMine()} onSaveAsNew={() => void session.saveMineAsNewPost()} />
-      ) : (
-        <div className="a02-area">
+      )}
+      {/* Kept mounted (hidden) during a conflict so the composer's draft, files and uploads survive. */}
+      <div className="a02-area" hidden={s.conflict !== null}>
           <div className="a02-rich" hidden={s.view !== 'RICH'}>
             <div
               className="a02-stream"
@@ -377,9 +414,27 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
                 </div>
               )}
               <EditorContent editor={editor} className="a02-content" hidden={blocks === 0} />
-              <BlockGutter editor={editor} host={streamEl} disabled={locked} onEdit={(n) => composerApi.current?.startEdit(n)} onRemove={(n) => composerApi.current?.removeBlock(n)} />
+              <BlockGutter
+                editor={editor}
+                host={streamEl}
+                disabled={locked}
+                active={activeBlock}
+                focusSeq={focusSeq}
+                onActive={setActiveBlock}
+                onMove={moveActive}
+                onExit={exitBlocks}
+                onEdit={(n) => {
+                  setActiveBlock(null)
+                  composerApi.current?.startEdit(n)
+                }}
+                onRemove={(n) => {
+                  setActiveBlock(null)
+                  composerApi.current?.removeBlock(n)
+                  composerApi.current?.focus()
+                }}
+              />
             </div>
-            <Composer editor={editor} disabledReason={lockedReason} apiRef={composerApi} />
+            <Composer editor={editor} disabledReason={lockedReason} apiRef={composerApi} draftKey={s.postId ?? 'new'} onDirtyChange={setDraftDirty} onSelectBlock={moveActive} />
           </div>
           {s.view === 'MARKDOWN' && (
             <div className="a02-md">
@@ -406,7 +461,6 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           )}
           {s.view === 'PREVIEW' && <PreviewPane source={previewSource} />}
         </div>
-      )}
 
       {s.dialog && (
         <SessionDialog

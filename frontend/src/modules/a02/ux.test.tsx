@@ -150,7 +150,7 @@ describe('A02 composer replaces the toolbar', () => {
     await screen.findByLabelText('제목')
     expect(screen.queryByRole('toolbar')).toBeNull()
     expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
-    expect(screen.getByRole('textbox', { name: '블록 입력' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '블록 입력' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '파일 첨부' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '블록 추가' })).toBeInTheDocument()
   })

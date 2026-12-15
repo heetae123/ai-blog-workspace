@@ -20,7 +20,7 @@ export function blockCount(editor: Editor): number {
 }
 
 /** Start offset of the top-level block `n` (1-based). */
-function offsetOf(editor: Editor, n: number): number {
+export function blockOffset(editor: Editor, n: number): number {
   let pos = 0
   for (let i = 0; i < n - 1; i += 1) pos += editor.state.doc.child(i).nodeSize
   return pos
@@ -51,7 +51,7 @@ export function insertBlocks(editor: Editor, nodes: DocNode[], after: number | n
   const target = empty ? 0 : after === null ? count : after
   let tr = state.tr
   if (empty) tr = tr.replaceWith(0, state.doc.content.size, Fragment.from(pm))
-  else tr = tr.insert(offsetOf(editor, target + 1), Fragment.from(pm))
+  else tr = tr.insert(blockOffset(editor, target + 1), Fragment.from(pm))
   commit(editor, tr.scrollIntoView())
   return target + 1
 }
@@ -59,7 +59,7 @@ export function insertBlocks(editor: Editor, nodes: DocNode[], after: number | n
 export function replaceBlock(editor: Editor, n: number, nodes: DocNode[]): void {
   const pm = check(editor, nodes)
   const node = editor.state.doc.child(n - 1)
-  const from = offsetOf(editor, n)
+  const from = blockOffset(editor, n)
   const tr = editor.state.tr.replaceWith(from, from + node.nodeSize, Fragment.from(pm))
   // Keep the document valid: a post never ends up with zero blocks.
   commit(editor, tr)
@@ -72,7 +72,7 @@ function ensureNotEmpty(editor: Editor): void {
 
 export function deleteBlock(editor: Editor, n: number): void {
   const node = editor.state.doc.child(n - 1)
-  const from = offsetOf(editor, n)
+  const from = blockOffset(editor, n)
   commit(editor, editor.state.tr.delete(from, from + node.nodeSize))
   ensureNotEmpty(editor)
 }
@@ -81,7 +81,7 @@ export function deleteBlock(editor: Editor, n: number): void {
 export function moveBlock(editor: Editor, n: number, m: number): void {
   if (n === m) return
   const node = editor.state.doc.child(n - 1)
-  const from = offsetOf(editor, n)
+  const from = blockOffset(editor, n)
   let tr = editor.state.tr.delete(from, from + node.nodeSize)
   // After removing block n the remaining blocks are 1..count-1; the node goes in front of block m (or at the end).
   let at = 0
@@ -112,9 +112,21 @@ export function blockAt(editor: Editor, pos: number): number | null {
 /** DOM element of block `n`, for measuring and scrolling. */
 export function blockDom(editor: Editor, n: number): HTMLElement | null {
   try {
-    const dom = editor.view.nodeDOM(offsetOf(editor, n))
+    const dom = editor.view.nodeDOM(blockOffset(editor, n))
     return dom instanceof HTMLElement ? dom : null
   } catch {
     return null
   }
+}
+
+/** 1-based number of the block that starts exactly at `offset`, or null when no block starts there. */
+export function blockNumberAt(editor: Editor, offset: number): number | null {
+  if (isEmptyStream(editor)) return null
+  let pos = 0
+  const { doc } = editor.state
+  for (let i = 0; i < doc.childCount; i += 1) {
+    if (pos === offset) return i + 1
+    pos += doc.child(i).nodeSize
+  }
+  return null
 }

@@ -14,11 +14,11 @@ export const COMMANDS: CommandDef[] = [
   { name: '/삭제', usage: '/삭제 N', desc: 'N번 블록을 지웁니다', aliases: ['delete', 'del'] },
   { name: '/이동', usage: '/이동 N M', desc: 'N번 블록을 M번 자리로 옮깁니다', aliases: ['move'] },
   { name: '/뒤에', usage: '/뒤에 N', desc: '다음 메시지를 N번 블록 뒤에 넣습니다', aliases: ['after'] },
-  { name: '/py', usage: '/py 코드', desc: 'Python 코드 블록 (실행하지 않고 보여 줍니다)', kbd: 'Ctrl+Shift+P', aliases: ['python', '파이썬'] },
-  { name: '/code', usage: '/code [언어]', desc: '다른 언어 코드 블록', kbd: 'Ctrl+Shift+C', aliases: ['코드'] },
-  { name: '/h2', usage: '/h2 제목', desc: '소제목 (제목 2)', kbd: 'Ctrl+Alt+2', aliases: ['소제목'] },
-  { name: '/h3', usage: '/h3 제목', desc: '작은 소제목 (제목 3)', aliases: [] },
-  { name: '/수식', usage: '/수식 LaTeX', desc: '수식 블록 (LaTeX)', kbd: 'Ctrl+Shift+M', aliases: ['math', 'latex'] },
+  { name: '/py', usage: '/py 코드', desc: 'Python 코드 블록 (실행하지 않고 보여 줍니다)', kbd: 'Alt+P', aliases: ['python', '파이썬'] },
+  { name: '/code', usage: '/code [언어]', desc: '다른 언어 코드 블록', kbd: 'Alt+C', aliases: ['코드'] },
+  { name: '/h2', usage: '/h2 제목', desc: '소제목 (제목 2)', kbd: 'Alt+2', aliases: ['소제목'] },
+  { name: '/h3', usage: '/h3 제목', desc: '작은 소제목 (제목 3)', kbd: 'Alt+3', aliases: [] },
+  { name: '/수식', usage: '/수식 LaTeX', desc: '수식 블록 (LaTeX)', kbd: 'Alt+M', aliases: ['math', 'latex'] },
   { name: '/표', usage: '/표', desc: '2×2 표 틀을 입력창에 불러옵니다', aliases: ['table'] },
   { name: '/도식', usage: '/도식 Mermaid', desc: 'Mermaid 도식 블록', aliases: ['mermaid', 'diagram'] },
 ]
@@ -26,7 +26,7 @@ export const COMMANDS: CommandDef[] = [
 export const TABLE_TEMPLATE = '| 제목 1 | 제목 2 |\n| --- | --- |\n| 내용 | 내용 |'
 
 /** Text typed by the keyboard shortcuts. */
-export const SHORTCUT_PREFIX = { py: '/py ', code: '/code ', h2: '/h2 ', math: '/수식 ' } as const
+export const SHORTCUT_PREFIX = { py: '/py ', code: '/code ', h2: '/h2 ', h3: '/h3 ', math: '/수식 ' } as const
 
 /** The popup is open while the input is a single "/word" (no space yet). */
 export function popupQuery(text: string): string | null {
@@ -72,12 +72,15 @@ const NEEDS_BODY: Record<string, string> = {
 }
 
 /** Turns what was typed into Markdown (or a block command). Messages that do not start with "/" are plain Markdown. */
-export function interpret(raw: string): Interpreted {
+export function interpret(raw: string, editing = false): Interpreted {
   const text = raw.replace(/\s+$/, '')
+  // While a block is being edited the text is the block's Markdown: never a command.
+  if (editing) return { kind: 'markdown', markdown: text }
   const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text)
   if (!m) return { kind: 'markdown', markdown: text }
   const def = findCommand(m[1])
-  if (!def) return { kind: 'error', text: `'/${m[1]}'은(는) 없는 명령입니다. /를 입력하면 명령 목록이 나옵니다.` }
+  // "/etc/hosts 파일은 …" is not a command: it is written as Markdown.
+  if (!def) return { kind: 'markdown', markdown: text }
   const body = (m[2] ?? '').replace(/^\s+|\s+$/g, '')
   const args = body === '' ? [] : body.split(/\s+/)
   switch (def.name) {
@@ -99,9 +102,11 @@ export function interpret(raw: string): Interpreted {
     case '/py':
       return { kind: 'markdown', markdown: fence(body, 'python') }
     case '/code': {
-      // "/code ts" + new line + code: the first line is the language when it is a single word followed by more lines.
-      const nl = body.indexOf('\n')
-      if (nl > 0 && /^[A-Za-z][\w+#.-]*$/.test(body.slice(0, nl).trim())) return { kind: 'markdown', markdown: fence(body.slice(nl + 1), body.slice(0, nl).trim()) }
+      // The language is the one word on the command's own line ("/code ts" + new line + code); never taken from the body.
+      const line = /^\/\S+[ \t]*([^\n]*)(?:\n([\s\S]*))?$/.exec(text)
+      const first = (line?.[1] ?? '').trim()
+      const rest = (line?.[2] ?? '').replace(/\s+$/, '')
+      if (rest.trim() !== '' && /^[A-Za-z][\w+#.-]*$/.test(first)) return { kind: 'markdown', markdown: fence(rest.replace(/^\n+/, ''), first) }
       return { kind: 'markdown', markdown: fence(body, '') }
     }
     case '/h2':

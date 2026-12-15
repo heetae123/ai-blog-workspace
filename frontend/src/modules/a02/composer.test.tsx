@@ -16,6 +16,7 @@ beforeEach(() => {
   Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList
   Range.prototype.getBoundingClientRect = () => rect as DOMRect
   window.localStorage.clear()
+  window.sessionStorage.clear()
   setRecoveryStoreOverride(new MemoryRecoveryStore())
 })
 afterEach(() => {
@@ -36,12 +37,12 @@ function api(extra: Record<string, unknown> = {}, post: Parameters<typeof postFi
 
 async function open() {
   const view = renderApp({ path: `/posts/${POST_ID}/edit` })
-  const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '블록 입력' })
+  const box = await screen.findByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
   return { box, user: userEvent.setup(), view }
 }
 const blocks = () => Array.from(document.querySelectorAll('.a02-prose > *')).map((el) => el.textContent ?? '')
 const send = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
-  await user.type(screen.getByRole('textbox', { name: '블록 입력' }), `${text}{Enter}`)
+  await user.type(screen.getByRole('combobox', { name: '블록 입력' }), `${text}{Enter}`)
 }
 const lastPut = (d: ReturnType<typeof api>) => JSON.stringify(d.puts[d.puts.length - 1]?.document)
 async function saved(d: ReturnType<typeof api>, user: ReturnType<typeof userEvent.setup>) {
@@ -66,7 +67,7 @@ describe('chat-style composer', () => {
   it('an empty post shows the guide and the first message replaces the empty paragraph', async () => {
     installDraftApi(loggedInApi())
     renderApp({ path: '/posts/new' })
-    const box = await screen.findByRole('textbox', { name: '블록 입력' })
+    const box = await screen.findByRole('combobox', { name: '블록 입력' })
     expect(screen.getByTestId('a02-empty-guide')).toHaveTextContent('아래 입력창에 쓰고 Enter를 누르면 블록이 추가됩니다.')
     await userEvent.setup().type(box, '첫 블록{Enter}')
     await waitFor(() => expect(blocks()).toEqual(['첫 블록']))
@@ -250,9 +251,6 @@ describe('chat-style composer', () => {
     await user.clear(box)
     await user.type(box, '/이동 1 5{Enter}')
     expect(await screen.findByTestId('a02-notice')).toHaveTextContent('5번 블록이 없습니다')
-    await user.clear(box)
-    await user.type(box, '/없는명령 x{Enter}')
-    expect(await screen.findByTestId('a02-notice')).toHaveTextContent('없는 명령')
     expect(blocks()).toEqual(['안녕'])
     expect(d.puts).toHaveLength(0)
   })
@@ -284,18 +282,226 @@ describe('chat-style composer', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
-  it('keyboard shortcuts start the wrapper commands', async () => {
+  it('Alt shortcuts start the wrapper commands; Ctrl+Alt (AltGr) and Ctrl+Shift do not', async () => {
     api()
     const { box, user } = await open()
     await user.click(box)
+    const cases: [KeyboardEventInit & { code: string }, string][] = [
+      [{ key: 'p', code: 'KeyP', altKey: true }, '/py '],
+      [{ key: 'c', code: 'KeyC', altKey: true }, '/code '],
+      [{ key: '2', code: 'Digit2', altKey: true }, '/h2 '],
+      [{ key: '3', code: 'Digit3', altKey: true }, '/h3 '],
+      [{ key: 'm', code: 'KeyM', altKey: true }, '/수식 '],
+    ]
+    for (const [init, want] of cases) {
+      fireEvent.keyDown(box, init)
+      expect(box).toHaveValue(want)
+      await user.clear(box)
+    }
+    fireEvent.keyDown(box, { key: '2', code: 'Digit2', altKey: true, ctrlKey: true })
     fireEvent.keyDown(box, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
-    expect(box).toHaveValue('/py ')
+    expect(box).toHaveValue('')
+  })
+
+  it('shows the Alt shortcuts in the command list', async () => {
+    api()
+    const { box, user } = await open()
+    await user.type(box, '/')
+    const list = await screen.findByRole('listbox', { name: '명령' })
+    expect(list.textContent).toContain('Alt+P')
+    expect(list.textContent).not.toContain('Ctrl+Shift')
+  })
+
+  it('the input is a combobox wired to the command list', async () => {
+    api()
+    const { box, user } = await open()
+    expect(box).toHaveAttribute('aria-expanded', 'false')
+    expect(box).toHaveAttribute('aria-autocomplete', 'list')
+    await user.type(box, '/')
+    expect(box).toHaveAttribute('aria-expanded', 'true')
+    const listbox = await screen.findByRole('listbox')
+    expect(box.getAttribute('aria-controls')).toBe(listbox.id)
+    expect(document.getElementById(box.getAttribute('aria-activedescendant') ?? '')).not.toBeNull()
+  })
+
+  it('the block numbers are hidden from screen readers', async () => {
+    api()
+    await open()
+    for (const n of screen.getAllByTestId('a02-block-number')) expect(n).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('Alt+ArrowUp picks the last block and focuses its 수정/삭제 buttons; Esc returns to the composer', async () => {
+    api()
+    const { box, user } = await open()
+    await user.type(box, '{Alt>}{ArrowUp}{/Alt}')
+    const edit = await screen.findByRole('button', { name: '1번 블록 수정' })
+    await waitFor(() => expect(edit).toHaveFocus())
+    expect(screen.getByRole('button', { name: '1번 블록 삭제' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(box).toHaveFocus()
+    expect(screen.queryByRole('button', { name: '1번 블록 수정' })).toBeNull()
+  })
+
+  it('a message starting with / that is not a command is written as a paragraph', async () => {
+    const d = api()
+    const { box, user } = await open()
+    await user.type(box, '/etc/hosts 파일은 이름 풀이에 쓴다{Enter}')
+    await waitFor(() => expect(blocks()).toEqual(['안녕', '/etc/hosts 파일은 이름 풀이에 쓴다']))
+    await saved(d, user)
+    expect(lastPut(d)).toContain('/etc/hosts')
+  })
+
+  it('while editing, a leading / is never a command', async () => {
+    api()
+    const { box, user } = await open()
+    await send(user, '둘째')
+    await waitFor(() => expect(blocks()).toHaveLength(2))
+    await user.type(box, '{ArrowUp}')
     await user.clear(box)
-    fireEvent.keyDown(box, { key: '2', code: 'Digit2', ctrlKey: true, altKey: true })
-    expect(box).toHaveValue('/h2 ')
+    await user.type(box, '/삭제 1{Enter}')
+    await waitFor(() => expect(blocks()).toEqual(['안녕', '/삭제 1']))
+  })
+
+  it('/code keeps a multi-line body: only the command line can name the language', async () => {
+    const d = api()
+    const { box, user } = await open()
+    await user.type(box, '/code{Shift>}{Enter}{/Shift}ts{Shift>}{Enter}{/Shift}const a = 1{Enter}')
+    await waitFor(() => expect(blocks()).toHaveLength(2))
+    await saved(d, user)
+    const put = lastPut(d)
+    expect(put).toContain('ts\\nconst a = 1')
+    expect(put).not.toContain('"language":"ts"')
+  })
+
+  it('Esc twice: changed text is kept on the first Esc, an untouched edit cancels at once', async () => {
+    api()
+    const { box, user } = await open()
+    await user.type(box, '{ArrowUp}')
+    await user.keyboard('{Escape}')
+    expect(box).toHaveValue('')
+    expect(screen.queryByText(/수정 중/)).toBeNull()
+    await user.type(box, '{ArrowUp}')
+    await user.type(box, ' 고침')
+    await user.keyboard('{Escape}')
+    expect(box).toHaveValue('안녕 고침')
+    expect(screen.getByText(/고친 내용이 있습니다/)).toBeInTheDocument()
+    expect(screen.getByText(/수정 중/)).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(box).toHaveValue('')
+    expect(screen.queryByText(/수정 중/)).toBeNull()
+  })
+
+  it('the edit target follows the block: deleting an earlier block re-maps N', async () => {
+    api()
+    const { box, user } = await open()
+    await send(user, 'B')
+    await send(user, 'C')
+    await waitFor(() => expect(blocks()).toEqual(['안녕', 'B', 'C']))
+    await user.type(box, '/수정 3{Enter}')
+    expect(screen.getByText('3번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+    await user.type(box, '{Alt>}{ArrowUp}{ArrowUp}{ArrowUp}{/Alt}')
+    await user.click(await screen.findByRole('button', { name: '1번 블록 삭제' }))
+    await waitFor(() => expect(blocks()).toEqual(['B', 'C']))
+    expect(screen.getByText('2번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+    expect(box).toHaveValue('C')
     await user.clear(box)
-    fireEvent.keyDown(box, { key: 'M', code: 'KeyM', ctrlKey: true, shiftKey: true })
-    expect(box).toHaveValue('/수식 ')
+    await user.type(box, 'C2{Enter}')
+    await waitFor(() => expect(blocks()).toEqual(['B', 'C2']))
+  })
+
+  it('deleting the block under edit cancels the mode but keeps the typed text', async () => {
+    api()
+    const { box, user } = await open()
+    await send(user, 'B')
+    await waitFor(() => expect(blocks()).toHaveLength(2))
+    await user.type(box, '/수정 2{Enter}')
+    await user.type(box, ' 고침')
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    await user.click(await screen.findByRole('button', { name: '2번 블록 삭제' }))
+    await waitFor(() => expect(blocks()).toEqual(['안녕']))
+    expect(screen.queryByText(/수정 중/)).toBeNull()
+    expect(box).toHaveValue('B 고침')
+    expect(screen.getByText(/취소했습니다/)).toBeInTheDocument()
+  })
+
+  it('undo from an empty composer says what was undone', async () => {
+    api()
+    const { box, user } = await open()
+    await send(user, '곧 취소')
+    await waitFor(() => expect(blocks()).toHaveLength(2))
+    await user.type(box, '{Control>}z{/Control}')
+    await waitFor(() => expect(blocks()).toEqual(['안녕']))
+    expect(await screen.findByText(/블록 변경을 되돌렸습니다|마지막 변경을 되돌렸습니다/)).toBeInTheDocument()
+    await user.type(box, '{Control>}z{/Control}')
+    expect(await screen.findByText('되돌릴 변경이 없습니다.')).toBeInTheDocument()
+  })
+
+  it('files dropped on the composer are uploaded as chips and the browser is told not to open them', async () => {
+    const d = api({ 'POST /assets': { status: 202, body: { id: ASSET_ID, title: '그림', file_name: 'drop.png', kind: 'IMAGE', mime: 'image/png', size: 1, hash: 'h', width: 1, height: 1, state: 'PENDING', job_id: null } } })
+    const { box } = await open()
+    const wrap = box.closest('.a02-composer-wrap') as HTMLElement
+    const file = new File(['x'], 'drop.png', { type: 'image/png' })
+    const over = fireEvent.dragOver(wrap, { dataTransfer: { types: ['Files'], files: [file] } })
+    expect(over).toBe(false)
+    const dropped = fireEvent.drop(wrap, { dataTransfer: { types: ['Files'], files: [file] } })
+    expect(dropped).toBe(false)
+    await screen.findByText('drop.png')
+    await waitFor(() => expect(d.api.count('POST /assets')).toBe(1))
+  })
+
+  it('the draft survives a conflict screen (composer stays mounted) and a remount', async () => {
+    const d = api()
+    const { box, user, view } = await open()
+    await user.type(box, '쓰다 만 글')
+    expect(box).toHaveValue('쓰다 만 글')
+    view.unmount()
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    const again = await screen.findByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
+    expect(again).toHaveValue('쓰다 만 글')
+    expect(d.puts).toHaveLength(0)
+    // Sending clears the stored draft.
+    await userEvent.setup().type(again, '{Enter}')
+    await waitFor(() => expect(blocks()).toEqual(['안녕', '쓰다 만 글']))
+    expect(window.sessionStorage.getItem(`a02:composer-draft:${POST_ID}`)).toBeNull()
+  })
+
+  it('an edit in progress is restored after a remount while the block is unchanged', async () => {
+    api()
+    const { box, user, view } = await open()
+    await user.type(box, '{ArrowUp}')
+    await user.type(box, ' 더')
+    view.unmount()
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    const again = await screen.findByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
+    expect(again).toHaveValue('안녕 더')
+    expect(await screen.findByText('1번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+  })
+
+  it('an unsent draft marks the screen as having unsaved changes (beforeunload)', async () => {
+    api()
+    const { box, user } = await open()
+    const ev = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(ev)
+    expect(ev.defaultPrevented).toBe(false)
+    await user.type(box, '미전송')
+    const ev2 = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(ev2)
+    expect(ev2.defaultPrevented).toBe(true)
+  })
+
+  it('a stale edit is cancelled when the editor is rebuilt (Markdown round trip) and the text is kept', async () => {
+    api()
+    const { box, user } = await open()
+    await user.type(box, '{ArrowUp}')
+    expect(screen.getByText(/수정 중/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Markdown' }))
+    await user.type(await screen.findByLabelText('Markdown 원문'), ' 추가')
+    await user.click(screen.getByRole('button', { name: '편집' }))
+    await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })).toBeInTheDocument())
+    const after = screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
+    await waitFor(() => expect(screen.queryByText(/수정 중/)).toBeNull())
+    expect(after).toHaveValue('안녕')
+    expect(screen.getByTestId('a02-notice').textContent).toMatch(/취소했습니다/)
   })
 
   it('a pasted image is uploaded, shown as a chip and sent as an image block', async () => {
@@ -329,7 +535,7 @@ describe('chat-style composer', () => {
   it('a read-only post disables the composer with a reason', async () => {
     api({}, { trashed: true })
     renderApp({ path: `/posts/${POST_ID}/edit` })
-    const box = await screen.findByRole('textbox', { name: '블록 입력' })
+    const box = await screen.findByRole('combobox', { name: '블록 입력' })
     expect(box).toBeDisabled()
     expect(screen.getByRole('button', { name: '블록 추가' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '파일 첨부' })).toBeDisabled()

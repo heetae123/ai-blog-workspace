@@ -18,7 +18,7 @@ export async function connectProvider(page: Page, provider: 'Google Drive' | 'Gi
 
 /** The chat-style composer at the bottom of the editor: the post is written by sending messages (blocks). */
 export function composer(page: Page) {
-  return page.getByRole('textbox', { name: '블록 입력' })
+  return page.getByRole('combobox', { name: '블록 입력' })
 }
 
 /** Types `text` into the composer and presses Enter; the text becomes one or more blocks (commands such as "/py code" work too). */

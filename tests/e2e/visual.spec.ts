@@ -59,7 +59,7 @@ for (const screen of SCREENS) {
     await settle(page)
     if (screen.name === 'editor') {
       // The chat-style composer stays at the bottom, inside the viewport width.
-      await expect(page.getByRole('textbox', { name: '블록 입력' })).toBeVisible()
+      await expect(page.getByRole('combobox', { name: '블록 입력' })).toBeVisible()
       await expect(page.getByTestId('a02-block-number').first()).toBeVisible()
     }
     const dir = path.join(SHOT_ROOT, info.project.name)

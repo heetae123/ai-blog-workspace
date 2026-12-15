@@ -125,7 +125,7 @@ export const UPLOAD_ERRORS: Record<string, string> = {
   A06_LIMIT_EXCEEDED: '보관할 수 있는 자산 한도를 넘었습니다.',
 }
 
-export const COMPOSER_HINT = 'Enter 블록으로 추가 · Shift+Enter 줄바꿈 · / 명령 · ↑ 마지막 블록 수정 · Ctrl+V 이미지 붙여넣기'
+export const COMPOSER_HINT = 'Enter 블록으로 추가 · Shift+Enter 줄바꿈 · / 명령 · ↑ 마지막 블록 수정 · Alt+↑ 블록 고르기 · Ctrl+V 이미지 붙여넣기'
 
 export function uploadErrorText(err: unknown): string {
   if (err instanceof ApiError) return UPLOAD_ERRORS[err.code] ?? err.message ?? errorMessage(err)

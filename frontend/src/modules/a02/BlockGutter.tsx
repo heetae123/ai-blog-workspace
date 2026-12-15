@@ -15,14 +15,22 @@ interface Props {
   /** The element the overlay is positioned in (the stream box). */
   host: HTMLElement | null
   disabled: boolean
+  /** Block whose 수정/삭제 buttons are shown (pointer, tap, or Alt+Up/Down). Controlled by the screen. */
+  active: number | null
+  onActive: (n: number | null) => void
+  /** Changes when the keyboard asks to move focus onto the active block's buttons. */
+  focusSeq: number
+  onMove: (delta: number) => void
+  onExit: () => void
   onEdit: (n: number) => void
   onRemove: (n: number) => void
 }
 
-export function BlockGutter({ editor, host, disabled, onEdit, onRemove }: Props) {
+export function BlockGutter({ editor, host, disabled, active: activeProp, onActive, focusSeq, onMove, onExit, onEdit, onRemove }: Props) {
   const count = useBlockCount(editor)
   const [slots, setSlots] = useState<Slot[]>([])
-  const [activeN, setActive] = useState<number | null>(null)
+  const setActive = onActive
+  const actions = useRef<HTMLDivElement>(null)
   const last = useRef('')
 
   const measure = useCallback(() => {
@@ -86,20 +94,36 @@ export function BlockGutter({ editor, host, disabled, onEdit, onRemove }: Props)
       host.removeEventListener('pointerdown', point)
       host.removeEventListener('pointerleave', leave)
     }
-  }, [host])
+  }, [host, setActive])
 
-  const active = activeN !== null && activeN <= count ? activeN : null
+  useEffect(() => {
+    if (focusSeq > 0) actions.current?.querySelector('button')?.focus()
+  }, [focusSeq])
+
+  const active = activeProp !== null && activeProp <= count ? activeProp : null
   const activeSlot = active !== null ? slots[active - 1] : undefined
   return (
     <div className="a02-gutter">
       {Array.from({ length: count }, (_, i) => (
-        <span key={i} className={`a02-blk-num${active === i + 1 ? ' is-active' : ''}`} style={{ top: slots[i]?.top ?? 0 }} data-testid="a02-block-number">
+        <span key={i} aria-hidden="true" className={`a02-blk-num${active === i + 1 ? ' is-active' : ''}`} style={{ top: slots[i]?.top ?? 0 }} data-testid="a02-block-number">
           #{i + 1}
         </span>
       ))}
       {active !== null && activeSlot && <div className="a02-blk-hl" style={{ top: activeSlot.top, height: activeSlot.height }} aria-hidden="true" />}
       {active !== null && !disabled && (
-        <div className="a02-blk-actions" role="group" aria-label={`${active}번 블록 작업`} style={{ top: Math.max(0, (activeSlot?.top ?? 0) + Math.round(((activeSlot?.height ?? 44) - 44) / 2)) }}>
+        <div
+          ref={actions}
+          className="a02-blk-actions"
+          role="group"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              onExit()
+            } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+              e.preventDefault()
+              onMove(e.key === 'ArrowUp' ? -1 : 1)
+            }
+          }} aria-label={`${active}번 블록 작업 (Esc로 입력창으로 돌아가기)`} style={{ top: Math.max(0, (activeSlot?.top ?? 0) + Math.round(((activeSlot?.height ?? 44) - 44) / 2)) }}>
           <button type="button" className="btn a02-blk-btn" aria-label={`${active}번 블록 수정`} onClick={() => onEdit(active)}>
             수정
           </button>
