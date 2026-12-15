@@ -23,9 +23,7 @@ test('편집기 미리보기: Mermaid와 KaTeX가 CSP 아래에서 그려진다'
 
   await uiLogin(page, me)
   await page.goto(`/posts/${post.id}/edit`)
-  // DEFECT E2E-D6 (mobile 390px): the right panel "글 정보" opens over the editor and covers the mode buttons.
-  const closePanel = page.getByRole('button', { name: '닫기', exact: true })
-  if (info.project.name === 'mobile' && (await closePanel.first().waitFor({ timeout: 8_000 }).then(() => true, () => false))) await closePanel.first().click()
+  // The right panel "글 정보" starts closed on the editor (it opens from the ⋯ menu), so nothing covers the bar on phones.
   // The post is written through the composer: a paragraph with inline math, a display-math block and a Mermaid block.
   await sendBlock(page, '인라인 수식 $E=mc^2$ 입니다.')
   await sendBlock(page, '/수식 \\int_0^1 x^2 dx = \\frac{1}{3}')

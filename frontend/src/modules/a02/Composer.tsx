@@ -14,6 +14,10 @@ export interface ComposerApi {
   startEdit: (n: number) => void
   removeBlock: (n: number) => void
   addFiles: (files: File[]) => void
+  /** Puts `text` (a command prefix such as "/h2 ") into an empty input and focuses it; a draft already typed is kept. */
+  prefill: (text: string) => void
+  /** Opens the file picker (the "+" button). */
+  openPicker: () => void
   /** Drops the unsent draft (text, files, edit target): "저장하지 않고 이동". */
   discardDraft: () => void
 }
@@ -317,9 +321,14 @@ export function Composer({ editor, disabledReason, apiRef, draftKey, onDirtyChan
       startEdit: (n) => startEdit(n, false),
       removeBlock: (n) => void removeBlock(n),
       addFiles,
+      prefill: (t) => {
+        if (text === '') change(t)
+        focusEnd()
+      },
+      openPicker: () => picker.current?.click(),
       discardDraft,
     }),
-    [startEdit, removeBlock, addFiles, discardDraft],
+    [startEdit, removeBlock, addFiles, discardDraft, text, change, focusEnd],
   )
 
   const send = () => {

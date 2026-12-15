@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorBody, loggedInApi, renderApp } from '../../test/harness'
 import { MemoryRecoveryStore, setRecoveryStoreOverride } from './recovery'
-import { ASSET_ID, hashOfText, installDraftApi, POST_ID, postFixture, snapshotFixture, textDoc } from './testkit'
+import { ASSET_ID, clickMenuItem, hashOfText, installDraftApi, POST_ID, postFixture, snapshotFixture, textDoc } from './testkit'
 
 let store: MemoryRecoveryStore
 // The route chunk (Tiptap, lowlight) is large: load it once so the tests do not race the lazy import.
@@ -86,7 +86,7 @@ describe('A02 editor page', () => {
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByLabelText('제목')
-    await user.click(screen.getByRole('button', { name: '중요 버전으로 지정' }))
+    await clickMenuItem(user, '중요 버전으로 지정')
     expect(screen.getByText(/남기지 않은 중간 상태는 나중에 복원할 수 없습니다/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '지정' }))
     await waitFor(() => expect(d.api.count(`POST /posts/${POST_ID}/versions`)).toBe(1))
@@ -118,7 +118,7 @@ describe('A02 editor page', () => {
     api()
     renderApp({ path: `/posts/${POST_ID}/edit` })
     await screen.findByLabelText('제목')
-    for (const name of ['편집', 'Markdown', '미리보기']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['미리보기', '발행', '더 보기']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
     expect(screen.getByTestId('a02-save-status').textContent).toContain('저장됨')
     expect(screen.queryByRole('button', { name: /병합|분할/ })).toBeNull()
   })

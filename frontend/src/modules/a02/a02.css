@@ -9,55 +9,150 @@
   overflow-wrap: anywhere;
 }
 
-.a02-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
+/* ---- slim sticky top bar ---- */
 
-.a02-back {
-  margin: 0;
+.a02-topbar {
+  position: sticky;
+  top: var(--ws-header-h, 56px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 56px;
+  /* Bleeds over the shell's main padding so scrolled blocks never show above the bar. */
+  margin: -24px -24px 0;
+  padding: 6px 24px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
 
 .a02-title {
-  width: 100%;
-  min-height: 52px;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
 }
 
-.a02-bar {
+.a02-title::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.a02-title:hover:not(:read-only) {
+  border-color: var(--border);
+}
+
+.a02-title:focus-visible {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.a02-barend {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 8px 16px;
+  gap: 8px;
 }
 
-.a02-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.a02-pill {
+  border-radius: 999px;
+  padding: 0 16px;
+  white-space: nowrap;
 }
 
-.a02-tab.is-active {
-  background: var(--nav-active-bg);
-  color: var(--nav-active-text);
-  border-color: var(--primary);
-  font-weight: 700;
+.a02-more {
+  position: relative;
+}
+
+.a02-more-btn {
+  border-radius: 999px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.a02-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+}
+
+.a02-menu-item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  word-break: keep-all;
+}
+
+.a02-menu-item:hover:not(:disabled),
+.a02-menu-item:focus-visible {
+  background: var(--muted-bg);
+}
+
+.a02-menu-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.a02-menu-item:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.a02-menu-sep {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--border);
+}
+
+.a02-metapanel {
+  padding: 8px 0;
+}
+
+.a02-metapanel[hidden] {
+  display: none;
 }
 
 .a02-status {
-  margin: 0;
-  flex: 1 1 200px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 40%;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.85rem;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .a02-status-ok {
@@ -86,14 +181,9 @@
 }
 
 .a02-status-note {
-  display: block;
+  margin-left: 8px;
   font-weight: 400;
   color: var(--text-muted);
-}
-
-.a02-save {
-  border-color: var(--primary);
-  font-weight: 600;
 }
 
 .a02-publish {
@@ -101,12 +191,8 @@
 }
 
 .a02-publish[aria-disabled='true'] {
-  opacity: 0.6;
+  opacity: 0.7;
   cursor: not-allowed;
-}
-
-.a02-publish-reason {
-  margin: 0;
 }
 
 .a02-meta {
@@ -179,12 +265,6 @@
 .a02-meta-status {
   flex-basis: 100%;
   margin: 0;
-}
-
-.a02-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* The editor page fills the screen height so the composer sits at the bottom of the screen, as in a chat app. */
@@ -858,14 +938,23 @@
   min-width: 0;
 }
 
+/* Blocks flow on the page background; stream and composer share one centered column (768px of text plus the number gutter). */
+.a02-rich {
+  --a02-gutter: 56px;
+}
+
 .a02-stream {
   position: relative;
   flex: 1;
+  width: 100%;
+  max-width: calc(768px + var(--a02-gutter));
   min-width: 0;
-  padding: 8px 8px 16px 56px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  margin-inline: auto;
+  padding: 8px 0 16px var(--a02-gutter);
+}
+
+.a02-rich.is-empty .a02-stream {
+  display: none;
 }
 
 .a02-stream .a02-prose > * {
@@ -878,15 +967,42 @@
   border-radius: 8px;
 }
 
-.a02-guide {
-  padding: 28px 14px;
-  color: var(--text-muted);
+.a02-empty {
+  width: 100%;
+  max-width: 768px;
+  margin-inline: auto;
+  padding: 0 0 12px;
   text-align: center;
+}
+
+.a02-empty-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.3;
   word-break: keep-all;
 }
 
-.a02-guide p {
-  margin: 4px 0;
+/* Empty post: heading, composer and quick buttons sit in the vertical middle, like a new chat. */
+.a02-rich.is-empty {
+  justify-content: center;
+  padding-bottom: 10vh;
+}
+
+.a02-rich.is-empty .a02-composer-wrap {
+  position: static;
+  background: transparent;
+}
+
+.a02-quick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 768px;
+  margin-inline: auto;
 }
 
 .a02-gutter {
@@ -898,7 +1014,7 @@
 
 .a02-blk-num {
   position: absolute;
-  left: 6px;
+  left: 0;
   width: 44px;
   margin-top: 14px;
   color: var(--text-muted);
@@ -915,11 +1031,10 @@
 
 .a02-blk-hl {
   position: absolute;
-  left: 52px;
-  right: 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  left: calc(var(--a02-gutter) - 4px);
+  right: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .a02-blk-actions {
@@ -948,10 +1063,18 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
+  max-width: calc(768px + var(--a02-gutter));
   min-width: 0;
-  padding: 10px 0 12px;
+  margin-inline: auto;
+  padding: 10px 0 12px var(--a02-gutter);
   background: var(--bg);
   word-break: keep-all;
+}
+
+.a02-rich.is-empty .a02-composer-wrap {
+  max-width: 768px;
+  padding-left: 0;
 }
 
 .a02-cbar {
@@ -1190,16 +1313,39 @@
 }
 
 @media (max-width: 640px) {
-  .a02-stream {
-    padding-left: 40px;
+  .a02-rich {
+    --a02-gutter: 40px;
+  }
+  .a02-composer-wrap {
+    padding-left: 0;
   }
   .a02-blk-num {
     left: 0;
     width: 34px;
     font-size: 0.68rem;
   }
-  .a02-blk-hl {
-    left: 36px;
+  .a02-empty-title {
+    font-size: 1.4rem;
+  }
+  .a02-topbar {
+    margin: -16px -12px 0;
+    padding: 6px 12px;
+    gap: 4px;
+  }
+  .a02-barend {
+    gap: 4px;
+  }
+  .a02-pill {
+    padding: 0 12px;
+  }
+  /* The save status stays in the accessibility tree but gives its room to the title. */
+  .a02-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    max-width: none;
+    margin: -1px;
+    clip: rect(0 0 0 0);
   }
   .a02-chip-name {
     max-width: 130px;
@@ -1219,18 +1365,4 @@
   background: var(--surface);
   color: var(--text);
   font: inherit;
-}
-
-/* Phones: post info and less used actions fold under one summary. */
-.a02-meta-fold > summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.a02-meta-fold[open] > summary {
-  margin-bottom: 8px;
 }

@@ -3,7 +3,7 @@ import { Api } from './support/api'
 import { cred, who } from './support/env'
 import { seedFakeRepo } from './global-setup'
 import { makePng } from './support/png'
-import { connectProvider, sendBlock, sendFile, stream, uiLogin } from './support/ui'
+import { clickMoreMenuItem, connectProvider, sendBlock, sendFile, stream, uiLogin } from './support/ui'
 
 /** Contract 21.8: the core journey through real state transitions, UI first, API only to read or fetch ids. */
 test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
@@ -45,7 +45,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
   await test.step('3 이미지 올리기', async () => {
     await sendFile(page, { name: 'e2e-blue.png', mimeType: 'image/png', buffer: makePng() })
     await expect(stream(page).locator('img')).toBeVisible({ timeout: 30_000 })
-    await page.getByRole('button', { name: '지금 저장' }).click()
+    await clickMoreMenuItem(page, '지금 저장')
     await expect(page.getByRole('status').filter({ hasText: '저장' })).toBeVisible()
     await page.goto('/assets')
     await expect(page.getByRole('link', { name: 'e2e-blue' }).first()).toBeVisible()

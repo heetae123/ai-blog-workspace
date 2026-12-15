@@ -44,3 +44,9 @@ export async function sendFile(page: Page, file: { name: string; mimeType: strin
 export function stream(page: Page) {
   return page.getByRole('document', { name: '본문 블록 목록' })
 }
+
+/** Presses one item of the editor's "⋯" (더 보기) menu, e.g. "지금 저장" or "Markdown 원문". */
+export async function clickMoreMenuItem(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: '더 보기', exact: true }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}

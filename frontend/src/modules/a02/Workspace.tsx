@@ -5,23 +5,26 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Link, useNavigate } from 'react-router'
 import { useAuth, useRegistry, useWorkspace } from '../../app/shell/contexts'
 import { errorMessage } from '../../shared/api/messages'
+import { queryKeys } from '../../shared/api/queries'
 import { formatDateTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner } from '../../shared/ui/StateViews'
 import { createJob, getDocument, getDriveStatus, newKey, preserveVersion, type Post } from './api'
 import { BlockGutter } from './BlockGutter'
 import { blockCount } from './blocks'
+import { SHORTCUT_PREFIX } from './commands'
 import { Composer, type ComposerApi } from './Composer'
 import { ConflictScreen } from './ConflictScreen'
 import { SessionDialog } from './Dialogs'
+import { EditorBar } from './EditorBar'
 import type { EditLock } from './editLock'
 import { buildExtensions, type EditorHooks } from './extensions'
 import { a02Keys, useBlockCount, useDriveSync } from './hooks'
-import { driveNote, MODE_LABEL, saveLabel, saveTone } from './labels'
+import { driveNote, saveLabel, saveTone } from './labels'
 import { countWords, outlineOf, plainText, toMarkdown, violationText, type DocNode } from './model'
 import { PostMeta } from './PostMeta'
 import { PreviewPane, type PreviewSource } from './PreviewPane'
-import type { EditorSession, Mode, ReadOnlyReason } from './session'
+import type { EditorSession, ReadOnlyReason } from './session'
 import type { PanelPayload } from './SidePanel'
 import './a02.css'
 
@@ -52,20 +55,6 @@ function downloadText(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-/** True on phone-width screens (≤ 640px), following resizes. */
-function useNarrow(): boolean {
-  const query = '(max-width: 640px)'
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches)
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia(query)
-    const on = () => setNarrow(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return narrow
-}
-
 export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProps) {
   const s = useSyncExternalStore(session.subscribe, session.getSnapshot)
   const ws = useWorkspace()
@@ -76,6 +65,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   const [message, setMessage] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null)
   const [takingOver, setTakingOver] = useState(false)
+  const [metaOpen, setMetaOpen] = useState(false)
   const composerApi = useRef<ComposerApi>(null)
   const editorRef = useRef<Editor | null>(null)
 
@@ -87,6 +77,10 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   useEffect(() => {
     if (s.postId && s.savedInSession) void queryClient.invalidateQueries({ queryKey: a02Keys.drive(s.postId) })
   }, [s.postId, s.revision, s.savedInSession, queryClient])
+  // A saved change moves the post to the top of the sidebar's 최근 글 list.
+  useEffect(() => {
+    if (s.postId && s.savedInSession) void queryClient.invalidateQueries({ queryKey: queryKeys.recentPosts })
+  }, [s.postId, s.revision, s.title, s.savedInSession, queryClient])
 
   // Leave guard (A01-C04): registered again whenever `dirty` flips, so A01 always reads the current value.
   // An unsent composer draft (text or files) counts as unsaved too; "저장하지 않고 이동" drops it.
@@ -141,6 +135,14 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   editorRef.current = editor
   const blocks = useBlockCount(editor)
+  // A post without blocks opens with the caret in the composer: the first block takes no click.
+  const autoFocused = useRef(false)
+  const composerReady = editor !== null && lockedReason === null
+  useEffect(() => {
+    if (autoFocused.current || !composerReady || !editor || blockCount(editor) > 0 || s.view !== 'RICH') return
+    autoFocused.current = true
+    composerApi.current?.focus()
+  }, [composerReady, editor, s.view])
   // Alt+Up/Down (composer or an action group) walks the blocks; the 수정/삭제 buttons of the chosen block take focus.
   const moveActive = useCallback(
     (delta: number) => {
@@ -281,93 +283,45 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           ? '저장되지 않은 변경이 있습니다. 저장한 뒤 발행할 수 있습니다.'
           : null
   const previewSource: PreviewSource = s.editMode === 'MARKDOWN' && s.mdUnapplied ? { kind: 'markdown', text: s.markdown } : { kind: 'doc', doc: s.doc }
-  const tabs: Mode[] = ['RICH', 'MARKDOWN', 'PREVIEW']
-
-  const narrow = useNarrow()
-  const secondaryActions = (
-    <>
-      <button type="button" className="btn btn-quiet" onClick={() => setVersionOpen(true)} disabled={locked || !s.postId || (s.revision ?? 0) === 0}>
-        중요 버전으로 지정
-      </button>
-      <button type="button" className="btn btn-quiet" onClick={exportMarkdown}>
-        Markdown 내보내기
-      </button>
-    </>
-  )
   const meta = <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} />
+  const empty = blocks === 0
 
   return (
     <div className="page a02-page">
-      <div className="a02-head">
-        <h1 className="a02-sr-only">{s.postId ? '글 편집' : '글 쓰기'}</h1>
-        <p className="hint a02-back">
-          <Link to={s.postId ? `/posts/${s.postId}` : '/posts'}>← {s.postId ? '글 상세' : '게시글 목록'}</Link>
-        </p>
-        <input
-          className="a02-title"
-          type="text"
-          placeholder="제목 없음"
-          aria-label="제목"
-          maxLength={250}
-          value={s.title}
-          readOnly={locked}
-          onChange={(e) => session.setTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              composerApi.current?.focus()
-            }
-          }}
-        />
-        <div className="a02-bar">
-          <div className="a02-tabs" role="group" aria-label="편집 방식">
-            {tabs.map((m) => (
-              <button key={m} type="button" className={`btn btn-quiet a02-tab${s.view === m ? ' is-active' : ''}`} aria-pressed={s.view === m} onClick={() => session.requestMode(m)}>
-                {MODE_LABEL[m]}
-              </button>
-            ))}
-          </div>
-          <p className={`a02-status a02-status-${tone}`} role="status" aria-live="polite" data-testid="a02-save-status">
-            <span>{label}</span>
-            {note && (
-              <span className="a02-status-note" data-testid="a02-drive-status">
-                {note}
-              </span>
-            )}
-          </p>
-          <div className="a02-actions">
-            <button type="button" className="btn btn-quiet a02-save" onClick={() => void saveNow()} disabled={locked}>
-              지금 저장
-            </button>
-            <button
-              type="button"
-              className="btn a02-publish"
-              aria-disabled={publishReason !== null}
-              aria-describedby={publishReason ? 'a02-publish-reason' : undefined}
-              onClick={() => {
-                if (publishReason === null && s.postId) void navigate(`/publish/github?post_id=${encodeURIComponent(s.postId)}`)
-              }}
-            >
-              발행
-            </button>
-            {!narrow && secondaryActions}
-          </div>
-        </div>
-        {publishReason && (
-          <p id="a02-publish-reason" className="text hint a02-publish-reason">
-            {publishReason}
-          </p>
-        )}
-        {narrow ? (
-          // Phones: the post info and less used actions fold away so the blocks and the composer fit the first screen.
-          <details className="a02-meta-fold">
-            <summary>분류·태그·더 보기</summary>
-            <div className="a02-actions">{secondaryActions}</div>
-            {meta}
-          </details>
-        ) : (
-          meta
-        )}
+      <h1 className="a02-sr-only">{s.postId ? '글 편집' : '글 쓰기'}</h1>
+      <EditorBar
+        title={s.title}
+        titleReadOnly={locked}
+        onTitle={(t) => session.setTitle(t)}
+        onTitleEnter={() => composerApi.current?.focus()}
+        status={label}
+        statusNote={note}
+        tone={tone}
+        view={s.view}
+        onPreview={() => session.requestMode('PREVIEW')}
+        onBackToEdit={() => session.requestMode('RICH')}
+        publishReason={publishReason}
+        onPublish={() => {
+          if (s.postId) void navigate(`/publish/github?post_id=${encodeURIComponent(s.postId)}`)
+        }}
+        onPublishBlocked={(reason) => setMessage({ kind: 'info', text: reason })}
+        menu={{
+          backTo: s.postId ? `/posts/${s.postId}` : '/posts',
+          backLabel: s.postId ? '글 상세 보기' : '게시글 목록',
+          locked,
+          canMarkVersion: s.postId !== null && (s.revision ?? 0) > 0,
+          onOpenInfo: ws.rightPanel.available ? () => ws.rightPanel.setOpen(true) : null,
+          metaOpen,
+          onToggleMeta: () => setMetaOpen((v) => !v),
+          onMarkdown: () => session.requestMode('MARKDOWN'),
+          onMarkVersion: () => setVersionOpen(true),
+          onExport: exportMarkdown,
+          onSave: () => void saveNow(),
+        }}
+      />
+      {/* Kept mounted while closed so the category and tag choices survive. */}
+      <div className="a02-metapanel" hidden={!metaOpen}>
+        {meta}
       </div>
 
       {s.readOnly === 'locked' && (
@@ -425,7 +379,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
       )}
       {/* Kept mounted (hidden) during a conflict so the composer's draft, files and uploads survive. */}
       <div className="a02-area" hidden={s.conflict !== null}>
-          <div className="a02-rich" hidden={s.view !== 'RICH'}>
+          <div className={`a02-rich${empty ? ' is-empty' : ''}`} hidden={s.view !== 'RICH'}>
             <div
               className="a02-stream"
               ref={setStreamEl}
@@ -438,12 +392,6 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
                 composerApi.current?.addFiles(Array.from(e.dataTransfer.files))
               }}
             >
-              {blocks === 0 && (
-                <div className="a02-guide" data-testid="a02-empty-guide">
-                  <p>아래 입력창에 쓰고 Enter를 누르면 블록이 추가됩니다.</p>
-                  <p>/ 를 입력하면 명령을 볼 수 있습니다.</p>
-                </div>
-              )}
               <EditorContent editor={editor} className="a02-content" hidden={blocks === 0} />
               <BlockGutter
                 editor={editor}
@@ -465,7 +413,28 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
                 }}
               />
             </div>
+            {empty && (
+              <div className="a02-empty" data-testid="a02-empty-guide">
+                <h2 className="a02-empty-title">무엇을 쓸까요?</h2>
+              </div>
+            )}
             <Composer editor={editor} disabledReason={lockedReason} apiRef={composerApi} draftKey={s.postId ?? 'new'} onDirtyChange={setDraftDirty} onSelectBlock={moveActive} />
+            {empty && (
+              <div className="a02-quick" role="group" aria-label="빠른 시작">
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.h2)}>
+                  /h2 소제목
+                </button>
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.py)}>
+                  /py 코드
+                </button>
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.math)}>
+                  /수식 수식
+                </button>
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.openPicker()}>
+                  이미지
+                </button>
+              </div>
+            )}
           </div>
           {s.view === 'MARKDOWN' && (
             <div className="a02-md">

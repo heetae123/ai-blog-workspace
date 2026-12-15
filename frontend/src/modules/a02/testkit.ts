@@ -1,4 +1,6 @@
 // Shared helpers of the A02 tests.
+import { screen } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import type { DraftAck, Post } from './api'
 import { normalize, type Document } from './model'
 
@@ -84,3 +86,16 @@ export const conflictBody = (currentHash: string, revision: number) =>
   errorBody('REVISION_CONFLICT', '충돌', { details: { current_revision: revision, current_content_hash: currentHash, current_updated_at: '2026-12-12T00:00:00Z', base_revision: 3 } })
 
 export { vi }
+
+/** Opens the editor's ⋯ menu (aria-label "더 보기") and returns its button. */
+export async function openMoreMenu(user: UserEvent): Promise<HTMLElement> {
+  const button = screen.getByRole('button', { name: '더 보기' })
+  await user.click(button)
+  return button
+}
+
+/** Opens the ⋯ menu and presses one of its items (e.g. "지금 저장"). */
+export async function clickMenuItem(user: UserEvent, name: string | RegExp): Promise<void> {
+  await openMoreMenu(user)
+  await user.click(screen.getByRole('menuitem', { name }))
+}

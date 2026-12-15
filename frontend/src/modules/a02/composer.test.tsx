@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { loggedInApi, renderApp } from '../../test/harness'
 import { COMPOSER_HINT } from './labels'
 import { MemoryRecoveryStore, setRecoveryStoreOverride } from './recovery'
-import { ASSET_ID, installDraftApi, POST_ID, postFixture, snapshotFixture } from './testkit'
+import { ASSET_ID, clickMenuItem, installDraftApi, POST_ID, postFixture, snapshotFixture } from './testkit'
 
 beforeAll(async () => {
   await import('./EditorPage')
@@ -47,7 +47,7 @@ const send = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
 const lastPut = (d: ReturnType<typeof api>) => JSON.stringify(d.puts[d.puts.length - 1]?.document)
 async function saved(d: ReturnType<typeof api>, user: ReturnType<typeof userEvent.setup>) {
   const before = d.puts.length
-  await user.click(screen.getByRole('button', { name: '지금 저장' }))
+  await clickMenuItem(user, '지금 저장')
   await waitFor(() => expect(d.puts.length).toBeGreaterThan(before), { timeout: 5000 })
 }
 
@@ -68,7 +68,7 @@ describe('chat-style composer', () => {
     installDraftApi(loggedInApi())
     renderApp({ path: '/posts/new' })
     const box = await screen.findByRole('combobox', { name: '블록 입력' })
-    expect(screen.getByTestId('a02-empty-guide')).toHaveTextContent('아래 입력창에 쓰고 Enter를 누르면 블록이 추가됩니다.')
+    expect(screen.getByTestId('a02-empty-guide')).toHaveTextContent('무엇을 쓸까요?')
     await userEvent.setup().type(box, '첫 블록{Enter}')
     await waitFor(() => expect(blocks()).toEqual(['첫 블록']))
     expect(screen.queryByTestId('a02-empty-guide')).toBeNull()
@@ -494,9 +494,9 @@ describe('chat-style composer', () => {
     const { box, user } = await open()
     await user.type(box, '{ArrowUp}')
     expect(screen.getByText(/수정 중/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Markdown' }))
+    await clickMenuItem(user, 'Markdown 원문')
     await user.type(await screen.findByLabelText('Markdown 원문'), ' 추가')
-    await user.click(screen.getByRole('button', { name: '편집' }))
+    await user.click(screen.getByRole('button', { name: '편집으로' }))
     await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })).toBeInTheDocument())
     const after = screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
     await waitFor(() => expect(screen.queryByText(/수정 중/)).toBeNull())
