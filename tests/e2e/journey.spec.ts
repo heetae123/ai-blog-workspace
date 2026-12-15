@@ -3,7 +3,7 @@ import { Api } from './support/api'
 import { cred, who } from './support/env'
 import { seedFakeRepo } from './global-setup'
 import { makePng } from './support/png'
-import { connectProvider, uiLogin } from './support/ui'
+import { connectProvider, sendBlock, sendFile, stream, uiLogin } from './support/ui'
 
 /** Contract 21.8: the core journey through real state transitions, UI first, API only to read or fetch ids. */
 test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
@@ -26,8 +26,9 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
     // The post is created on the first input; wait for the editor URL before typing the body (typing during the
     // redirect/remount may drop text: suspected race, seen once as a missing autosave, not reproduced).
     await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}\/edit/)
-    await page.getByRole('textbox', { name: '본문' }).click()
-    await page.keyboard.type('여정의 첫 문단입니다.')
+    await sendBlock(page, '여정의 첫 문단입니다.')
+    await expect(stream(page)).toContainText('여정의 첫 문단입니다.')
+    await expect(page.getByTestId('a02-block-number').first()).toHaveText('#1')
     postId = /posts\/([0-9a-f-]{36})\/edit/.exec(page.url())![1]
     await expect(page.getByRole('status').filter({ hasText: '저장' })).toBeVisible()
     // The draft really reached the server: reload shows the text.
@@ -38,12 +39,12 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
       return r.revision
     }, { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
     await page.reload()
-    await expect(page.getByRole('textbox', { name: '본문' })).toContainText('여정의 첫 문단입니다.')
+    await expect(stream(page)).toContainText('여정의 첫 문단입니다.')
   })
 
   await test.step('3 이미지 올리기', async () => {
-    await page.getByTestId('a02-image-input').setInputFiles({ name: 'e2e-blue.png', mimeType: 'image/png', buffer: makePng() })
-    await expect(page.getByRole('textbox', { name: '본문' }).locator('img')).toBeVisible({ timeout: 30_000 })
+    await sendFile(page, { name: 'e2e-blue.png', mimeType: 'image/png', buffer: makePng() })
+    await expect(stream(page).locator('img')).toBeVisible({ timeout: 30_000 })
     await page.getByRole('button', { name: '지금 저장' }).click()
     await expect(page.getByRole('status').filter({ hasText: '저장' })).toBeVisible()
     await page.goto('/assets')

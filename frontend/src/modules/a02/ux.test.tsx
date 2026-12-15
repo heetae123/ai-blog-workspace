@@ -143,25 +143,16 @@ describe('A02 editor UX phase 1', () => {
   })
 })
 
-describe('A02 toolbar: 자주 쓰는 도구만 보이고 나머지는 더 보기', () => {
-  it('shows the common tools first and reveals the rest behind an aria-expanded toggle', async () => {
+describe('A02 composer replaces the toolbar', () => {
+  it('has no formatting toolbar; the composer with its attach and send buttons is there', async () => {
     installDraftApi(loggedInApi())
     renderApp({ path: '/posts/new' })
     await screen.findByLabelText('제목')
-    for (const name of ['굵게', '기울임', '링크', '글머리 목록', '이미지 올리기']) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument()
-    }
-    expect(screen.queryByRole('button', { name: '밑줄' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '표 넣기' })).not.toBeInTheDocument()
-
-    const more = screen.getByRole('button', { name: '더 보기' })
-    expect(more).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.click(more)
-    expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true')
-    for (const name of ['밑줄', '번호 목록', '코드 블록', '표 넣기', '보관함에서 이미지 고르기', '수식 넣기 (문장 안)']) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument()
-    }
-    expect(screen.queryByRole('group', { name: '표 편집' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: '블록 입력' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '파일 첨부' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '블록 추가' })).toBeInTheDocument()
   })
 })
 

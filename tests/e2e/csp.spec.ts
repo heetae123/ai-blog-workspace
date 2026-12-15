@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { Api, apiPost } from './support/api'
 import { who } from './support/env'
-import { uiLogin } from './support/ui'
+import { sendBlock, uiLogin } from './support/ui'
 
 /** Contract 16 note (unverified until now): Mermaid and KaTeX in the editor preview under nginx's CSP. */
 test('편집기 미리보기: Mermaid와 KaTeX가 CSP 아래에서 그려진다', async ({ page }, info) => {
@@ -26,9 +26,10 @@ test('편집기 미리보기: Mermaid와 KaTeX가 CSP 아래에서 그려진다'
   // DEFECT E2E-D6 (mobile 390px): the right panel "글 정보" opens over the editor and covers the mode buttons.
   const closePanel = page.getByRole('button', { name: '닫기', exact: true })
   if (info.project.name === 'mobile' && (await closePanel.first().waitFor({ timeout: 8_000 }).then(() => true, () => false))) await closePanel.first().click()
-  await page.getByRole('button', { name: 'Markdown', exact: true }).click()
-  const md = ['인라인 수식 $E=mc^2$ 입니다.', '', '$$', '\\int_0^1 x^2 dx = \\frac{1}{3}', '$$', '', '```mermaid', 'graph TD', '  A[시작] --> B[끝]', '```', ''].join('\n')
-  await page.getByRole('textbox', { name: 'Markdown 원문' }).fill(md)
+  // The post is written through the composer: a paragraph with inline math, a display-math block and a Mermaid block.
+  await sendBlock(page, '인라인 수식 $E=mc^2$ 입니다.')
+  await sendBlock(page, '/수식 \\int_0^1 x^2 dx = \\frac{1}{3}')
+  await sendBlock(page, '/도식 graph TD\n  A[시작] --> B[끝]')
   await page.getByRole('button', { name: '미리보기', exact: true }).click()
   const preview = page.locator('main')
   const katex = preview.locator('.katex').first()

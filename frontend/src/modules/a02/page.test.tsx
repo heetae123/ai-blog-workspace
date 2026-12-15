@@ -57,11 +57,16 @@ describe('A02 editor page', () => {
     expect(document.querySelector('.a02-attachment')).toBeNull()
   })
 
-  it('A02-R05 a successful upload inserts an attachment node with the asset id and file name', async () => {
+  it('A02-R05 a successful upload is sent as an attachment node with the asset id and file name', async () => {
     api({}, { 'POST /assets': { status: 202, body: { id: ASSET_ID, title: '문서', file_name: '문서.pdf', kind: 'FILE', mime: 'application/pdf', size: 1, hash: 'h', width: null, height: null, state: 'PENDING', job_id: null } } })
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const input = await screen.findByTestId('a02-file-input')
-    await userEvent.setup().upload(input, new File(['%PDF-'], '문서.pdf', { type: 'application/pdf' }))
+    const user = userEvent.setup()
+    await user.upload(input, new File(['%PDF-'], '문서.pdf', { type: 'application/pdf' }))
+    // The file waits as a chip in the composer; sending turns it into an attachment block.
+    await screen.findByText('문서.pdf')
+    await waitFor(() => expect(screen.queryByText('올리는 중…')).toBeNull())
+    await user.click(screen.getByRole('button', { name: '블록 추가' }))
     await waitFor(() => expect(document.querySelector('.a02-attachment')?.textContent).toContain('문서.pdf'))
   })
 

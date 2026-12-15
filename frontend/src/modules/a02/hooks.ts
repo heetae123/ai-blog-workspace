@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import type { Editor } from '@tiptap/core'
+import { blockCount } from './blocks'
 import { useAuth } from '../../app/shell/contexts'
 import { getDriveStatus } from './api'
 import { createRecoveryStore, pruneRecords, type StoreHandle } from './recovery'
@@ -42,4 +44,18 @@ export function useDriveSync(postId: string | null, enabled: boolean) {
       return typeof document !== 'undefined' && document.hidden ? 60_000 : 10_000
     },
   })
+}
+
+/** Number of blocks the reader sees (the empty post counts as 0). Re-renders on every editor transaction. */
+export function useBlockCount(editor: Editor | null): number {
+  const subscribe = useCallback(
+    (cb: () => void) => {
+      editor?.on('transaction', cb)
+      return () => {
+        editor?.off('transaction', cb)
+      }
+    },
+    [editor],
+  )
+  return useSyncExternalStore(subscribe, () => (editor ? blockCount(editor) : 0))
 }
