@@ -10,6 +10,7 @@ import { isRoutineRequest, labelledDetailRows, logHeadline, KIND_LABEL, LEVEL_BA
 import './a11.css'
 
 const FILTER_KEYS = ['kind', 'level', 'module', 'from', 'to', 'trace_id', 'job_id', 'error_code'] as const
+const DETAIL_KEYS = ['from', 'to', 'trace_id', 'job_id', 'error_code'] as const
 const LONG_MESSAGE = 160
 /** URL flag: `requests=show` turns off the default hiding of routine HTTP request records. */
 const SHOW_REQUESTS = 'requests'
@@ -40,8 +41,8 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
     onApply(next)
   }
   return (
-    <form className="card a11-section" onSubmit={submit} aria-label="로그 조건">
-      <div className="a11-filters">
+    <form className="card a11-section a11-filter-form" onSubmit={submit} aria-label="로그 조건">
+      <div className="a11-filters a11-filters-main">
         <div className="field">
           <label htmlFor="lf-kind">종류</label>
           <select id="lf-kind" value={draft.kind} onChange={(e) => set('kind', e.target.value)}>
@@ -64,38 +65,43 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
           <label htmlFor="lf-module">모듈</label>
           <input id="lf-module" type="text" value={draft.module} onChange={(e) => set('module', e.target.value)} />
         </div>
-        <div className="field">
-          <label htmlFor="lf-from">시작 시각 (한국 시간)</label>
-          <input id="lf-from" type="datetime-local" value={draft.from} onChange={(e) => set('from', e.target.value)} />
+      </div>
+      <details className="a11-more-filters" open={DETAIL_KEYS.some((k) => params.get(k))}>
+        <summary>상세 조건 (기간 · 추적 ID · 작업 ID · 오류 코드)</summary>
+        <div className="a11-filters">
+          <div className="field">
+            <label htmlFor="lf-from">시작 시각 (한국 시간)</label>
+            <input id="lf-from" type="datetime-local" value={draft.from} onChange={(e) => set('from', e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="lf-to">끝 시각 (한국 시간)</label>
+            <input id="lf-to" type="datetime-local" value={draft.to} onChange={(e) => set('to', e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="lf-trace">추적 ID</label>
+            <input id="lf-trace" type="text" value={draft.trace_id} onChange={(e) => set('trace_id', e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="lf-job">작업 ID</label>
+            <input id="lf-job" type="text" value={draft.job_id} onChange={(e) => set('job_id', e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="lf-err">오류 코드</label>
+            <input id="lf-err" type="text" value={draft.error_code} onChange={(e) => set('error_code', e.target.value)} />
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor="lf-to">끝 시각 (한국 시간)</label>
-          <input id="lf-to" type="datetime-local" value={draft.to} onChange={(e) => set('to', e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="lf-trace">추적 ID</label>
-          <input id="lf-trace" type="text" value={draft.trace_id} onChange={(e) => set('trace_id', e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="lf-job">작업 ID</label>
-          <input id="lf-job" type="text" value={draft.job_id} onChange={(e) => set('job_id', e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="lf-err">오류 코드</label>
-          <input id="lf-err" type="text" value={draft.error_code} onChange={(e) => set('error_code', e.target.value)} />
-        </div>
-        <div className="field field-check">
+      </details>
+      <div className="a11-filter-actions">
+        <div className="field-check">
           <input id="lf-hide-requests" type="checkbox" checked={hideRequests} onChange={(e) => setHideRequests(e.target.checked)} />
           <label htmlFor="lf-hide-requests">요청 기록 숨기기</label>
         </div>
-        <div className="actions">
-          <button type="submit" className="btn">
-            조회
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onReset}>
-            조건 지우기
-          </button>
-        </div>
+        <button type="submit" className="btn">
+          조회
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onReset}>
+          조건 지우기
+        </button>
       </div>
     </form>
   )
@@ -107,19 +113,18 @@ function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => voi
   const details = labelledDetailRows(item.details)
   const headline = logHeadline(item)
   return (
-    <li className="card a11-item">
-      <div className="a11-meta">
+    <li className={`a11-log a11-log-${item.level.toLowerCase()}`}>
+      <div className="a11-log-head">
         <span className={`badge ${LEVEL_BADGE[item.level]}`}>{LEVEL_LABEL[item.level]}</span>
-        <span className="badge badge-muted">{KIND_LABEL[item.kind]}</span>
-        <span className="text">{formatDateTime(item.timestamp)}</span>
+        <span className="a11-log-time">{formatDateTime(item.timestamp)}</span>
+        <span className="a11-log-src">
+          {KIND_LABEL[item.kind]} · {item.module} · {PROCESS_LABEL[item.process] ?? item.process}
+        </span>
       </div>
       <p className={`a11-message${long && !open ? ' a11-message-clamped' : ''}`}>{headline.text || '(내용 없음)'}</p>
-      {headline.raw && <p className="text a11-wrap a11-raw">{headline.raw}</p>}
-      <p className="text a11-wrap">
-        {item.module} · {PROCESS_LABEL[item.process] ?? item.process}
-      </p>
+      {headline.raw && <p className="a11-wrap a11-raw">{headline.raw}</p>}
       {(long || details.length > 0 || item.trace_id || item.job_id) && (
-        <button type="button" className="btn btn-quiet" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="btn btn-quiet a11-log-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? '접기' : '자세히 보기'}
         </button>
       )}
@@ -232,7 +237,7 @@ export default function LogsPage() {
         <EmptyState title="조건에 맞는 로그가 없습니다.">조건을 넓히거나 기간을 바꿔 보세요.</EmptyState>
       )}
       {items.length > 0 && (
-        <ul className="a11-list a11-list-single">
+        <ul className="a11-loglist">
           {items.map((it) => (
             <LogRow
               key={it.id}

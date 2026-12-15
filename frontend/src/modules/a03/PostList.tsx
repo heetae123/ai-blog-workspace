@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
@@ -35,8 +35,19 @@ export function PostList({ mode }: { mode: ListMode }) {
   const hasPurge = useHasRoute('a09.post-delete')
   const categories = useCategories()
   const tags = useTags()
-  const [searchText, setSearchText] = useState('')
-  const [appliedQ, setAppliedQ] = useState('')
+  // The header search (A01) opens this list with ?q=; a new header search replaces the current one.
+  const [params] = useSearchParams()
+  const urlQ = mode === 'all' ? (params.get('q') ?? '').trim() : ''
+  const [searchText, setSearchText] = useState(urlQ)
+  const [appliedQ, setAppliedQ] = useState(urlQ)
+  const [seenQ, setSeenQ] = useState(urlQ)
+  if (urlQ !== seenQ) {
+    setSeenQ(urlQ)
+    if (urlQ) {
+      setSearchText(urlQ)
+      setAppliedQ(urlQ)
+    }
+  }
   const [ui, setUi] = useState<UiFilters>(NO_FILTERS)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Post | null>(null)
