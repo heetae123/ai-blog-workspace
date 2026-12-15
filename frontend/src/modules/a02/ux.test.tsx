@@ -167,3 +167,22 @@ describe('사이드바 "새 글"', () => {
     expect(document.querySelectorAll('.ws-link-cta')).toHaveLength(1)
   })
 })
+
+describe('새 글 화면: 좁은 화면에서는 글 정보가 접힌다', () => {
+  it('folds category/tags and less used actions under one summary at phone width', async () => {
+    const original = window.matchMedia
+    window.matchMedia = ((q: string) => ({ matches: q.includes('640px'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      api()
+      renderApp({ path: `/posts/${POST_ID}/edit` })
+      const summary = await screen.findByText('분류·태그·더 보기')
+      const fold = summary.closest('details')
+      expect(fold).not.toBeNull()
+      expect(fold).not.toHaveAttribute('open')
+      expect(fold!.querySelector('[data-testid="a02-meta"], [data-testid="a02-meta-unsaved"]')).not.toBeNull()
+      expect(screen.getByRole('button', { name: '지금 저장' }).closest('details')).toBeNull()
+    } finally {
+      window.matchMedia = original
+    }
+  })
+})

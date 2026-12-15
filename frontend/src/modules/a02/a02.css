@@ -1197,3 +1197,17 @@
   color: var(--text);
   font: inherit;
 }
+
+/* Phones: post info and less used actions fold under one summary. */
+.a02-meta-fold > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.a02-meta-fold[open] > summary {
+  margin-bottom: 8px;
+}

@@ -52,6 +52,20 @@ function downloadText(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+/** True on phone-width screens (≤ 640px), following resizes. */
+function useNarrow(): boolean {
+  const query = '(max-width: 640px)'
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia(query)
+    const on = () => setNarrow(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return narrow
+}
+
 export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProps) {
   const s = useSyncExternalStore(session.subscribe, session.getSnapshot)
   const ws = useWorkspace()
@@ -269,6 +283,19 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   const previewSource: PreviewSource = s.editMode === 'MARKDOWN' && s.mdUnapplied ? { kind: 'markdown', text: s.markdown } : { kind: 'doc', doc: s.doc }
   const tabs: Mode[] = ['RICH', 'MARKDOWN', 'PREVIEW']
 
+  const narrow = useNarrow()
+  const secondaryActions = (
+    <>
+      <button type="button" className="btn btn-quiet" onClick={() => setVersionOpen(true)} disabled={locked || !s.postId || (s.revision ?? 0) === 0}>
+        중요 버전으로 지정
+      </button>
+      <button type="button" className="btn btn-quiet" onClick={exportMarkdown}>
+        Markdown 내보내기
+      </button>
+    </>
+  )
+  const meta = <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} />
+
   return (
     <div className="page a02-page">
       <div className="a02-head">
@@ -323,12 +350,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
             >
               발행
             </button>
-            <button type="button" className="btn btn-quiet" onClick={() => setVersionOpen(true)} disabled={locked || !s.postId || (s.revision ?? 0) === 0}>
-              중요 버전으로 지정
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={exportMarkdown}>
-              Markdown 내보내기
-            </button>
+            {!narrow && secondaryActions}
           </div>
         </div>
         {publishReason && (
@@ -336,7 +358,16 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
             {publishReason}
           </p>
         )}
-        <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} />
+        {narrow ? (
+          // Phones: the post info and less used actions fold away so the blocks and the composer fit the first screen.
+          <details className="a02-meta-fold">
+            <summary>분류·태그·더 보기</summary>
+            <div className="a02-actions">{secondaryActions}</div>
+            {meta}
+          </details>
+        ) : (
+          meta
+        )}
       </div>
 
       {s.readOnly === 'locked' && (
