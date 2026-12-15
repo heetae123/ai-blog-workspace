@@ -187,8 +187,27 @@
   gap: 8px;
 }
 
+/* The editor page fills the screen height so the composer sits at the bottom of the screen, as in a chat app. */
+.a02-page {
+  min-height: calc(100dvh - var(--ws-header-h, 56px) - 48px);
+}
+
+@media (max-width: 768px) {
+  .a02-page {
+    min-height: calc(100dvh - var(--ws-header-h, 56px) - 32px);
+  }
+}
+
 .a02-area {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
+}
+
+.a02-area[hidden],
+.a02-rich[hidden] {
+  display: none;
 }
 
 /* ---- editing surface ---- */
@@ -833,8 +852,9 @@
 
 .a02-rich {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  min-height: 60vh;
+  min-height: 40vh;
   min-width: 0;
 }
 
@@ -849,6 +869,9 @@
 }
 
 .a02-stream .a02-prose > * {
+  /* Keep a scrolled-to block clear of the sticky header and the composer pinned at the bottom. */
+  scroll-margin-top: calc(var(--ws-header-h, 56px) + 16px);
+  scroll-margin-bottom: 170px;
   margin-top: 0;
   margin-bottom: 0;
   padding: 10px 14px;
