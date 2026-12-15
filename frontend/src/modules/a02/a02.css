@@ -1185,3 +1185,15 @@
     display: none;
   }
 }
+
+/* Select boxes in the post info (분류) and side panel (연결할 자료). Kept when the toolbar went away. */
+.a02-tool-select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
