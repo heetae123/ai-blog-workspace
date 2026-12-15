@@ -16,6 +16,8 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    // registry.test.ts reads ../docs/contracts/module-registry.ts (?raw), which lies outside this package.
+    fs: { allow: ['..'] },
     proxy: {
       '/api': {
         target: process.env.VITE_DEV_API_TARGET ?? 'http://127.0.0.1:8000',

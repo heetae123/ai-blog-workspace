@@ -38,6 +38,7 @@ export interface RightPanelRegistration {
   title: string;
   load: () => Promise<{ default: ComponentType<RightPanelProps> }>;
   defaultOpen: boolean; // initial state only; the user's choice per route id is kept in LocalStorage by A01
+  openFromPage?: boolean; // true = the page offers its own way to open the panel (WorkspaceContext.rightPanel.setOpen), so A01 shows no generic "<title> 열기" row
 }
 
 export interface RouteRegistration {

@@ -106,7 +106,7 @@ describe('A11-R01 role visibility', () => {
 
   it('A11-R01 USER has no admin menus and a direct URL shows the no-permission state with a way back', async () => {
     const api = installFakeApi(loggedInApi({ 'GET /auth/me': { body: userAccount } }))
-    renderApp({ path: '/admin/users' })
+    renderApp({ path: '/admin/users', accountId: userAccount.id })
     expect(await screen.findByText('이 화면을 볼 권한이 없습니다.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '홈으로 이동' })).toHaveAttribute('href', '/')
     expect(screen.queryByRole('link', { name: '사용자 관리' })).not.toBeInTheDocument()

@@ -105,7 +105,8 @@
   flex: 0 0 var(--ws-sidebar-w);
   width: var(--ws-sidebar-w);
   padding: 12px 8px;
-  background: var(--surface);
+  /* Softer than the header so the menu reads as a quiet side rail. */
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
   border-right: 1px solid var(--border);
   overflow-y: auto;
   position: sticky;
@@ -153,7 +154,7 @@
   gap: 10px;
   min-height: 44px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: 10px;
   color: var(--text);
   text-decoration: none;
 }
@@ -186,6 +187,30 @@
 .ws-link.ws-link-cta:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+/* Recent posts under the quick links */
+.ws-recent {
+  margin-top: 12px;
+}
+
+.ws-recent-title {
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.ws-recent-empty {
+  margin: 0;
+  padding: 4px 10px 8px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.ws-recent-link {
+  font-size: 0.92rem;
 }
 
 .ws-link-label {
@@ -366,7 +391,8 @@
     padding: 0;
   }
 
-  .ws--collapsed .ws-group-title {
+  .ws--collapsed .ws-group-title,
+  .ws--collapsed .ws-recent {
     display: none;
   }
 

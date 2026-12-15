@@ -296,9 +296,8 @@ export function Shell() {
             badges={badges}
             collapsed={ui.sidebarCollapsed}
             collapsedGroups={ui.collapsedGroups}
-            onToggleGroup={(g) =>
-              updateUi((s) => ({ ...s, collapsedGroups: { ...s.collapsedGroups, [g]: !(s.collapsedGroups[g] === true) } }))
-            }
+            activeRouteId={routeId}
+            onToggleGroup={(g, nextCollapsed) => updateUi((s) => ({ ...s, collapsedGroups: { ...s.collapsedGroups, [g]: nextCollapsed } }))}
           />
           {drawerOpen && <button type="button" className="ws-backdrop" aria-label="메뉴 닫기" tabIndex={-1} onClick={() => setDrawerOpen(false)} />}
           <main id="main" className="ws-main" tabIndex={-1}>
@@ -307,7 +306,7 @@ export function Shell() {
                 {notice}
               </Banner>
             )}
-            {panelReg && panelState && !panelState.open && (
+            {panelReg && panelState && !panelState.open && !panelReg.openFromPage && (
               <div className="ws-panel-open-row">
                 <button type="button" className="btn btn-quiet" onClick={() => setPanelOpen(true)}>
                   {panelReg.title} 열기
