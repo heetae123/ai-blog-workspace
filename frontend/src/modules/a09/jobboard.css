@@ -56,7 +56,8 @@
 .job-board .a09-item-head {margin:0}
 .job-board .a09-item-title a {color:var(--text);text-decoration:none}
 .job-board .a09-item-title a:hover {text-decoration:underline;color:var(--primary)}
-.job-board .a09-target {min-height:34px}
+/* Only plain labels may be compact; the post link keeps the 44px target from a09.css. */
+.job-board span.a09-target {min-height:34px}
 .job-step,.job-time {display:grid;gap:5px;font-size:.92rem}
 .job-step .job-track {max-width:8rem;height:6px}
 .job-step i {background:var(--primary)}
