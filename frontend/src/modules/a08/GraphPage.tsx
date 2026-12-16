@@ -2,10 +2,11 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth, useWorkspace } from '../../app/shell/contexts'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
-import { categoryLabel, type Graph, type GraphNode, type GraphParams, type RelationType } from './api'
+import { categoryLabel, type Category, type Graph, type GraphNode, type GraphParams, type RelationType } from './api'
 import { useCategories, useGraph, useNarrowViewport, usePostPath } from './hooks'
 import {
   APP_ENV,
+  categoryColors,
   EDITING_LABEL,
   findPrerequisiteCycle,
   nodeTitle,
@@ -17,6 +18,7 @@ import {
   TYPE_READING,
   TYPES,
 } from './model'
+import { CategoryTree } from './CategoryTree'
 import { PostPicker } from './PostPicker'
 import './a08.css'
 
@@ -32,6 +34,7 @@ export default function GraphPage() {
   const postPath = usePostPath()
   const categories = useCategories()
   const narrow = useNarrowViewport()
+  const colors = useMemo(() => categoryColors(categories.data ?? []), [categories.data])
 
   const postId = sp.get('post_id') ?? ''
   const categoryId = sp.get('category_id') ?? ''
@@ -107,7 +110,7 @@ export default function GraphPage() {
 
   return (
     <div className="page a08-page">
-      <h1 className="page-title">지식 그래프</h1>
+      <h1 className="page-title a08-title">지식 그래프</h1>
       <p className="hint a08-intro">글과 글 사이에 직접 만든 관계를 봅니다. 글을 선택하면 오른쪽 패널에서 관계를 추가·변경·삭제할 수 있습니다.</p>
 
       <form className="a08-toolbar" aria-label="그래프 보기 설정" onSubmit={(e) => e.preventDefault()}>
@@ -150,27 +153,30 @@ export default function GraphPage() {
             </select>
           </div>
         )}
-        <fieldset className="a08-types">
-          <legend className="a08-label">관계 종류</legend>
-          {TYPES.map((t) => (
-            <label key={t} className="a08-check">
-              <input type="checkbox" checked={selectedTypes.includes(t)} disabled={selectedTypes.length === 1 && selectedTypes.includes(t)} onChange={() => toggleType(t)} />
-              <span>{TYPE_LABEL[t]}</span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="a08-checks">
-          {scope !== 'center' && (
+        <details className="a08-filter" open={filtered || isolated || !includeArchived}>
+          <summary>관계 종류 · 표시 조건</summary>
+          <fieldset className="a08-types">
+            <legend className="a08-label">관계 종류</legend>
+            {TYPES.map((t) => (
+              <label key={t} className="a08-check">
+                <input type="checkbox" checked={selectedTypes.includes(t)} disabled={selectedTypes.length === 1 && selectedTypes.includes(t)} onChange={() => toggleType(t)} />
+                <span>{TYPE_LABEL[t]}</span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="a08-checks">
+            {scope !== 'center' && (
+              <label className="a08-check">
+                <input type="checkbox" checked={isolated} onChange={(e) => update({ isolated: e.target.checked ? '1' : null })} />
+                <span>관계 없는 글도 보기</span>
+              </label>
+            )}
             <label className="a08-check">
-              <input type="checkbox" checked={isolated} onChange={(e) => update({ isolated: e.target.checked ? '1' : null })} />
-              <span>관계 없는 글도 보기</span>
+              <input type="checkbox" checked={includeArchived} onChange={(e) => update({ archived: e.target.checked ? null : '0' })} />
+              <span>보관한 글 포함</span>
             </label>
-          )}
-          <label className="a08-check">
-            <input type="checkbox" checked={includeArchived} onChange={(e) => update({ archived: e.target.checked ? null : '0' })} />
-            <span>보관한 글 포함</span>
-          </label>
-        </div>
+          </div>
+        </details>
         <div className="a08-view-toggle" role="group" aria-label="보기 방식">
           <button type="button" className={`btn ${view === 'graph' ? '' : 'btn-quiet'}`} aria-pressed={view === 'graph'} onClick={() => update({ view: 'graph' })}>
             그래프로 보기
@@ -229,22 +235,29 @@ export default function GraphPage() {
               선행 지식이 순환합니다: {cycle.map((id) => titleById.get(id) ?? '다른 글').join(' → ')}. 읽는 순서가 정해지지 않으니 관계를 확인해 보세요.
             </Banner>
           )}
-          <GraphBody
-            graph={graph}
-            view={view}
-            scope={scope}
-            scopeKey={scopeKey}
-            userId={userId}
-            selectedId={selected?.id ?? null}
-            layoutVersion={layoutVersion}
-            onSelect={select}
-            onOpen={(id) => void navigate(postPath(id))}
-            onShowIsolated={() => update({ isolated: '1' })}
-            onResetLayout={() => {
-              resetPositions(positionsKey(APP_ENV, userId), scopeKey)
-              setLayoutVersion((v) => v + 1)
-            }}
-          />
+          <div className={`a08-split a08-split-${view}`}>
+            <CategoryTree colors={colors} compact={narrow} categories={categories.data ?? []} nodes={graph.nodes} selectedId={selected?.id ?? null} onSelect={select} />
+            <div className="a08-main">
+              <GraphBody
+                graph={graph}
+                view={view}
+                scope={scope}
+                scopeKey={scopeKey}
+                userId={userId}
+                selectedId={selected?.id ?? null}
+                layoutVersion={layoutVersion}
+                onSelect={select}
+                onOpen={(id) => void navigate(postPath(id))}
+                onShowIsolated={() => update({ isolated: '1' })}
+                categories={categories.data ?? []}
+                colors={colors}
+                onResetLayout={() => {
+                  resetPositions(positionsKey(APP_ENV, userId), scopeKey)
+                  setLayoutVersion((v) => v + 1)
+                }}
+              />
+            </div>
+          </div>
         </>
       )}
 
@@ -265,6 +278,8 @@ interface BodyProps {
   onOpen: (id: string) => void
   onShowIsolated: () => void
   onResetLayout: () => void
+  categories: readonly Category[]
+  colors: ReadonlyMap<string, string>
 }
 
 function GraphBody(p: BodyProps) {
@@ -296,7 +311,7 @@ function GraphBody(p: BodyProps) {
             <button type="button" className="btn btn-quiet" onClick={p.onResetLayout}>
               배치 초기화
             </button>
-            <span className="hint">글을 끌어 옮길 수 있고, 두 번 누르면 글을 엽니다. 키보드 사용은 “목록으로 보기”를 이용하세요.</span>
+            <span className="hint">끌어서 옮기고, 두 번 누르면 글을 엽니다 · 키보드는 “목록으로 보기”</span>
           </div>
           <Suspense fallback={<LoadingState label="그래프를 그리는 중…" />}>
             <GraphCanvas
@@ -307,6 +322,8 @@ function GraphBody(p: BodyProps) {
               selectedId={p.selectedId}
               onSelect={p.onSelect}
               onOpen={p.onOpen}
+              categories={p.categories}
+              colors={p.colors}
             />
           </Suspense>
         </>

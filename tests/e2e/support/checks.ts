@@ -20,6 +20,8 @@ export async function layoutReport(page: Page, opts: { checkTargets: boolean }):
       const visible = (el: Element): boolean => {
         const r = el.getBoundingClientRect()
         if (r.width === 0 || r.height === 0) return false
+        // Screen-reader-only text (1px box, clipped) is not on screen: skip it.
+        if (r.width <= 1 && r.height <= 1) return false
         const cs = getComputedStyle(el)
         return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0
       }

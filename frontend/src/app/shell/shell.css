@@ -204,6 +204,26 @@
   font-weight: 700;
 }
 
+/* "새 글": the one primary action in the menu, drawn as a filled button */
+.ws-link.ws-link-cta,
+.ws-link.ws-link-cta.active {
+  margin: 4px 0;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-weight: 700;
+  justify-content: flex-start;
+}
+
+.ws-link.ws-link-cta:hover {
+  background: var(--primary);
+  filter: brightness(1.1);
+}
+
+.ws-link.ws-link-cta:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
 .ws-link-label {
   flex: 1;
   min-width: 0;
