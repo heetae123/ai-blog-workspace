@@ -127,6 +127,7 @@ def test_a11_maintenance_really_recovers_an_expired_running_job(
     )
     assert body["count"] == 1
     row = Job.objects.get(id=job.id)
+    assert row.error is not None
     assert row.state == "RETRYING" and row.error["code"] == "A09_LEASE_EXPIRED"
     assert _audit("worker")[0].details == {"process": "worker", "count": 1}
     gate.release.set()

@@ -368,26 +368,26 @@ def test_a09_r04_list_breakdown_counts_and_scope(
     plain = assert_matches(api.get(JOBS), "JobPage.json")
     assert "breakdown" not in plain
     # Counts cover every job in scope, not just the requested page or filters.
-    mine = api.get(JOBS, {"breakdown": 1, "limit": 1, "state": "FAILED"}).json()
+    mine = api.get(JOBS, {"breakdown": "1", "limit": "1", "state": "FAILED"}).json()
     assert len(mine["items"]) == 1
     assert table(mine) == {("SUCCESS", "DRIVE_SYNC"): 3, ("FAILED", "POST_DELETE"): 1}
     # A cursor request never carries the breakdown.
-    first = api.get(JOBS, {"limit": 1}).json()
-    paged = api.get(JOBS, {"breakdown": 1, "limit": 1, "cursor": first["next_cursor"]}).json()
+    first = api.get(JOBS, {"limit": "1"}).json()
+    paged = api.get(JOBS, {"breakdown": "1", "limit": "1", "cursor": first["next_cursor"]}).json()
     assert "breakdown" not in paged
     # Any other value than "1" is ignored.
     assert "breakdown" not in api.get(JOBS, {"breakdown": "true"}).json()
     # USER scope=all is still forbidden; ADMIN sees all owners and mine stays own-only.
-    assert_error_body(api.get(JOBS, {"breakdown": 1, "scope": "all"}), "PERMISSION_DENIED", 403)
+    assert_error_body(api.get(JOBS, {"breakdown": "1", "scope": "all"}), "PERMISSION_DENIED", 403)
     admin_client = Client()
     admin_client.force_login(admin)
-    everyone = admin_client.get(JOBS, {"breakdown": 1, "scope": "all"}).json()
+    everyone = admin_client.get(JOBS, {"breakdown": "1", "scope": "all"}).json()
     assert sum(r["count"] for r in everyone["breakdown"]) == 5
-    assert admin_client.get(JOBS, {"breakdown": 1}).json()["breakdown"] == []
+    assert admin_client.get(JOBS, {"breakdown": "1"}).json()["breakdown"] == []
     # post_id narrows the scope.
     post_id = uuid.uuid4()
     enqueue(user, drive_request(post_id, revision=77))
-    scoped = api.get(JOBS, {"breakdown": 1, "post_id": str(post_id)}).json()
+    scoped = api.get(JOBS, {"breakdown": "1", "post_id": str(post_id)}).json()
     assert table(scoped) == {("PENDING", "DRIVE_SYNC"): 1}
 
 

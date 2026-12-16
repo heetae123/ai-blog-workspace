@@ -485,7 +485,8 @@ def job_breakdown(
 ) -> list[dict[str, Any]]:
     """Unpaged cross-tab for the visible owner/post scope, before interactive filters."""
     qs = _scoped_jobs(actor_id, scope, post_id)
-    return list(qs.order_by().values("state", "kind").annotate(count=Count("id")))
+    rows = qs.order_by().values("state", "kind").annotate(count=Count("id"))
+    return [dict(r) for r in rows]
 
 
 def list_jobs(
