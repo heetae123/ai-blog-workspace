@@ -410,3 +410,20 @@ describe('A03 dashboard', () => {
     expect(within(alert).getByRole('button', { name: '다시 시도' })).toBeInTheDocument()
   })
 })
+
+describe('A01-R03 header search', () => {
+  it('Ctrl+K focuses the header search and submitting opens the post list searched by q', async () => {
+    const user = userEvent.setup()
+    const api = installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post({ title: '리액트 정리' })]) }))
+    const { router } = renderApp({ path: '/dashboard' })
+    const box = await screen.findByRole('searchbox', { name: '글 검색' })
+    await user.keyboard('{Control>}k{/Control}')
+    // The header search takes focus on the next animation frame (the phone row is shown first), so wait for it.
+    await waitFor(() => expect(box).toHaveFocus())
+    await user.type(box, '리액트{Enter}')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/posts'))
+    expect(router.state.location.search).toBe('?q=%EB%A6%AC%EC%95%A1%ED%8A%B8')
+    await waitFor(() => expect(api.last('GET /posts')?.url).toContain('q=%EB%A6%AC%EC%95%A1%ED%8A%B8'))
+    expect(document.getElementById('a03-q')).toHaveValue('리액트')
+  })
+})

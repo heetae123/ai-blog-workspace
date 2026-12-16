@@ -11,6 +11,7 @@ import type { NavigationGuard, WorkspaceContext } from '../registry/types'
 import type { RouteHandle } from '../router/createAppRouter'
 import { useAuth, useRegistry, WorkspaceCtx } from './contexts'
 import { MenuIcon } from './icons'
+import { HeaderSearch } from './HeaderSearch'
 import { LeaveDialog } from './LeaveDialog'
 import { RightPanel } from './RightPanel'
 import { Sidebar } from './Sidebar'
@@ -151,7 +152,10 @@ export function Shell() {
   // ---- menu, badges ----
   const sections = useMemo(() => buildMenu(registry, account.role), [registry, account.role])
   const badges = useBadgeCounts(true)
-  const unread = badges['notifications.unread']
+  // Preferences "작업 알림 받기" off: notifications are still stored, only the header/menu count is hidden (contract 20.6).
+  const notifyOn = usePreferences().data?.notifications !== false
+  const unread = notifyOn ? badges['notifications.unread'] : undefined
+  const menuBadges = useMemo(() => (notifyOn ? badges : { ...badges, 'notifications.unread': undefined }), [badges, notifyOn])
 
   // ---- drawer (<= 768px) and desktop collapse ----
   // The drawer belongs to the page it was opened on: navigating closes it.
@@ -213,6 +217,7 @@ export function Shell() {
 
   const settingsRoute = registry.routeById.get('a10.account')
   const notificationsRoute = registry.routeById.get('a11.notifications')
+  const postsRoute = registry.routeById.get('a03.posts')
   const leaving = pendingAction !== null || blocker.state === 'blocked'
 
   const finishLeave = () => {
@@ -260,6 +265,7 @@ export function Shell() {
           <Link className="ws-brand" to="/">
             AI Blog Workspace
           </Link>
+          {postsRoute && <HeaderSearch path={postsRoute.path} />}
           <div className="ws-header-end">
             {unread !== undefined && unread > 0 &&
               (notificationsRoute ? (
@@ -293,7 +299,7 @@ export function Shell() {
           <Sidebar
             id={sidebarId}
             sections={sections}
-            badges={badges}
+            badges={menuBadges}
             collapsed={ui.sidebarCollapsed}
             collapsedGroups={ui.collapsedGroups}
             onToggleGroup={(g) =>
