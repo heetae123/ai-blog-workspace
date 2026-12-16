@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { deleteConnection, startConnection } from '../../shared/api/auth'
@@ -71,7 +71,6 @@ export default function ConnectionsPage() {
   const [actionResult, setActionResult] = useState<Result | null>(null)
   const [busy, setBusy] = useState<ConnectionProvider | null>(null)
   const [confirming, setConfirming] = useState<ConnectionProvider | null>(null)
-  const [passwordFor, setPasswordFor] = useState<ConnectionProvider | null>(null)
 
   const result = actionResult ?? callbackResult
 
@@ -84,10 +83,6 @@ export default function ConnectionsPage() {
   }
 
   const connect = async (provider: ConnectionProvider) => {
-    if (provider === 'GOOGLE_LOGIN') {
-      setPasswordFor(provider)
-      return
-    }
     setBusy(provider)
     setActionResult(null)
     try {
@@ -170,13 +165,6 @@ export default function ConnectionsPage() {
           <p className="text">{DISCONNECT_NOTE[confirming]}</p>
         </ConfirmDialog>
       )}
-      {passwordFor && (
-        <LinkPasswordDialog
-          provider={passwordFor}
-          onCancel={() => setPasswordFor(null)}
-          onSubmit={(password) => goToProvider(passwordFor, { current_password: password })}
-        />
-      )}
     </div>
   )
 }
@@ -229,60 +217,5 @@ function ConnectionCard({
         )}
       </div>
     </li>
-  )
-}
-
-/** Linking Google login needs the current password (re-authentication, AUD-06). */
-function LinkPasswordDialog({
-  provider,
-  onCancel,
-  onSubmit,
-}: {
-  provider: ConnectionProvider
-  onCancel: () => void
-  onSubmit: (password: string) => Promise<void>
-}) {
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault()
-    if (!password) {
-      setError('현재 비밀번호를 입력해 주세요.')
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      await onSubmit(password)
-    } catch (err) {
-      setError(err instanceof ApiError && err.code === 'A10_INVALID_CREDENTIALS' ? '현재 비밀번호가 올바르지 않습니다.' : errorMessage(err))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <ConfirmDialog
-      title={`${PROVIDER_LABEL[provider]} 연결`}
-      onCancel={onCancel}
-      actions={[
-        { label: '취소', kind: 'quiet', onClick: onCancel },
-        { label: busy ? '이동 중…' : '확인하고 연결', onClick: () => void submit(), disabled: busy },
-      ]}
-    >
-      <form className="form" onSubmit={(e) => void submit(e)} noValidate>
-        <p className="text">계정 보호를 위해 현재 비밀번호를 한 번 더 확인합니다. 확인 후 Google 화면으로 이동합니다.</p>
-        <div className="field">
-          <label htmlFor="link-password">현재 비밀번호</label>
-          <input id="link-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        {error && (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
-    </ConfirmDialog>
   )
 }

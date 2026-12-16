@@ -122,7 +122,7 @@ describe('A10 connections', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  it('A10-R01 linking Google login asks for the current password and sends it', async () => {
+  it('A10-R01 linking Google login goes straight to Google without asking for the password', async () => {
     const user = userEvent.setup()
     const api = installFakeApi(
       loggedInApi({
@@ -132,33 +132,9 @@ describe('A10 connections', () => {
     )
     renderApp({ path: '/settings/connections' })
     await user.click(await screen.findByRole('button', { name: 'Google 로그인 연결' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Google 로그인 연결' })
-    expect(api.count('POST /auth/connections/google_login/start')).toBe(0)
-    await user.click(within(dialog).getByRole('button', { name: '확인하고 연결' }))
-    expect(within(dialog).getByText('현재 비밀번호를 입력해 주세요.')).toBeInTheDocument()
-    await user.type(within(dialog).getByLabelText('현재 비밀번호'), 'my-current-password')
-    await user.click(within(dialog).getByRole('button', { name: '확인하고 연결' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.google.com/auth?s=1'))
-    expect(api.last('POST /auth/connections/google_login/start')?.body).toEqual({ current_password: 'my-current-password' })
-  })
-
-  it('A10-R01 a wrong password for linking is reported inside the dialog and nothing navigates', async () => {
-    const user = userEvent.setup()
-    installFakeApi(
-      loggedInApi({
-        'GET /auth/connections': page(threeNotConnected()),
-        'POST /auth/connections/google_login/start': { status: 401, body: errorBody('A10_INVALID_CREDENTIALS', 'x') },
-      }),
-    )
-    renderApp({ path: '/settings/connections' })
-    await user.click(await screen.findByRole('button', { name: 'Google 로그인 연결' }))
-    const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByLabelText('현재 비밀번호'), 'wrong')
-    await user.click(within(dialog).getByRole('button', { name: '확인하고 연결' }))
-    expect(await within(dialog).findByText('현재 비밀번호가 올바르지 않습니다.')).toBeInTheDocument()
-    expect(assign).not.toHaveBeenCalled()
-    await user.click(within(dialog).getByRole('button', { name: '취소' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.count('POST /auth/connections/google_login/start')).toBe(1)
   })
 
   it('A10-R03 disconnect asks for confirmation; cancel sends nothing, confirm DELETEs and refreshes the list', async () => {

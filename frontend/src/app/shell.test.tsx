@@ -641,3 +641,19 @@ describe('A01 right panel: openFromPage', () => {
     expect(screen.queryByRole('button', { name: '편집 정보 열기' })).not.toBeInTheDocument()
   })
 })
+
+describe('A01 notification preference', () => {
+  it('"작업 알림 받기" off hides the unread count in the header and menu (notifications are still stored)', async () => {
+    installFakeApi(
+      loggedInApi({
+        'GET /auth/preferences': { body: { theme: 'system', language: 'ko', font_scale: 1, notifications: false } },
+        'GET /notifications': { body: { items: [], next_cursor: null, unread_count: 4 } },
+        'GET /jobs/summary': { body: { active: 0, failed: 3, review_required: 0, generated_at: '2026-12-12T00:00:00Z' } },
+      }),
+    )
+    renderApp({ path: '/', modules: testModules })
+    // other counts still show, so the badges have loaded
+    expect(await screen.findByRole('link', { name: '작업 모니터링 (3)' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/읽지 않은 알림/)).not.toBeInTheDocument()
+  })
+})
