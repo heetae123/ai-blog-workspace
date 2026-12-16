@@ -63,7 +63,7 @@ export default function JobsPage() {
     refetchInterval: (q) => {
       if (q.state.status === 'error') return false
       const items = q.state.data?.pages.flatMap((p) => p.items) ?? []
-      return items.some(isActive) || q.state.data?.pages[0]?.breakdown?.some(r=>isActive(r)) ? pollInterval() : 30000
+      return items.some(isActive) ? pollInterval() : false
     },
   })
   const items = list.isPlaceholderData ? [] : list.data?.pages.flatMap((p) => p.items) ?? []
@@ -222,7 +222,7 @@ export default function JobsPage() {
           ))}
         </ul>
       )}
-      {list.hasNextPage && (
+      {list.hasNextPage && !list.isPlaceholderData && (
         <div className="actions a09-more">
           <button type="button" className="btn btn-quiet" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
             {list.isFetchingNextPage ? '불러오는 중…' : '더 보기'}

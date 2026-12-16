@@ -304,3 +304,43 @@ describe('A11 logs by processor, backups chart, users deep link', () => {
     expect(within(items[0]).getByText('작업 소유자')).toBeInTheDocument()
   })
 })
+
+describe('A11 review fixes', () => {
+  it('the healthy-processor ring counts processors, not heartbeat rows (replaced STALE rows are ignored)', async () => {
+    const row = (name: 'worker' | 'sync_scheduler' | 'asset_scheduler', instance: string, state: 'OK' | 'STALE') => ({
+      name, instance, state, started_at: NOW, last_beat_at: NOW, age_seconds: state === 'OK' ? 5 : 900,
+    })
+    installFakeApi(
+      loggedInApi({
+        'GET /admin/health': {
+          body: health({
+            processes: [
+              row('worker', 'w-old1', 'STALE'), row('worker', 'w-old2', 'STALE'), row('worker', 'w-new', 'OK'),
+              row('sync_scheduler', 's-old1', 'STALE'), row('sync_scheduler', 's-old2', 'STALE'), row('sync_scheduler', 's-new', 'OK'),
+              row('asset_scheduler', 'a-old1', 'STALE'), row('asset_scheduler', 'a-old2', 'STALE'), row('asset_scheduler', 'a-new', 'OK'),
+            ],
+          }),
+        },
+      }),
+    )
+    renderApp({ path: '/admin/health' })
+    const overall = (await screen.findByRole('heading', { name: '전체 상태' })).closest('section')!
+    expect(within(overall).getByText('3/3')).toBeInTheDocument()
+  })
+
+  it('a missing processor counts in the total', async () => {
+    installFakeApi(loggedInApi({ 'GET /admin/health': { body: health({ missing_processes: ['asset_scheduler'] }) } }))
+    renderApp({ path: '/admin/health' })
+    const overall = (await screen.findByRole('heading', { name: '전체 상태' })).closest('section')!
+    expect(within(overall).getByText('1/2')).toBeInTheDocument()
+  })
+
+  it('the processor log preview asks for 3 rows only', async () => {
+    const user = userEvent.setup()
+    const api = installFakeApi(loggedInApi({ 'GET /admin/health': { body: health() }, 'GET /admin/logs': page<LogItem>([]) }))
+    renderApp({ path: '/admin/health' })
+    await user.click(await screen.findByRole('button', { name: /상세 및 조치/ }))
+    await waitFor(() => expect(api.last('GET /admin/logs')?.url).toContain('limit=3'))
+    expect(api.last('GET /admin/logs')?.url).not.toContain('limit=50')
+  })
+})

@@ -1,4 +1,5 @@
 .monitor {
+  /* container-type makes this a containing block for position:fixed descendants: dialogs must be portalled to body. */
   /* Chart palette (fills only; every value is also written as text). Dark values below. */
   --blue: #3472ef; --teal: #0aa48e; --violet: #8862e5; --amber: #d58a10; --red: #e05561;
   --track: color-mix(in srgb,var(--text-muted) 14%,var(--surface));
@@ -13,7 +14,7 @@
 .monitor h2,.monitor h3 {margin:0; font-size:1.12rem; letter-spacing:-.035em}
 .monitor h2 svg {color:var(--primary); flex-shrink:0}
 .monitor .mon-row {margin-bottom:15px; min-height:32px}
-.mon-row a,.mon-link,.mon-live a {font-size:.9rem; color:var(--primary); font-weight:600; text-decoration:none; padding-block:6px}
+.mon-row a,.mon-link,.mon-live a {font-size:.9rem; color:var(--primary); font-weight:600; text-decoration:none; display:inline-flex; align-items:center; min-height:44px}
 .monitor a:hover {text-decoration:underline; text-underline-offset:4px}
 .mon-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
 .monitor .card,.monitor .a11-loglist {box-shadow:0 3px 12px #10284b06}
@@ -101,7 +102,7 @@
 .a11-log-info .badge {background:var(--nav-active-bg);color:var(--nav-active-text)}
 .mon-stamp time,.mon-message .hint {font-size:.86rem;color:var(--text-muted)}
 .monitor .a11-message {font-size:1rem;font-weight:600;line-height:1.55;margin:0 0 4px}
-.monitor .a11-log-toggle {color:var(--primary);text-decoration:none;font-size:.9rem;font-weight:550;padding:7px 10px}
+.monitor .a11-log-toggle {color:var(--primary);text-decoration:none;font-size:.9rem;font-weight:550;padding:7px 10px;min-height:44px}
 .monitor .a11-log-toggle::after {content:"";width:6px;height:6px;border-style:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 2px 0 4px}
 .monitor .a11-log-toggle[aria-expanded=true]::after {transform:rotate(225deg)}
 .monitor .a11-details {grid-column:1/-1;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin:0}
@@ -131,7 +132,7 @@
   .monitor .a11-log {padding:14px;grid-template-columns:minmax(0,1fr) auto;gap:8px}
   .mon-stamp {flex-direction:row;align-items:center;flex-wrap:wrap}
   .mon-message {grid-column:1/-1}
-  .monitor .a11-log-toggle {grid-column:2;grid-row:1;padding:4px}
+  .monitor .a11-log-toggle {grid-column:2;grid-row:1;padding:4px 8px;min-height:44px}
   .monitor .mon-backup-dates,.mon-history .rows {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @container (max-width:34rem) {

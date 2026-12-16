@@ -103,8 +103,10 @@ function Resources({h}: {h:Health}) {
 }
 
 function Overview({h}: {h:Health}) {
-  const healthy = h.processes.filter(p=>p.state==='OK').length
-  const total = h.processes.length+h.missing_processes.length
+  // Count per processor name, not per heartbeat row: restarted containers leave old STALE rows behind.
+  const names = new Set<string>([...h.processes.map(p=>p.name), ...h.missing_processes])
+  const healthy = [...names].filter(name=>h.processes.some(p=>p.name===name && p.state==='OK')).length
+  const total = names.size
   return <section className="card mon-overview" aria-labelledby="h-overall">
     <div className="mon-line">
       <div><h2 id="h-overall">전체 상태</h2>

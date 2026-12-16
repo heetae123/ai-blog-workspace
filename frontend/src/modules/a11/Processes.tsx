@@ -57,7 +57,7 @@ function Maintenance({name}: {name: Name}) {
 function ProcessLogs({name}: {name: Name}) {
   const q = useQuery({
     queryKey:['a11','logs','process',name],
-    queryFn:({signal})=>getLogs({process:name},undefined,signal),
+    queryFn:({signal})=>getLogs({process:name},undefined,signal,3),
     refetchOnWindowFocus:false, staleTime:30000,
   })
   return <div className="proc-logs">

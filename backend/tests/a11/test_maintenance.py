@@ -10,6 +10,9 @@ from django.middleware.csrf import get_token
 from django.test import Client, RequestFactory
 
 from apps.adminops.models import EventLog
+from apps.jobs.interfaces import Done, JobContext
+from apps.jobs.models import Job
+from tests.a09.support import Gate, drive_request, enqueue, register, run_in_thread, run_once
 from tests.helpers import assert_error_body, assert_matches
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -100,3 +103,37 @@ def test_a11_maintenance_csrf_required(admin: Any) -> None:
 
 def test_a11_maintenance_get_is_not_allowed(admin_api: Client) -> None:
     assert admin_api.get(_url("worker")).status_code == 405
+
+
+def test_a11_maintenance_really_recovers_an_expired_running_job(
+    admin_api: Client, user: Any, fake_clock: Any, no_jitter: None
+) -> None:
+    """Not mocked: a RUNNING job whose lease expired moves on through the endpoint."""
+    gate = Gate()
+
+    def handler(ctx: JobContext) -> Done:
+        gate.block()
+        return Done()
+
+    register("DRIVE_SYNC", handler)
+    job = enqueue(user, drive_request())
+    thread = run_in_thread(lambda: run_once())
+    gate.wait_inside()
+    assert Job.objects.get(id=job.id).state == "RUNNING"
+
+    fake_clock.advance(61)  # the lease (60 s) ran out while the worker was stuck
+    body = assert_matches(
+        _post(admin_api, "worker", {"confirm": "worker"}), "ProcessMaintenanceResult.json"
+    )
+    assert body["count"] == 1
+    row = Job.objects.get(id=job.id)
+    assert row.state == "RETRYING" and row.error["code"] == "A09_LEASE_EXPIRED"
+    assert _audit("worker")[0].details == {"process": "worker", "count": 1}
+    gate.release.set()
+    thread.join(10)
+
+
+def test_a11_maintenance_is_refused_in_staging(admin_api: Client, settings: Any) -> None:
+    settings.APP_ENV = "STAGING"
+    assert_error_body(_post(admin_api, "worker", {"confirm": "worker"}), "PERMISSION_DENIED", 403)
+    assert _audit("worker") == []

@@ -19,7 +19,7 @@
 .proc-log {display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding-block:8px;border-top:1px solid var(--border)}
 .proc-log .badge {font-size:.8rem}
 .proc-log time {margin:0 0 0 auto}
-.proc-log a {display:inline-flex;align-items:center;min-height:40px}
+.proc-log a {display:inline-flex;align-items:center;min-height:44px}
 .proc-action {display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
 .proc-action p[role] {grid-column:1/-1;color:var(--ok-text)}
 .proc-action p[role=alert] {color:var(--err-text)}

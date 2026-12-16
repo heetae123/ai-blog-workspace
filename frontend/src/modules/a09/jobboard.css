@@ -1,4 +1,5 @@
 .job-board {
+  /* container-type makes this a containing block for position:fixed descendants: dialogs must be portalled to body. */
   --job-success:#0aa48e; --job-failed:#e05561; --job-review:#e59b25; --job-running:#336ef3; --job-pending:#7892bd; --job-retrying:#8762d9; --job-cancelled:#929aa9;
   container-type:inline-size;--job-track:color-mix(in srgb,var(--text-muted) 13%,var(--surface));font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
 :root[data-theme='dark'] .job-board {
@@ -95,9 +96,3 @@
  .job-board .a09-item {grid-template-columns:minmax(0,1fr)}
 }
 
-.job-diagnosis {border-left:4px solid var(--err-text);word-break:keep-all;overflow-wrap:anywhere}
-.job-diagnosis .text {line-height:1.65;margin-bottom:14px}
-.job-diagnosis .btn {margin-top:14px}
-.job-event {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:10px 0;border-top:1px solid var(--border);font-size:.94rem}
-.job-event time {font-size:.85rem;color:var(--text-muted)}
-.job-event .badge {font-size:.82rem}

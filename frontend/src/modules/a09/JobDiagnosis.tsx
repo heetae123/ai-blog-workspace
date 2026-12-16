@@ -5,6 +5,7 @@ import { apiFetch } from '../../shared/api/client'
 import type { components } from '../../shared/api/schema'
 import type { Job } from './api'
 import { shortId } from './util'
+import './jobdiagnosis.css'
 
 export function JobDiagnosis({job}:{job:Job}) {
   const query=useQuery({

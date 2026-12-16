@@ -46,8 +46,8 @@ export async function getHealth(signal?: AbortSignal): Promise<Health> {
   return (await apiFetch<Health>('/admin/health', { signal })).data
 }
 
-export async function getLogs(filters: LogFilters, cursor?: string, signal?: AbortSignal): Promise<LogPage> {
-  return (await apiFetch<LogPage>(`/admin/logs${qs({ ...filters, cursor, limit: 50 })}`, { signal })).data
+export async function getLogs(filters: LogFilters, cursor?: string, signal?: AbortSignal, limit = 50): Promise<LogPage> {
+  return (await apiFetch<LogPage>(`/admin/logs${qs({ ...filters, cursor, limit })}`, { signal })).data
 }
 
 export async function getBackups(cursor?: string, signal?: AbortSignal): Promise<BackupPage> {

@@ -246,3 +246,39 @@ describe('A09 failure diagnosis (원인 보기)', () => {
     expect(back).toHaveAttribute('href', '/jobs?state=FAILED')
   })
 })
+
+describe('A09 review fixes', () => {
+  it('does not poll when no loaded job is active, even if the breakdown still lists active states', async () => {
+    const api = installFakeApi(loggedInApi({ 'GET /jobs': board([job()], [{ state: 'RUNNING', kind: 'DRIVE_SYNC', count: 2 }, { state: 'FAILED', kind: 'DRIVE_SYNC', count: 1 }]) }))
+    renderApp({ path: '/jobs' })
+    await screen.findByRole('heading', { name: '상태별 작업' })
+    const first = api.count('GET /jobs')
+    await new Promise((r) => setTimeout(r, 200))
+    expect(api.count('GET /jobs')).toBe(first)
+  })
+
+  it('"더 보기" is hidden while a changed filter shows the placeholder list', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    installFakeApi(
+      loggedInApi({
+        'GET /jobs': async ({ url }) => {
+          if (url.includes('state=FAILED')) await gate
+          return { body: { items: [job()], next_cursor: 'c2', breakdown: COUNTS } }
+        },
+      }),
+    )
+    renderApp({ path: '/jobs' })
+    await screen.findByRole('button', { name: '더 보기' })
+    await user.click(screen.getByRole('button', { name: /^실패\s*3건$/ }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull())
+    release()
+    expect(await screen.findByRole('button', { name: '더 보기' })).toBeInTheDocument()
+  })
+
+  it('the job detail page loads its diagnosis stylesheet itself (no dependence on the list page)', async () => {
+    const src = (await import('./JobDiagnosis.tsx?raw')).default
+    expect(src).toContain("import './jobdiagnosis.css'")
+  })
+})
