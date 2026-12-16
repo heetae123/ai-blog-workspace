@@ -468,6 +468,26 @@ def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
         raise validation_failed({"cursor": ["올바르지 않은 cursor입니다."]}) from exc
 
 
+def _scoped_jobs(actor_id: uuid.UUID, scope: str, post_id: uuid.UUID | None) -> QuerySet[Job]:
+    qs = _queryset()
+    if scope == "all":
+        if not _is_admin(actor_id):
+            raise AppError.from_code(ErrorCode.PERMISSION_DENIED)
+    else:
+        qs = qs.filter(owner_id=actor_id)
+    if post_id:
+        qs = qs.filter(post_id=post_id)
+    return qs
+
+
+def job_breakdown(
+    *, actor_id: uuid.UUID, scope: str, post_id: uuid.UUID | None
+) -> list[dict[str, Any]]:
+    """Unpaged cross-tab for the visible owner/post scope, before interactive filters."""
+    qs = _scoped_jobs(actor_id, scope, post_id)
+    return list(qs.order_by().values("state", "kind").annotate(count=Count("id")))
+
+
 def list_jobs(
     *,
     actor_id: uuid.UUID,
@@ -478,18 +498,11 @@ def list_jobs(
     cursor: str | None = None,
     limit: int = DEFAULT_PAGE_SIZE,
 ) -> tuple[list[JobView], str | None]:
-    qs = _queryset()
-    if scope == "all":
-        if not _is_admin(actor_id):
-            raise AppError.from_code(ErrorCode.PERMISSION_DENIED)
-    else:
-        qs = qs.filter(owner_id=actor_id)
+    qs = _scoped_jobs(actor_id, scope, post_id)
     if state:
         qs = qs.filter(state=state)
     if kind:
         qs = qs.filter(kind=kind)
-    if post_id:
-        qs = qs.filter(post_id=post_id)
     if cursor:
         created, ident = _decode_cursor(cursor)
         qs = qs.filter(Q(created_at__lt=created) | Q(created_at=created, id__lt=ident))

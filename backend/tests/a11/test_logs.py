@@ -218,6 +218,22 @@ def test_a11_r02_filters_each(admin_api: Client) -> None:
     assert _get(admin_api, "module=nothing")["items"] == []
 
 
+def test_a11_r02_process_filter(admin_api: Client) -> None:
+    """The ``process`` filter narrows to one OS-level process; unknown names are 422."""
+    _seed()
+    EventLog.objects.filter(action="drive.slow").update(process="worker")
+    EventLog.objects.filter(action="publish.crash").update(process="worker")
+
+    def actions(query: str) -> list[str]:
+        return [i["action"] for i in _get(admin_api, query)["items"]]
+
+    assert actions("process=worker") == ["publish.crash", "drive.slow"]
+    assert actions("process=backend&kind=EVENT") == ["drive.failed", "post.saved"]
+    assert actions("process=sync_scheduler") == []
+    assert_error_body(admin_api.get(f"{URL}?process=nope"), "VALIDATION_FAILED", 422)
+    assert_error_body(admin_api.get(f"{URL}?process=worker&cursor=x"), "VALIDATION_FAILED", 422)
+
+
 def test_a11_r02_paging_is_stable_and_complete(admin_api: Client) -> None:
     _seed()
     seen: list[str] = []
