@@ -1,0 +1,36 @@
+.proc {border-top:1px solid var(--border)}
+.proc-head {display:grid;width:100%;grid-template-columns:auto 1fr 7rem 1.3fr 8rem;align-items:center;gap:12px;text-align:left;border:0;background:none;color:var(--text);padding:13px 6px;cursor:pointer;font:inherit}
+.proc-head:hover,.proc-head[aria-expanded=true] {background:var(--muted-bg)}
+.proc-head .badge {justify-self:start}
+.proc-head svg,.proc-go {color:var(--primary)}
+.proc-last,.proc-go {font-size:.91rem}
+.proc-last {color:var(--text-muted)}
+.proc-go {justify-self:end;font-weight:600}
+.proc-go::after {content:'';display:inline-block;width:7px;height:7px;border-width:0 2px 2px 0;border-style:solid;transform:translateY(-3px) rotate(45deg);margin:0 5px 0 12px}
+.proc-head[aria-expanded=true] .proc-go::after {transform:rotate(225deg)}
+.proc-panel {padding:10px 18px 18px;background:var(--muted-bg);border-radius:0 0 12px 12px;margin-bottom:12px}
+.proc-panel .hint {margin-top:5px}
+.proc-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr));gap:14px;margin-block:16px}
+.proc-facts dd,.proc-log {font-size:.93rem}
+.proc-facts .mon-track {height:6px;margin-top:7px}
+.proc-logs,.proc-action {padding:14px 16px;margin-top:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.proc-logs h3 {font-size:1rem;margin-right:auto}
+.proc-logs .mon-row {margin-bottom:8px}
+.proc-log {display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding-block:8px;border-top:1px solid var(--border)}
+.proc-log .badge {font-size:.8rem}
+.proc-log time {margin:0 0 0 auto}
+.proc-log a {display:inline-flex;align-items:center;min-height:44px}
+.proc-action {display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+.proc-action p[role] {grid-column:1/-1;color:var(--ok-text)}
+.proc-action p[role=alert] {color:var(--err-text)}
+.proc-warn {background:var(--warn-bg);color:var(--warn-text);padding:12px;border-radius:10px}
+@container (max-width:46rem) {
+ .proc-head {grid-template-columns:1fr auto;gap:8px;padding-inline:2px}
+ .proc-head svg {display:none}
+ .proc-head .badge {justify-self:end}
+ .proc-last,.proc-go {font-size:.84rem}
+ .proc-action {grid-template-columns:minmax(0,1fr)}
+ .proc-panel,.proc-logs,.proc-action {padding:12px}
+ .proc-log time {margin-left:0}
+ .proc-head strong {font-size:.94rem}
+}

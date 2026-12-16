@@ -6,7 +6,7 @@ export const STATUS_BADGE = { OK: 'badge-ok', DEGRADED: 'badge-warn', FAILED: 'b
 export const PROCESS_LABEL: Record<string, string> = {
   worker: '작업 처리기',
   sync_scheduler: '동기화 스케줄러',
-  asset_scheduler: '자료 정리 스케줄러',
+  asset_scheduler: '자료 업로드 스케줄러',
   backend: '백엔드 서버',
   command: '관리 명령',
 }

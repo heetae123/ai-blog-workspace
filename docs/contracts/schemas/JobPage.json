@@ -15,6 +15,49 @@
         "string",
         "null"
       ]
+    },
+    "breakdown": {
+      "type": "array",
+      "description": "Only with breakdown=1 on the first page (no cursor): job counts per state and kind of the visible scope (scope, post_id), ignoring state/kind filters and paging. Combinations with no jobs are omitted.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "RUNNING",
+              "SUCCESS",
+              "FAILED",
+              "RETRYING",
+              "CANCELLED",
+              "REVIEW_REQUIRED"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DRIVE_SYNC",
+              "ASSET_UPLOAD",
+              "GITHUB_PUBLISH",
+              "VERSION_RESTORE",
+              "POST_DELETE",
+              "VERSION_PRESERVE",
+              "GITHUB_UNPUBLISH"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "state",
+          "kind",
+          "count"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

@@ -14,7 +14,14 @@ export type AccountItem = S['Account']
 export type AccountPage = S['AccountPage']
 export type UserPatch = S['UserPatch']
 
+export async function runMaintenance(process: Health['processes'][number]['name']) {
+  return (await apiFetch<{count:number}>('/admin/health/'+process+'/maintenance', {
+    method:'POST', body:{confirm:process}
+  })).data
+}
+
 export interface LogFilters {
+  process?: string
   kind?: 'EVENT' | 'AUDIT'
   level?: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL'
   module?: string
@@ -39,8 +46,8 @@ export async function getHealth(signal?: AbortSignal): Promise<Health> {
   return (await apiFetch<Health>('/admin/health', { signal })).data
 }
 
-export async function getLogs(filters: LogFilters, cursor?: string, signal?: AbortSignal): Promise<LogPage> {
-  return (await apiFetch<LogPage>(`/admin/logs${qs({ ...filters, cursor, limit: 50 })}`, { signal })).data
+export async function getLogs(filters: LogFilters, cursor?: string, signal?: AbortSignal, limit = 50): Promise<LogPage> {
+  return (await apiFetch<LogPage>(`/admin/logs${qs({ ...filters, cursor, limit })}`, { signal })).data
 }
 
 export async function getBackups(cursor?: string, signal?: AbortSignal): Promise<BackupPage> {

@@ -7,6 +7,7 @@ import logging
 import uuid
 from typing import Any, cast
 
+from django.conf import settings
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -71,6 +72,44 @@ class HealthView(AdminView):
         if body["db"] == "OK":
             _watchdog()
         return Response(body)
+
+
+class ProcessMaintenanceView(AdminView):
+    """Only the independent TEST installation offers one normal recovery/scheduling pass."""
+
+    @transaction.atomic
+    def post(self, request: Request, process: str) -> Response:
+        if settings.APP_ENV != "TEST":
+            raise AppError.from_code(ErrorCode.PERMISSION_DENIED)
+        if (
+            process not in health.PROCESS_NAMES
+            or not isinstance(request.data, dict)
+            or request.data.get("confirm") != process
+        ):
+            raise AppError.from_code(ErrorCode.VALIDATION_FAILED)
+
+        if process == "worker":
+            from apps.jobs.interfaces import recover_expired_jobs
+
+            count = recover_expired_jobs()
+            label = "실행 기한이 만료된 작업 복구"
+        elif process == "sync_scheduler":
+            from apps.posts.interfaces import enqueue_due_syncs
+
+            count = enqueue_due_syncs()
+            label = "Drive 동기화 예약 확인"
+        else:
+            from apps.assets.interfaces import enqueue_due_uploads
+
+            count = enqueue_due_uploads()
+            label = "자료 업로드 예약 확인"
+        records.audit(
+            "admin.maintenance." + process,
+            actor_id=_uid(request),
+            message=f"관리자가 {label} 작업을 실행했습니다. 처리 {count}건",
+            details={"process": process, "count": count},
+        )
+        return Response({"count": count})
 
 
 class LogListView(AdminView):

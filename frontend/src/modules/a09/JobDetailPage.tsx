@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/shell/contexts'
 import { ApiError } from '../../shared/api/client'
@@ -25,6 +25,7 @@ import {
   STATE_LABEL,
   stepLabel,
 } from './util'
+import { JobDiagnosis } from './JobDiagnosis'
 import './a09.css'
 
 type Notice = { kind: 'success' | 'error' | 'info'; text: string }
@@ -122,6 +123,8 @@ function ReviewPanel({ job, busy, onResolve }: { job: Job; busy: boolean; onReso
 export default function JobDetailPage() {
   const { jobId = '' } = useParams()
   const queryClient = useQueryClient()
+  const from = useLocation().state?.jobFilters
+  const jobsPath = typeof from==='string' && from ? '/jobs?'+from : '/jobs'
   const query = useJob(jobId)
   const hasJobs = useHasRoute('a09.jobs')
   const hasHistory = useHasRoute('a07.history')
@@ -214,13 +217,18 @@ export default function JobDetailPage() {
     <div className="page">
       {hasJobs && (
         <p className="hint">
-          <Link to="/jobs">← 작업 목록</Link>
+          <Link to={jobsPath}>← 작업 목록</Link>
         </p>
       )}
       <h1 className="page-title a09-title">
         {KIND_LABEL[job.kind]} <span className={`badge ${STATE_BADGE[job.state]}`}>{STATE_LABEL[job.state]}</span>
         {job.cancel_requested && <span className="badge badge-warn">취소 요청됨</span>}
       </h1>
+      {account.role==='ADMIN' && <div className="actions a09-section">
+        <Link className="btn btn-quiet" to={'/admin/logs?job_id='+job.id}>이 작업의 로그</Link>
+        <Link className="btn btn-quiet" to="/admin/health#h-proc">처리기 상태</Link>
+        {job.owner_id!==account.id && <span className="hint" style={{alignSelf:'center'}}>다른 사용자의 작업은 조회만 가능합니다.</span>}
+      </div>}
       {notice && (
         <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
           {notice.text}
@@ -239,6 +247,7 @@ export default function JobDetailPage() {
         </p>
       )}
 
+      {account.role==='ADMIN' && job.state==='FAILED' && <JobDiagnosis key={job.id} job={job}/>}
       <section className="card a09-section" aria-labelledby="a09-summary-title">
         <h2 id="a09-summary-title" className="card-title">
           작업 정보
@@ -284,7 +293,7 @@ export default function JobDetailPage() {
             앞선 작업이 끝나기를 기다리고 있습니다. <Link to={`/jobs/${job.blocked_by}`}>앞선 작업 보기 ({shortId(job.blocked_by)})</Link>
           </p>
         )}
-        {job.post_id && !deleted && (
+        {job.post_id && !deleted && account.id===job.owner_id && (
           <p className="text">
             <Link to={postLink(job.post_id)}>대상 글 열기</Link>
           </p>
@@ -308,7 +317,7 @@ export default function JobDetailPage() {
         </section>
       )}
 
-      {job.state === 'REVIEW_REQUIRED' && job.review && (
+      {job.state === 'REVIEW_REQUIRED' && job.review && can('RESOLVE') && (
         <ReviewPanel
           key={job.review.token}
           job={job}
@@ -331,6 +340,11 @@ export default function JobDetailPage() {
         />
       )}
 
+      {job.state==='REVIEW_REQUIRED' && job.review && !can('RESOLVE') && <section className="card a09-section">
+        <h2 className="card-title">{REVIEW_REASON_LABEL[job.review.reason] ?? '확인 필요'}</h2>
+        <p className="text">{job.review.message}</p>
+        {detailRows(job.review.details).map(row=><p className="hint" key={row.key}>{row.label} · {row.value}</p>)}
+      </section>}
       <section className="card a09-section" aria-labelledby="a09-steps-title">
         <h2 id="a09-steps-title" className="card-title">
           진행 단계

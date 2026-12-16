@@ -440,3 +440,10 @@ def queue_stats() -> QueueStats:
     from apps.jobs import services
 
     return services.queue_stats()
+
+
+def recover_expired_jobs() -> int:
+    """One recovery pass over RUNNING jobs whose lease expired; returns rows handled."""
+    from apps.jobs import engine
+
+    return engine.recover_expired()

@@ -1,0 +1,7 @@
+/* Imported by JobDiagnosis so the job detail page is styled on a direct load (jobboard.css belongs to the list). */
+.job-diagnosis {border-left:4px solid var(--err-text);word-break:keep-all;overflow-wrap:anywhere}
+.job-diagnosis .text {line-height:1.65;margin-bottom:14px}
+.job-diagnosis .btn {margin-top:14px}
+.job-event {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:10px 0;border-top:1px solid var(--border);font-size:.94rem}
+.job-event time {font-size:.85rem;color:var(--text-muted)}
+.job-event .badge {font-size:.82rem}

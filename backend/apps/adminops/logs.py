@@ -13,7 +13,7 @@ from typing import Any
 from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 
-from apps.adminops.models import LEVELS, EventLog
+from apps.adminops.models import LEVELS, PROCESSES, EventLog
 from shared.errors import AppError, ErrorCode
 
 DEFAULT_LIMIT = 50
@@ -40,6 +40,11 @@ def parse_query(params: Any) -> dict[str, Any]:
         if kind not in ("EVENT", "AUDIT"):
             raise _invalid("kind", "EVENT 또는 AUDIT여야 합니다.")
         out["kind"] = kind
+    process = params.get("process")
+    if process:
+        if process not in PROCESSES:
+            raise _invalid("process", "알 수 없는 처리기입니다.")
+        out["process"] = process
     level = params.get("level")
     if level:
         if level not in LEVELS:
@@ -133,6 +138,8 @@ def query_page(query: dict[str, Any]) -> dict[str, Any]:
     qs = EventLog.objects.all()
     if "kind" in query:
         qs = qs.filter(kind=query["kind"])
+    if "process" in query:
+        qs = qs.filter(process=query["process"])
     if "module" in query:
         qs = qs.filter(module=query["module"])
     if "level" in query:

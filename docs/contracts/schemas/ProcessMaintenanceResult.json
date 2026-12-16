@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ProcessMaintenanceResult.json",
+  "title": "ProcessMaintenanceResult",
+  "type": "object",
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Rows handled (recovered jobs or enqueued jobs)."
+    }
+  },
+  "required": [
+    "count"
+  ],
+  "additionalProperties": false
+}

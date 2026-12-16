@@ -6,6 +6,11 @@ from apps.adminops import views
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("admin/health", views.HealthView.as_view(), name="admin-health"),
+    path(
+        "admin/health/<str:process>/maintenance",
+        views.ProcessMaintenanceView.as_view(),
+        name="admin-process-maintenance",
+    ),
     path("admin/logs", views.LogListView.as_view(), name="admin-logs"),
     path("admin/backups", views.BackupListView.as_view(), name="admin-backups"),
     path("admin/users", views.UserListView.as_view(), name="admin-users"),

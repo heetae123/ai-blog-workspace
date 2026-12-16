@@ -21,7 +21,12 @@ class JobListView(APIView):
     def get(self, request: Request) -> Response:
         query = parse_list_query(request.query_params)
         views, next_cursor = services.list_jobs(actor_id=_uid(request), **query)
-        return Response({"items": [v.to_dict() for v in views], "next_cursor": next_cursor})
+        body: dict[str, Any] = {"items": [v.to_dict() for v in views], "next_cursor": next_cursor}
+        if request.query_params.get("breakdown") == "1" and not query.get("cursor"):
+            body["breakdown"] = services.job_breakdown(
+                actor_id=_uid(request), scope=query["scope"], post_id=query.get("post_id")
+            )
+        return Response(body)
 
     def post(self, request: Request) -> Response:
         serializer = JobRequestSerializer(data=request.data)

@@ -431,6 +431,12 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 - `POST /jobs/{id}/resolve`가 유일한 해소 입력이다. `review_token`은 작업이 REVIEW_REQUIRED에 들어갈 때마다 새로 만들어 사용자가 본 상태와 결정을 묶는다. Core는 ABORT를 직접 처리하고 나머지는 `ctx.resolution`으로 실행기에 넘긴다. 결정과 결정한 사람·시각은 작업 행에 남긴다.
 - 비교 화면에 필요한 외부 본문(Drive의 현재 파일, GitHub의 현재 파일)을 읽는 operation은 Core 범위가 아니다. `details`의 키와 외부 본문 조회는 A05(S2)·A07(S4) 계약 보강에서 정한다.
 
+### 10.6 현황 집계 (`GET /jobs?breakdown=1`)
+
+- 쿼리 `breakdown=1`이고 `cursor`가 없을 때만 응답에 `breakdown: [{state, kind, count}]`가 더해진다(없으면 키 자체가 없다). 값은 `1`만 인정하고 그 밖의 값은 무시한다.
+- 범위는 `scope`(`mine` 기본, `all`은 ADMIN만, 그 외 403)와 `post_id`가 정한 "보이는 작업 전체"다. `state`·`kind` 필터와 `limit`·cursor는 집계에 영향을 주지 않는다(차트가 필터를 걸어도 전체 분포를 유지). 작업이 없는 조합은 행을 만들지 않는다.
+- 화면은 이 표로 상태 도넛·종류 막대를 그린다. 차트는 색만으로 정보를 주지 않도록 같은 수치를 문구 버튼("실패 3건")으로 함께 제공한다. 보관 기간이 지나 지워진 작업은 집계에도 없다(10.4).
+
 ## 11. A01 화면 등록과 조회 계약 (AUD-P2-09, AUD-P2-05, 작성자 제안)
 
 등록 타입은 [`module-registry.ts`](module-registry.ts)다(아이콘, 배지 출처, 레이아웃·접근 조건, lazy 페이지, 우측 패널과 payload 통로, 이탈 경고 등록, 중복 검증 함수). 모듈은 `frontend/src/modules/<id>/registration.ts` 하나로 등록하고 A01이 `frontend/src/app/registry`에서 정적으로 모은다. 이탈 경고는 화면 이동뿐 아니라 로그아웃과 세션 만료 이동에도 적용한다.
@@ -1752,6 +1758,7 @@ UX 목표: 사용자는 블로그 글을 쓰는 한 사람이다. "무엇이 실
 | `/posts/:postId/delete` | `a09.post-delete` | 로그인 | 없음 | 영구 삭제 확인(S5 추가 경로). A03 휴지통 목록의 "영구 삭제"가 이 경로로 보낸다 |
 
 - 목록: `GET /jobs`(`limit` 50, cursor로 더 보기). 필터는 상태(전체·진행 중·확인 필요·실패·완료), 종류, `post_id`(쿼리 문자열로 유지). ADMIN에게만 "전체 사용자"(`scope=all`) 전환을 보인다. 열: 종류, 대상(글이면 `/posts/:id/edit` 링크, 없으면 ID 앞 8자), 상태, 진행 단계, 시도(`attempt/max_attempts`), 접수·갱신 시각, 조치. 활성 작업이 있으면 3초, 탭이 숨겨지면 15초 간격으로 다시 읽는다(10.4).
+- 현황 차트(10.6): 목록 첫 쪽에 `breakdown=1`을 붙여 상태×종류 개수표를 함께 받고, 차트 조각이나 막대를 누르면 `state`·`kind` 필터가 걸린다.
 - 상세: `GET /jobs/{id}`. 단계 목록(`steps`의 이름·상태·시각과 현재 `step`), 오류(`error.message`, `error.code`, `trace_id` 복사), 다음 재시도 시각(`next_attempt_at`), `blocked_by`가 있으면 앞 작업 링크, 확인 대기면 `review` 영역.
 - 조치는 `allowed_actions`에 있는 것만 보이고 모두 확인 창을 거친다.
 
@@ -1800,6 +1807,7 @@ UX 목표: 사용자는 블로그 글을 쓰는 한 사람이다. "무엇이 실
 - 측정하지 못한 값은 null 또는 `UNKNOWN`이다. 0으로 채우지 않는다. 이 operation은 외부 서비스를 부르지 않고 Docker socket·host 경로를 쓰지 않는다.
 - worker·scheduler의 CPU·메모리는 주지 않는다(다른 컨테이너의 cgroup은 읽을 수 없다). 살아 있는지는 heartbeat로만 판단한다.
 - 화면은 30초마다 다시 읽는다(탭이 숨겨지면 멈춤).
+- 처리기 수동 조치 `POST /admin/health/{process}/maintenance`(`process` = `worker`·`sync_scheduler`·`asset_scheduler`): ADMIN 전용이며 세션·CSRF 헤더가 필요하다(비로그인 401, USER 403, CSRF 누락 403 `CSRF_FAILED`). **독립 TEST 설치(`APP_ENV=TEST`)에서만** 열리고 그 밖의 환경은 403 `PERMISSION_DENIED`다. 본문은 `{"confirm": "<process>"}`이며 경로의 처리기 이름과 정확히 같아야 한다(모르는 처리기·다른 값·객체가 아닌 본문은 422 `VALIDATION_FAILED`, 아무것도 실행하지 않는다). 하는 일은 각 처리기의 정상 한 번 실행뿐이다: worker = 실행 기한이 만료된 작업 복구(`recover_expired`, 최대 100건), sync_scheduler = 기한이 된 Drive 동기화 접수, asset_scheduler = 기한이 된 자료 업로드 접수. 삭제·재시작·임의 명령은 없고 각 모듈의 공개 인터페이스만 부른다. 응답은 `{count}`, 실행마다 `AUDIT` 기록 `admin.maintenance.<process>`(`actor_id`, `details={process, count}`)를 같은 트랜잭션에 남긴다. 화면은 확인 창을 거친 뒤에만 호출한다.
 
 ### 20.3 로그 (`GET /admin/logs`, A11-R02)
 
@@ -1811,7 +1819,7 @@ UX 목표: 사용자는 블로그 글을 쓰는 한 사람이다. "무엇이 실
 - 쓰는 쪽 ②: A11의 작업 listener(19.7 `register_job_listener`)가 FAILED·REVIEW_REQUIRED·SUCCESS·CANCELLED 전이를 `module="a09"`, `action="job.<state 소문자>"`, `job_id`, `error_code`, `details={kind, attempt, review_reason}`으로 직접 적는다(전이와 같은 트랜잭션. 작업 실패가 handler 대기열 유실과 무관하게 남는다).
 - 쓰는 쪽 ③ 감사 기록(`kind=AUDIT`, 트랜잭션 안에서 직접 저장): `admin.logs.read`(cursor 없는 첫 조회마다, `details`에 필터 요약), `admin.users.update`(바뀐 필드의 이전·이후 값), `admin.backups.read`, `backup.recorded`(관리 명령). `actor_id`는 감사 기록에만 값이 있다. 관리자가 남의 작업에 한 retry·cancel·resolve는 A09 view의 로그 기록(`job.admin_action`, 19.7)이 ①의 경로로 `EVENT`에 남는다.
 - 가림 처리: 저장 전에 `shared.logging.redact_text`와 비밀 키 규칙을 다시 적용한다. 요청·응답 본문, 문서 내용, 토큰, 쿠키, 헤더는 저장하지 않는다. `message` 2,000자, `details` 8 KiB(예외 문자열은 4 KiB)에서 자른다. `path`는 쿼리 문자열을 뺀다.
-- 조회: `(timestamp desc, id desc)`, `limit` 기본 50·최대 100. 필터 `kind`, `module`(정확히 일치), `level`(그 이상), `trace_id`, `job_id`, `error_code`, `action`(앞부분 일치), `from`(포함)·`to`(제외). 필터가 다른 요청에 cursor를 쓰면 422. 상세 화면은 목록 항목을 그대로 펼쳐 보인다(별도 operation 없음). `trace_id`를 누르면 같은 trace의 기록으로 거른다.
+- 조회: `(timestamp desc, id desc)`, `limit` 기본 50·최대 100. 필터 `kind`, `module`(정확히 일치), `process`(`backend`·`worker`·`sync_scheduler`·`asset_scheduler`·`command` 중 하나. 아니면 422), `level`(그 이상), `trace_id`, `job_id`, `error_code`, `action`(앞부분 일치), `from`(포함)·`to`(제외). 필터가 다른 요청에 cursor를 쓰면 422. 상세 화면은 목록 항목을 그대로 펼쳐 보인다(별도 operation 없음). `trace_id`를 누르면 같은 trace의 기록으로 거른다.
 - 보관: `EVENT`는 30일 또는 200,000행(오래된 것부터), `AUDIT`는 180일. `register_periodic("a11.prune", …, every_seconds=86400)`로 지운다(19.7). 로그 테이블은 DB 백업에 들어간다.
 - A00 로그 계약과의 관계: 줄 형식은 `JsonFormatter`가 기준이고 이 절은 그 기록을 DB에 한 번 더 싣는 규칙만 더한다. 시각은 저장할 때 UTC로 바꾼다.
 
@@ -1875,7 +1883,8 @@ UX 목표: 관리자(실제로는 사용자 본인)가 "시스템이 지금 정�
 
 - 11.1 표에 대한 S5 추가다(route의 `roles`는 `["ADMIN"]`. USER에게는 메뉴가 보이지 않고 직접 URL은 A01의 권한 없음 화면).
 - 필수 상태: 로딩, 빈 목록(로그 없음, 백업 기록 없음 → "백업을 한 번도 기록하지 않았습니다"와 21.5 안내), 오류와 재시도, `UNKNOWN`·null은 "측정 불가"로 표시(0%로 보이지 않게), 아주 긴 메시지(접기), 403.
-- 로그 화면: 필터(종류, 수준, 모듈, 기간, trace ID, 작업 ID, 오류 코드), 항목 펼치기, `trace_id`·`job_id` 링크. 시각은 KST로 표시한다.
+- 시스템 상태 화면: 전체·DB·작업 처리기 요약, 작업 대기열 막대(누르면 `/jobs?scope=all&state=…`), CPU·메모리·디스크 게이지(숫자 문구 포함), 외부 연결 분포, 백그라운드 처리기 목록(신호·경과·최근 로그 3건·"상세 및 조치" 펼침, 조치는 확인 창 필수). `#h-proc`로 처리기 카드에 바로 이동한다. 작업 상세(ADMIN, FAILED)는 "실패 원인 확인" 영역에서 `GET /admin/logs?job_id=…&level=WARNING`의 최근 경고·오류를 보여 준다.
+- 로그 화면: 필터(종류, 수준, 처리기, 모듈, 기간, trace ID, 작업 ID, 오류 코드), 항목 펼치기, `trace_id`·`job_id` 링크. 시각은 KST로 표시한다.
 
 ### 20.8 시험 추적과 통합자에게 넘기는 공통 변경
 

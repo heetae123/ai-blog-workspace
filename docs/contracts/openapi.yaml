@@ -2120,7 +2120,9 @@ paths:
       summary: GET /jobs
       description: Jobs newest first (created_at desc, id desc). scope=mine (default) lists the caller's jobs; scope=all
         is ADMIN only (403 otherwise) and exposes no document content. Finished jobs are kept 30 days (SUCCESS,
-        CANCELLED) or 90 days (FAILED); REVIEW_REQUIRED jobs are never purged.
+        CANCELLED) or 90 days (FAILED); REVIEW_REQUIRED jobs are never purged. breakdown=1 on the first page
+        (no cursor) adds a state/kind count table of the visible scope (scope, post_id) that ignores the state/kind filters
+        and paging; MODULE_CONTRACTS.md section 10.6.
       responses:
         '200':
           description: Success; actual state only
@@ -2173,6 +2175,14 @@ paths:
         in: query
         required: false
         schema: *id002
+      - name: breakdown
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: '1 = include the state/kind count table (first page only).'
       - name: scope
         in: query
         required: false
@@ -2794,6 +2804,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /admin/health/{process}/maintenance:
+    post:
+      operationId: A11_post_admin_health_process_maintenance
+      tags:
+      - A11
+      summary: POST /admin/health/{process}/maintenance
+      description: 'ADMIN only (401 AUTH_REQUIRED, 403 PERMISSION_DENIED for USER, 403 CSRF_FAILED without the CSRF header). Runs one normal pass of a background processor on demand: worker = recover jobs whose lease expired, sync_scheduler = enqueue due Drive syncs, asset_scheduler = enqueue due asset uploads. Only offered by the independent TEST installation (APP_ENV=TEST); any other environment answers 403 PERMISSION_DENIED. The body must carry confirm equal to the path process, otherwise (and for an unknown process) 422 VALIDATION_FAILED. Every run writes an AUDIT record (admin.maintenance.<process>). Nothing is deleted or restarted. MODULE_CONTRACTS.md section 20.2.'
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessMaintenanceResult'
+        default:
+          description: Error (400/401/403/404/409/422/429/5xx as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: process
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - worker
+          - sync_scheduler
+          - asset_scheduler
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcessMaintenanceRequest'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /admin/logs:
     get:
       operationId: A11_get_admin_logs
@@ -2832,6 +2881,18 @@ paths:
           - EVENT
           - AUDIT
         description: Omitted = both.
+      - name: process
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - backend
+          - worker
+          - sync_scheduler
+          - asset_scheduler
+          - command
+        description: Only records written by this process (unknown value is 422).
       - name: module
         in: query
         required: false
@@ -3140,6 +3201,10 @@ components:
       $ref: ./schemas/Notification.json
     UserPatch:
       $ref: ./schemas/UserPatch.json
+    ProcessMaintenanceRequest:
+      $ref: ./schemas/ProcessMaintenanceRequest.json
+    ProcessMaintenanceResult:
+      $ref: ./schemas/ProcessMaintenanceResult.json
     PostPage:
       $ref: ./schemas/PostPage.json
     CategoryPage:

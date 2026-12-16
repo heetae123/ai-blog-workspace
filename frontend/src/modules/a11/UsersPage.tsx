@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router'
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../shared/api/client'
@@ -34,6 +35,8 @@ function patchError(err: unknown): string {
 }
 
 export default function UsersPage() {
+  const [params] = useSearchParams()
+  const owner = params.get('owner')
   const me = useMe()
   const qc = useQueryClient()
   const [pending, setPending] = useState<Pending | null>(null)
@@ -55,6 +58,7 @@ export default function UsersPage() {
     onSettled: () => setPending(null),
   })
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
+  const selected = owner && items.find(u=>u.id===owner)
   const selfId = me.data?.id
   const info = pending ? describe(pending) : null
 
@@ -70,13 +74,14 @@ export default function UsersPage() {
       {q.isPending && <LoadingState />}
       {q.isError && !q.data && <AdminError error={q.error} onRetry={() => void q.refetch()} />}
       {q.data && items.length === 0 && <EmptyState title="등록된 사용자가 없습니다." />}
+      {owner && <p className="a11-section hint">{selected ? '작업 소유자를 목록 맨 위에 표시했습니다.' : q.hasNextPage?'더 보기를 눌러 작업 소유자를 찾을 수 있습니다.':q.data?'작업 소유자를 찾지 못했습니다.':''}</p>}
       {items.length > 0 && (
         <ul className="a11-list" aria-label="사용자 목록">
-          {items.map((u) => {
+          {(selected ? [selected,...items.filter(u=>u.id!==owner)] : items).map((u) => {
             const self = u.id === selfId
             return (
               <li key={u.id} className="card a11-item">
-                <h2 className="a11-item-title">{u.email}</h2>
+                <h2 className="a11-item-title">{u.email} {owner===u.id && <span className="badge badge-warn">작업 소유자</span>}</h2>
                 <div className="a11-meta">
                   <span className={`badge ${u.role === 'ADMIN' ? 'badge-warn' : 'badge-muted'}`}>{ROLE_LABEL[u.role]}</span>
                   <span className={`badge ${u.active ? 'badge-ok' : 'badge-error'}`}>{u.active ? '사용 중' : '비활성'}</span>

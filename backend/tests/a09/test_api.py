@@ -350,6 +350,47 @@ def test_a09_r04_scope_all_is_admin_only(user: Any, other: Any, admin: Any, api:
     assert own["items"] == []  # default scope is mine
 
 
+def test_a09_r04_list_breakdown_counts_and_scope(
+    user: Any, other: Any, admin: Any, api: Client
+) -> None:
+    """GET /jobs?breakdown=1: per state/kind counts of the visible scope, first page only."""
+    register("DRIVE_SYNC", lambda ctx: Done())
+    register("POST_DELETE", fail_handler)
+    for i in range(3):
+        enqueue(user, drive_request(revision=i))
+    enqueue(user, drive_request(kind="POST_DELETE"))
+    enqueue(other, drive_request(revision=9))
+    run_once()
+
+    def table(body: dict[str, Any]) -> dict[tuple[str, str], int]:
+        return {(r["state"], r["kind"]): r["count"] for r in body["breakdown"]}
+
+    plain = assert_matches(api.get(JOBS), "JobPage.json")
+    assert "breakdown" not in plain
+    # Counts cover every job in scope, not just the requested page or filters.
+    mine = api.get(JOBS, {"breakdown": "1", "limit": "1", "state": "FAILED"}).json()
+    assert len(mine["items"]) == 1
+    assert table(mine) == {("SUCCESS", "DRIVE_SYNC"): 3, ("FAILED", "POST_DELETE"): 1}
+    # A cursor request never carries the breakdown.
+    first = api.get(JOBS, {"limit": "1"}).json()
+    paged = api.get(JOBS, {"breakdown": "1", "limit": "1", "cursor": first["next_cursor"]}).json()
+    assert "breakdown" not in paged
+    # Any other value than "1" is ignored.
+    assert "breakdown" not in api.get(JOBS, {"breakdown": "true"}).json()
+    # USER scope=all is still forbidden; ADMIN sees all owners and mine stays own-only.
+    assert_error_body(api.get(JOBS, {"breakdown": "1", "scope": "all"}), "PERMISSION_DENIED", 403)
+    admin_client = Client()
+    admin_client.force_login(admin)
+    everyone = admin_client.get(JOBS, {"breakdown": "1", "scope": "all"}).json()
+    assert sum(r["count"] for r in everyone["breakdown"]) == 5
+    assert admin_client.get(JOBS, {"breakdown": "1"}).json()["breakdown"] == []
+    # post_id narrows the scope.
+    post_id = uuid.uuid4()
+    enqueue(user, drive_request(post_id, revision=77))
+    scoped = api.get(JOBS, {"breakdown": "1", "post_id": str(post_id)}).json()
+    assert table(scoped) == {("PENDING", "DRIVE_SYNC"): 1}
+
+
 def test_a09_r04_summary_counts(user: Any, other: Any, api: Client) -> None:
     """A09-R04: GET /jobs/summary counts the caller's jobs only."""
 
