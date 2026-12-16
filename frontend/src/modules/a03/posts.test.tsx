@@ -418,7 +418,8 @@ describe('A01-R03 header search', () => {
     const { router } = renderApp({ path: '/dashboard' })
     const box = await screen.findByRole('searchbox', { name: '글 검색' })
     await user.keyboard('{Control>}k{/Control}')
-    expect(box).toHaveFocus()
+    // The header search takes focus on the next animation frame (the phone row is shown first), so wait for it.
+    await waitFor(() => expect(box).toHaveFocus())
     await user.type(box, '리액트{Enter}')
     await waitFor(() => expect(router.state.location.pathname).toBe('/posts'))
     expect(router.state.location.search).toBe('?q=%EB%A6%AC%EC%95%A1%ED%8A%B8')
