@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { account, errorBody, installFakeApi, loggedInApi, loggedOutApi, renderApp } from '../test/harness'
+import { account, errorBody, installFakeApi, loggedInApi, loggedOutApi, renderApp, SIDEBAR_RECENT_KEY } from '../test/harness'
 import { a01 } from '../modules/a01/register'
 import { a10 } from '../modules/a10/register'
 import type { ModuleRegistration, NavigationGuard, RightPanelProps, RouteRegistration } from './registry/types'
@@ -564,6 +564,83 @@ describe('A01 S1 review fixes', () => {
   })
 })
 
+
+describe('A01 sidebar: default-collapsed groups', () => {
+  it('starts every group but the current page\'s collapsed, and an explicit choice wins', async () => {
+    installFakeApi(loggedInApi())
+    const first = renderApp({ path: '/posts/drafts', modules: testModules, groupsOpen: false })
+    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /시스템/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav()).queryByRole('link', { name: '작업 모니터링' })).not.toBeInTheDocument()
+    // Opening a collapsed group records the choice for the account.
+    await userEvent.click(screen.getByRole('button', { name: /시스템/ }))
+    expect(screen.getByRole('button', { name: /시스템/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(window.localStorage.getItem(`aibw.ui.v1.${account.id}`)).toContain('"system":false')
+    // Closing the current group is an explicit choice too and is kept on the next visit.
+    await userEvent.click(screen.getByRole('button', { name: /학습 관리/ }))
+    first.unmount()
+    renderApp({ path: '/posts/drafts', modules: testModules, groupsOpen: false })
+    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: /시스템/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('a page outside every menu group leaves all groups collapsed', async () => {
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/posts/7/edit', modules: testModules, groupsOpen: false })
+    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('A01 sidebar: 최근 글', () => {
+  const item = (id: string, title: string) => ({ id, title, slug: id, trashed: false, updated_at: '2026-12-10T01:00:00Z' })
+
+  it('lists recent posts as editor links and marks the open one', async () => {
+    const api = installFakeApi(
+      loggedInApi({ [SIDEBAR_RECENT_KEY]: { body: { items: [item('p1', '첫 글'), item('p2', ''), { ...item('p3', '버린 글'), trashed: true }], next_cursor: null } } }),
+    )
+    renderApp({ path: '/posts/p1/edit', modules: testModules })
+    const list = await screen.findByRole('list', { name: '최근 글' })
+    const first = within(list).getByRole('link', { name: '첫 글' })
+    expect(first).toHaveAttribute('href', '/posts/p1/edit')
+    expect(first).toHaveAttribute('aria-current', 'page')
+    expect(first).toHaveClass('active')
+    const second = within(list).getByRole('link', { name: '제목 없음' })
+    expect(second).toHaveAttribute('href', '/posts/p2/edit')
+    expect(second).not.toHaveAttribute('aria-current')
+    expect(within(list).queryByRole('link', { name: '버린 글' })).not.toBeInTheDocument()
+    expect(api.last(SIDEBAR_RECENT_KEY)?.url).toContain('sort=UPDATED_DESC&limit=10')
+  })
+
+  it('says so quietly when there are no posts, and never breaks the shell on an error', async () => {
+    installFakeApi(loggedInApi())
+    const first = renderApp({ path: '/', modules: testModules })
+    expect(await screen.findByText('아직 글이 없습니다.')).toBeInTheDocument()
+    first.unmount()
+    installFakeApi(loggedInApi({ [SIDEBAR_RECENT_KEY]: { status: 500, body: errorBody('INTERNAL', '서버 오류') } }))
+    renderApp({ path: '/', modules: testModules })
+    expect(await screen.findByRole('heading', { name: '작업 공간' })).toBeInTheDocument()
+    expect(await screen.findByText('최근 글을 불러오지 못했습니다.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('A01 right panel: openFromPage', () => {
+  it('a panel the page opens itself starts closed and gets no generic open row', async () => {
+    installFakeApi(loggedInApi())
+    const modules = testModules.map((m) =>
+      m.id !== 'a02'
+        ? m
+        : {
+            ...m,
+            routes: m.routes.map((r) => (r.rightPanel ? { ...r, rightPanel: { ...r.rightPanel, defaultOpen: false, openFromPage: true } } : r)),
+          },
+    )
+    renderApp({ path: '/posts/7/edit', modules })
+    await screen.findByRole('heading', { name: '편집기' })
+    expect(screen.queryByRole('complementary', { name: '편집 정보' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '편집 정보 열기' })).not.toBeInTheDocument()
+  })
+})
 
 describe('A01 notification preference', () => {
   it('"작업 알림 받기" off hides the unread count in the header and menu (notifications are still stored)', async () => {

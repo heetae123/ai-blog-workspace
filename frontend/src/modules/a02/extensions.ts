@@ -1,16 +1,15 @@
 // The Tiptap extension set: exactly the catalog of MODULE_CONTRACTS.md 9.1 and nothing else (16.2).
+// The editor is the read-only renderer of the block stream; every change comes from the composer (Composer.tsx, blocks.ts).
 // No colour, highlight, sub/superscript, text alignment, table merge, YouTube; injectCSS is turned off (CSP, module CSS).
 import { Extension, type AnyExtension } from '@tiptap/core'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import { Placeholder } from '@tiptap/extensions'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { AttachmentNode, CalloutNode, ImageNode, MathBlockNode, MathInlineNode, MermaidNode, UnsupportedBlockNode } from './nodes'
 import { lowlight } from './render'
-import { createSlashExtension, type SlashBridge } from './slash'
 
 const LINK_RE = /^(https?:\/\/\S+|mailto:\S+|#\S*)$/i
 
@@ -22,12 +21,6 @@ export function isAllowedLinkHref(href: string): boolean {
 export interface EditorHooks {
   /** Files dropped, pasted or picked. `pos` is where they were dropped (selection when omitted). */
   onFiles: (files: File[], pos?: number) => void
-  slash: SlashBridge
-  openLink: () => void
-  pickImage: () => void
-  pickAttachment: () => void
-  pickLibraryImage: () => void
-  placeholder?: string
 }
 
 // ---- table column alignment (own attribute `align`, 9.1) ----
@@ -142,20 +135,6 @@ function createUploads(hooks: EditorHooks): Extension {
   })
 }
 
-function createShortcuts(hooks: EditorHooks): Extension {
-  return Extension.create({
-    name: 'aibwShortcuts',
-    addKeyboardShortcuts() {
-      return {
-        'Mod-k': () => {
-          hooks.openLink()
-          return true
-        },
-      }
-    },
-  })
-}
-
 export function buildExtensions(hooks: EditorHooks): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -178,9 +157,6 @@ export function buildExtensions(hooks: EditorHooks): AnyExtension[] {
     MathBlockNode,
     MermaidNode,
     UnsupportedBlockNode,
-    Placeholder.configure({ placeholder: hooks.placeholder ?? '내용을 입력하세요. "/"를 누르면 블록을 넣을 수 있습니다.' }),
-    createSlashExtension(hooks),
     createUploads(hooks),
-    createShortcuts(hooks),
   ]
 }

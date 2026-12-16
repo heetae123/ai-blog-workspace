@@ -40,17 +40,22 @@ export function errorBody(code: string, message: string, extra: Record<string, u
   return { code, message, trace_id: 'trace-test-1', retryable: false, ...extra }
 }
 
+/** The sidebar's 최근 글 request. It is recorded under this key (never under "GET /posts", so it does not disturb those tests); without a handler it answers an empty page. */
+export const SIDEBAR_RECENT_KEY = 'GET /posts?recent'
+
 /** Fake fetch keyed by "METHOD /path" (no /api/v1 prefix, no query). Unmatched calls are 404 Error bodies. */
 export function installFakeApi(handlers: Record<string, Handler>) {
   const calls: Call[] = []
   const table = new Map(Object.entries(handlers))
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    const path = url.replace(/^\/api\/v1/, '').split('?')[0]
     const method = (init?.method ?? 'GET').toUpperCase()
+    const isSidebarRecent = method === 'GET' && /\/posts\?sort=UPDATED_DESC&limit=10$/.test(url)
+    const path = isSidebarRecent ? '/posts?recent' : url.replace(/^\/api\/v1/, '').split('?')[0]
     const headers = new Headers(init?.headers)
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined
     calls.push({ method, path, url, body, headers })
+    if (isSidebarRecent && !table.has(SIDEBAR_RECENT_KEY)) return jsonResponse({ body: { items: [], next_cursor: null } })
     const handler = table.get(`${method} ${path}`)
     if (!handler) {
       return jsonResponse({ status: 404, body: errorBody('NOT_FOUND', '요청한 대상을 찾을 수 없습니다.') })
@@ -100,10 +105,32 @@ export interface RenderOptions {
   path?: string
   modules?: readonly ModuleRegistration[]
   queryClient?: QueryClient
+  /** Account whose per-account UI state is seeded (default: `account`). */
+  accountId?: string
+  /**
+   * The sidebar starts with every menu group collapsed except the current page's. Tests that click menu links
+   * would all need to expand groups first, so the groups start open here; pass false to see the real default.
+   */
+  groupsOpen?: boolean
+}
+
+/** Marks every menu group as expanded in the account's stored UI state (explicit choices already stored stay). */
+function seedOpenGroups(accountId: string): void {
+  const key = `aibw.ui.v1.${accountId}`
+  let state: Record<string, unknown> = {}
+  try {
+    state = JSON.parse(window.localStorage.getItem(key) ?? '{}') as Record<string, unknown>
+  } catch {
+    state = {}
+  }
+  const groups = { ...((state.collapsedGroups as Record<string, boolean> | undefined) ?? {}) }
+  for (const g of ['learning', 'assets', 'publish', 'storage', 'system']) if (groups[g] === undefined) groups[g] = false
+  window.localStorage.setItem(key, JSON.stringify({ ...state, collapsedGroups: groups }))
 }
 
 export function renderApp(options: RenderOptions = {}) {
   rememberCsrfToken(null)
+  if (options.groupsOpen !== false) seedOpenGroups(options.accountId ?? account.id)
   const registry = createRegistry(options.modules ?? realModules)
   const router = createTestRouter(registry, [options.path ?? '/'])
   const queryClient = options.queryClient ?? createQueryClient()

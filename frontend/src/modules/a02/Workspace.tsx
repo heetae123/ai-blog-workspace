@@ -1,38 +1,48 @@
 import { useQueryClient } from '@tanstack/react-query'
 import type { Editor } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth, useRegistry, useWorkspace } from '../../app/shell/contexts'
-import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
+import { queryKeys } from '../../shared/api/queries'
 import { formatDateTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner } from '../../shared/ui/StateViews'
-import { createJob, getDocument, getDriveStatus, newKey, preserveVersion, uploadAsset, type Asset, type Post } from './api'
+import { createJob, getDocument, getDriveStatus, newKey, preserveVersion, type Post } from './api'
+import { BlockGutter } from './BlockGutter'
+import { blockCount } from './blocks'
+import { SHORTCUT_PREFIX } from './commands'
+import { Composer, type ComposerApi } from './Composer'
 import { ConflictScreen } from './ConflictScreen'
-import { LibraryDialog, LinkDialog, SessionDialog } from './Dialogs'
+import { SessionDialog } from './Dialogs'
+import { EditorBar } from './EditorBar'
 import type { EditLock } from './editLock'
-import { addUploadPlaceholder, buildExtensions, findUploadPlaceholder, removeUploadPlaceholder, type EditorHooks } from './extensions'
-import { a02Keys, useDriveSync } from './hooks'
-import { driveNote, MODE_LABEL, saveLabel, saveTone, UPLOAD_ERRORS } from './labels'
+import { rememberFocus, takeFocusMemo } from './handoff'
+import { buildExtensions, type EditorHooks } from './extensions'
+import { a02Keys, useBlockCount, useDriveSync } from './hooks'
+import { driveNote, saveLabel, saveTone } from './labels'
 import { countWords, outlineOf, plainText, toMarkdown, violationText, type DocNode } from './model'
 import { PostMeta } from './PostMeta'
 import { PreviewPane, type PreviewSource } from './PreviewPane'
-import type { EditorSession, Mode } from './session'
-import { SlashMenu } from './SlashMenu'
+import type { EditorSession, ReadOnlyReason } from './session'
 import type { PanelPayload } from './SidePanel'
-import type { SlashBridge, SlashState } from './slash'
-import { Toolbar } from './Toolbar'
 import './a02.css'
-
-const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp'
 
 export interface WorkspaceProps {
   session: EditorSession
   lock: EditLock | null
   post: Post | null
   onReload: () => void
+}
+
+/** Why the composer cannot be used right now, or null. */
+function composerLockedReason(readOnly: ReadOnlyReason | null, conflict: boolean): string | null {
+  if (conflict) return '저장 충돌을 해결한 뒤에 쓸 수 있습니다.'
+  if (readOnly === 'locked') return '다른 탭에서 편집 중이라 이 탭에서는 쓸 수 없습니다.'
+  if (readOnly === 'trashed') return '휴지통에 있는 글은 쓸 수 없습니다. 복원한 뒤 수정해 주세요.'
+  if (readOnly === 'invalid') return '편집기가 받아들이지 못하는 내용이라 읽기 전용입니다.'
+  return null
 }
 
 function downloadText(name: string, text: string): void {
@@ -46,42 +56,67 @@ function downloadText(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function uploadErrorText(err: unknown): string {
-  if (err instanceof ApiError) return UPLOAD_ERRORS[err.code] ?? err.message ?? errorMessage(err)
-  return '파일을 올리지 못했습니다.'
-}
-
-type InsertAs = 'image' | 'attachment' | 'auto'
-
 export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProps) {
   const s = useSyncExternalStore(session.subscribe, session.getSnapshot)
   const ws = useWorkspace()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const hasPublish = useRegistry().routeById.has('a07.github')
-  const [slash, setSlash] = useState<SlashState | null>(null)
-  const [linkOpen, setLinkOpen] = useState<{ initial: string } | null>(null)
-  const [libraryOpen, setLibraryOpen] = useState(false)
   const [versionOpen, setVersionOpen] = useState(false)
   const [message, setMessage] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
-  const [uploads, setUploads] = useState(0)
+  const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null)
   const [takingOver, setTakingOver] = useState(false)
-  const imageInput = useRef<HTMLInputElement>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
+  const [metaOpen, setMetaOpen] = useState(false)
+  const metaPanel = useRef<HTMLDivElement>(null)
+  // Opening 분류·태그 brings the panel into view (it may be far above after scrolling) and moves focus into it.
+  useEffect(() => {
+    const panel = metaPanel.current
+    if (!metaOpen || !panel) return
+    panel.scrollIntoView?.({ block: 'nearest' })
+    const first = panel.querySelector<HTMLElement>('select:not(:disabled), input:not(:disabled), button:not(:disabled)')
+    ;(first ?? panel).focus({ preventScroll: true })
+  }, [metaOpen])
+  const composerApi = useRef<ComposerApi>(null)
   const editorRef = useRef<Editor | null>(null)
 
   const drive = useDriveSync(s.postId, s.postId !== null && (s.revision ?? 0) > 0)
   const locked = s.readOnly !== null || s.conflict !== null
+  const lockedReason = composerLockedReason(s.readOnly, s.conflict !== null)
 
   // The Drive state is read again after every successful save.
   useEffect(() => {
     if (s.postId && s.savedInSession) void queryClient.invalidateQueries({ queryKey: a02Keys.drive(s.postId) })
   }, [s.postId, s.revision, s.savedInSession, queryClient])
+  // A saved change moves the post to the top of the sidebar's 최근 글 list.
+  useEffect(() => {
+    if (s.postId && s.savedInSession) void queryClient.invalidateQueries({ queryKey: queryKeys.recentPosts })
+  }, [s.postId, s.revision, s.savedInSession, queryClient])
 
   // Leave guard (A01-C04): registered again whenever `dirty` flips, so A01 always reads the current value.
+  // An unsent composer draft (text or files) counts as unsaved too; "저장하지 않고 이동" drops it.
+  const [draftDirty, setDraftDirty] = useState(false)
   useEffect(() => {
-    ws.setNavigationGuard(session.getGuard())
-  }, [ws, session, s.dirty])
+    const g = session.getGuard()
+    ws.setNavigationGuard({
+      dirty: g.dirty || draftDirty,
+      saveDraft: g.saveDraft,
+      discard: () => {
+        g.discard()
+        composerApi.current?.discardDraft()
+      },
+    })
+  }, [ws, session, s.dirty, draftDirty])
+  useEffect(() => {
+    if (!draftDirty) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [draftDirty])
+  const [activeBlock, setActiveBlock] = useState<number | null>(null)
+  const [focusSeq, setFocusSeq] = useState(0)
   useEffect(() => () => ws.setNavigationGuard(null), [ws])
   // The session ended while editing: the recovery record must survive "저장하지 않고 이동" (16.4, 401).
   const { sessionExpired } = useAuth()
@@ -89,52 +124,8 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     if (sessionExpired) session.markSessionExpired()
   }, [sessionExpired, session])
 
-  // ---- uploads and insertion (16.8) ----
-
-  const insertFiles = useCallback(async (files: File[], pos: number | undefined, as: InsertAs) => {
-    const editor = editorRef.current
-    if (!editor || !editor.isEditable) return
-    for (const file of files) {
-      const id = newKey()
-      const at = pos ?? editor.state.selection.to
-      addUploadPlaceholder(editor.view, id, at, `${file.name} 올리는 중…`)
-      setUploads((n) => n + 1)
-      try {
-        const asset = await uploadAsset(file)
-        const where = findUploadPlaceholder(editor.view, id) ?? at
-        removeUploadPlaceholder(editor.view, id)
-        if (as === 'image' && asset.kind !== 'IMAGE') {
-          setMessage({ kind: 'error', text: '이미지 파일(PNG·JPEG·GIF·WebP)만 이미지로 넣을 수 있습니다. 첨부로 넣어 주세요.' })
-        } else if (asset.kind === 'IMAGE' && as !== 'attachment') {
-          editor.chain().focus().insertContentAt(where, { type: 'image', attrs: { asset_id: asset.id, alt: asset.title } }).run()
-        } else {
-          editor.chain().focus().insertContentAt(where, { type: 'attachment', attrs: { asset_id: asset.id, name: asset.file_name } }).run()
-        }
-      } catch (err) {
-        removeUploadPlaceholder(editor.view, id)
-        setMessage({ kind: 'error', text: `${file.name}: ${uploadErrorText(err)}` })
-      } finally {
-        setUploads((n) => n - 1)
-      }
-    }
-  }, [])
-
-  const pick = useCallback((kind: 'image' | 'attachment') => {
-    ;(kind === 'image' ? imageInput : fileInput).current?.click()
-  }, [])
-
-  const slashBridge = useMemo<SlashBridge>(() => ({ set: setSlash }), [])
-  const hooks = useMemo<EditorHooks>(
-    () => ({
-      onFiles: (files, pos) => void insertFiles(files, pos, 'auto'),
-      slash: slashBridge,
-      openLink: () => setLinkOpen({ initial: String(editorRef.current?.getAttributes('link').href ?? '') }),
-      pickImage: () => pick('image'),
-      pickAttachment: () => pick('attachment'),
-      pickLibraryImage: () => setLibraryOpen(true),
-    }),
-    [insertFiles, slashBridge, pick],
-  )
+  // Files dropped or pasted onto the stream go through the composer (chips, upload, then blocks).
+  const hooks = useMemo<EditorHooks>(() => ({ onFiles: (files) => composerApi.current?.addFiles(files) }), [])
   // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   const extensions = useMemo(() => buildExtensions(hooks), [hooks])
 
@@ -142,19 +133,78 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     {
       extensions,
       content: session.getSnapshot().doc.doc as unknown as Record<string, unknown>,
-      editable: !locked,
+      // The stream is rendered by the editor but written through the composer: no typing into it.
+      editable: false,
       enableContentCheck: true,
       onContentError: ({ error }) => session.markInvalid(error.message),
-      editorProps: { attributes: { class: 'a02-prose', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '본문' } },
+      editorProps: { attributes: { class: 'a02-prose', role: 'document', 'aria-label': '본문 블록 목록' } },
       onUpdate: ({ editor: e }) => session.editorChanged(e.getJSON() as DocNode),
     },
     [s.docEpoch],
   )
   // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
   editorRef.current = editor
+  const blocks = useBlockCount(editor)
+  // Focus on open. After the create handoff (title typed on /posts/new) the field that had focus gets it back with its caret;
+  // a genuine fresh open of an empty post puts the caret in the composer, unless focus already sits in some field.
+  const memoRef = useRef<ReturnType<typeof takeFocusMemo> | undefined>(undefined)
+  if (memoRef.current === undefined) memoRef.current = takeFocusMemo()
   useEffect(() => {
-    if (editor && editor.isEditable === locked) editor.setEditable(!locked)
-  }, [editor, locked])
+    const m = memoRef.current
+    if (m?.kind !== 'title') return
+    const input = document.querySelector<HTMLInputElement>('input.a02-title')
+    if (!input) return
+    input.focus()
+    input.setSelectionRange(m.start, m.end)
+  }, [])
+  const autoFocused = useRef(false)
+  const composerReady = editor !== null && lockedReason === null
+  useEffect(() => {
+    if (autoFocused.current || !composerReady || !editor || s.view !== 'RICH') return
+    const m = memoRef.current
+    if (m?.kind === 'title') {
+      autoFocused.current = true
+      return
+    }
+    const active = document.activeElement
+    const inField = active instanceof HTMLElement && (active.matches('input, textarea, select') || active.isContentEditable)
+    if (m?.kind === 'composer' || (blockCount(editor) === 0 && !inField)) {
+      autoFocused.current = true
+      composerApi.current?.focus()
+    }
+  }, [composerReady, editor, s.view])
+  // Remember which field has focus: if the page is rebuilt by the create handoff, the new instance restores it.
+  const trackFocus = (e: { target: EventTarget }) => {
+    const el = e.target
+    if (el instanceof HTMLInputElement && el.classList.contains('a02-title')) {
+      rememberFocus({ kind: 'title', start: el.selectionStart ?? el.value.length, end: el.selectionEnd ?? el.value.length, at: Date.now() })
+    } else if (el instanceof HTMLTextAreaElement && el.classList.contains('a02-cinput')) {
+      rememberFocus({ kind: 'composer', start: 0, end: 0, at: Date.now() })
+    }
+  }
+  const releaseFocus = (e: { target: EventTarget }) => {
+    const el = e.target as HTMLElement
+    // Removal of the field (handoff rebuild) also blurs it; only a field that is still in the page was really left.
+    setTimeout(() => {
+      const active = document.activeElement
+      const inTracked = active instanceof HTMLElement && active.matches('input.a02-title, textarea.a02-cinput')
+      if (el.isConnected && !inTracked) rememberFocus(null)
+    }, 0)
+  }
+  // Alt+Up/Down (composer or an action group) walks the blocks; the 수정/삭제 buttons of the chosen block take focus.
+  const moveActive = useCallback(
+    (delta: number) => {
+      const count = editorRef.current ? blockCount(editorRef.current) : 0
+      if (count === 0) return
+      setActiveBlock((cur) => Math.min(count, Math.max(1, (cur ?? (delta < 0 ? count + 1 : 0)) + delta)))
+      setFocusSeq((n) => n + 1)
+    },
+    [],
+  )
+  const exitBlocks = useCallback(() => {
+    setActiveBlock(null)
+    composerApi.current?.focus()
+  }, [])
 
   // ---- saving ----
 
@@ -252,7 +302,8 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
         e.state.doc.forEach((_node, offset, i) => {
           if (i === index) pos = offset
         })
-        e.chain().focus().setTextSelection(pos + 1).scrollIntoView().run()
+        const dom = e.view.nodeDOM(pos)
+        if (dom instanceof HTMLElement) dom.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
       })
     },
     [session],
@@ -280,76 +331,46 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           ? '저장되지 않은 변경이 있습니다. 저장한 뒤 발행할 수 있습니다.'
           : null
   const previewSource: PreviewSource = s.editMode === 'MARKDOWN' && s.mdUnapplied ? { kind: 'markdown', text: s.markdown } : { kind: 'doc', doc: s.doc }
-  const tabs: Mode[] = ['RICH', 'MARKDOWN', 'PREVIEW']
+  const meta = <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} />
+  const empty = blocks === 0
 
   return (
-    <div className="page a02-page">
-      <div className="a02-head">
-        <h1 className="a02-sr-only">{s.postId ? '글 편집' : '글 쓰기'}</h1>
-        <p className="hint a02-back">
-          <Link to={s.postId ? `/posts/${s.postId}` : '/posts'}>← {s.postId ? '글 상세' : '게시글 목록'}</Link>
-        </p>
-        <input
-          className="a02-title"
-          type="text"
-          placeholder="제목 없음"
-          aria-label="제목"
-          maxLength={250}
-          value={s.title}
-          readOnly={locked}
-          onChange={(e) => session.setTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              editorRef.current?.commands.focus('start')
-            }
-          }}
-        />
-        <div className="a02-bar">
-          <div className="a02-tabs" role="group" aria-label="편집 방식">
-            {tabs.map((m) => (
-              <button key={m} type="button" className={`btn btn-quiet a02-tab${s.view === m ? ' is-active' : ''}`} aria-pressed={s.view === m} onClick={() => session.requestMode(m)}>
-                {MODE_LABEL[m]}
-              </button>
-            ))}
-          </div>
-          <p className={`a02-status a02-status-${tone}`} role="status" aria-live="polite" data-testid="a02-save-status">
-            <span>{label}</span>
-            {note && (
-              <span className="a02-status-note" data-testid="a02-drive-status">
-                {note}
-              </span>
-            )}
-          </p>
-          <div className="a02-actions">
-            <button type="button" className="btn btn-quiet a02-save" onClick={() => void saveNow()} disabled={locked}>
-              지금 저장
-            </button>
-            <button
-              type="button"
-              className="btn a02-publish"
-              aria-disabled={publishReason !== null}
-              aria-describedby={publishReason ? 'a02-publish-reason' : undefined}
-              onClick={() => {
-                if (publishReason === null && s.postId) void navigate(`/publish/github?post_id=${encodeURIComponent(s.postId)}`)
-              }}
-            >
-              발행
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={() => setVersionOpen(true)} disabled={locked || !s.postId || (s.revision ?? 0) === 0}>
-              중요 버전으로 지정
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={exportMarkdown}>
-              Markdown 내보내기
-            </button>
-          </div>
-        </div>
-        {publishReason && (
-          <p id="a02-publish-reason" className="text hint a02-publish-reason">
-            {publishReason}
-          </p>
-        )}
-        <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} />
+    <div className="page a02-page" onFocus={trackFocus} onSelect={trackFocus} onChange={trackFocus} onBlur={releaseFocus}>
+      <h1 className="a02-sr-only">{s.postId ? '글 편집' : '글 쓰기'}</h1>
+      <EditorBar
+        title={s.title}
+        titleReadOnly={locked}
+        onTitle={(t) => session.setTitle(t)}
+        onTitleEnter={() => composerApi.current?.focus()}
+        status={label}
+        statusNote={note}
+        tone={tone}
+        view={s.view}
+        onPreview={() => session.requestMode('PREVIEW')}
+        onBackToEdit={() => session.requestMode(s.editMode)}
+        publishReason={publishReason}
+        onPublish={() => {
+          if (s.postId) void navigate(`/publish/github?post_id=${encodeURIComponent(s.postId)}`)
+        }}
+        onPublishBlocked={(reason) => setMessage({ kind: 'info', text: reason })}
+        menu={{
+          backTo: s.postId ? `/posts/${s.postId}` : '/posts',
+          backLabel: s.postId ? '글 상세 보기' : '게시글 목록',
+          locked,
+          canMarkVersion: s.postId !== null && (s.revision ?? 0) > 0,
+          onOpenInfo: ws.rightPanel.available ? () => ws.rightPanel.setOpen(true) : null,
+          metaOpen,
+          onToggleMeta: () => setMetaOpen((v) => !v),
+          onMarkdown: () => session.requestMode('MARKDOWN'),
+          onBlocks: () => session.requestMode('RICH'),
+          onMarkVersion: () => setVersionOpen(true),
+          onExport: exportMarkdown,
+          onSave: () => void saveNow(),
+        }}
+      />
+      {/* Kept mounted while closed so the category and tag choices survive. */}
+      <div className="a02-metapanel" ref={metaPanel} tabIndex={-1} hidden={!metaOpen}>
+        {meta}
       </div>
 
       {s.readOnly === 'locked' && (
@@ -402,28 +423,67 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           {message.text}
         </Banner>
       )}
-      {uploads > 0 && (
-        <p className="text hint" role="status">
-          파일 {uploads}개를 올리는 중입니다…
-        </p>
-      )}
-
-      {s.conflict ? (
+      {s.conflict && (
         <ConflictScreen conflict={s.conflict} onUseServer={() => session.useServerVersion()} onOverwrite={() => void session.overwriteWithMine()} onSaveAsNew={() => void session.saveMineAsNewPost()} />
-      ) : (
-        <div className="a02-area">
-          <div className="a02-rich" hidden={s.view !== 'RICH'}>
-            {editor && (
-              <Toolbar
+      )}
+      {/* Kept mounted (hidden) during a conflict so the composer's draft, files and uploads survive. */}
+      <div className="a02-area" hidden={s.conflict !== null}>
+          <div className={`a02-rich${empty ? ' is-empty' : ''}`} hidden={s.view !== 'RICH'}>
+            <div
+              className="a02-stream"
+              ref={setStreamEl}
+              onDragOver={(e: DragEvent) => {
+                if (!locked && e.dataTransfer.types.includes('Files')) e.preventDefault()
+              }}
+              onDrop={(e: DragEvent) => {
+                if (locked || e.dataTransfer.files.length === 0) return
+                e.preventDefault()
+                composerApi.current?.addFiles(Array.from(e.dataTransfer.files))
+              }}
+            >
+              <EditorContent editor={editor} className="a02-content" hidden={blocks === 0} />
+              <BlockGutter
                 editor={editor}
+                host={streamEl}
                 disabled={locked}
-                onLink={() => setLinkOpen({ initial: String(editor.getAttributes('link').href ?? '') })}
-                onImage={() => pick('image')}
-                onAttachment={() => pick('attachment')}
-                onLibrary={() => setLibraryOpen(true)}
+                active={activeBlock}
+                focusSeq={focusSeq}
+                onActive={setActiveBlock}
+                onMove={moveActive}
+                onExit={exitBlocks}
+                onEdit={(n) => {
+                  setActiveBlock(null)
+                  composerApi.current?.startEdit(n)
+                }}
+                onRemove={(n) => {
+                  setActiveBlock(null)
+                  composerApi.current?.removeBlock(n)
+                  composerApi.current?.focus()
+                }}
               />
+            </div>
+            {empty && (
+              <div className="a02-empty" data-testid="a02-empty-guide">
+                <h2 className="a02-empty-title">무엇을 쓸까요?</h2>
+              </div>
             )}
-            <EditorContent editor={editor} className="a02-content" />
+            <Composer editor={editor} disabledReason={lockedReason} apiRef={composerApi} draftKey={s.postId ?? 'new'} onDirtyChange={setDraftDirty} onSelectBlock={moveActive} />
+            {empty && (
+              <div className="a02-quick" role="group" aria-label="빠른 시작">
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.h2)}>
+                  /h2 소제목
+                </button>
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.py)}>
+                  /py 코드
+                </button>
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.math)}>
+                  /수식 수식
+                </button>
+                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.openPicker()}>
+                  이미지
+                </button>
+              </div>
+            )}
           </div>
           {s.view === 'MARKDOWN' && (
             <div className="a02-md">
@@ -450,33 +510,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           )}
           {s.view === 'PREVIEW' && <PreviewPane source={previewSource} />}
         </div>
-      )}
 
-      <input
-        ref={imageInput}
-        type="file"
-        hidden
-        accept={IMAGE_TYPES}
-        data-testid="a02-image-input"
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? [])
-          e.target.value = ''
-          if (files.length > 0) void insertFiles(files, undefined, 'image')
-        }}
-      />
-      <input
-        ref={fileInput}
-        type="file"
-        hidden
-        data-testid="a02-file-input"
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? [])
-          e.target.value = ''
-          if (files.length > 0) void insertFiles(files, undefined, 'attachment')
-        }}
-      />
-
-      {slash && <SlashMenu state={slash} />}
       {s.dialog && (
         <SessionDialog
           dialog={s.dialog}
@@ -486,31 +520,6 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           onCancel={() => session.cancelDialog()}
           onRestore={() => session.restoreRecord()}
           onDiscardRecord={() => session.discardRecord()}
-        />
-      )}
-      {linkOpen && editor && (
-        <LinkDialog
-          initial={linkOpen.initial}
-          onCancel={() => setLinkOpen(null)}
-          onRemove={() => {
-            editor.chain().focus().extendMarkRange('link').unsetLink().run()
-            setLinkOpen(null)
-          }}
-          onSubmit={(href) => {
-            const chain = editor.chain().focus()
-            if (editor.state.selection.empty && !editor.isActive('link')) chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run()
-            else chain.extendMarkRange('link').setLink({ href }).run()
-            setLinkOpen(null)
-          }}
-        />
-      )}
-      {libraryOpen && (
-        <LibraryDialog
-          onCancel={() => setLibraryOpen(false)}
-          onPick={(asset: Asset) => {
-            setLibraryOpen(false)
-            editor?.chain().focus().insertContent({ type: 'image', attrs: { asset_id: asset.id, alt: asset.title } }).run()
-          }}
         />
       )}
       {versionOpen && (

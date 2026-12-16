@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { formatDateTime } from '../../shared/format'
-import { assetUrl, listAssets, type Asset } from './api'
 import { warningText, warningWhere } from './labels'
 import type { Warning } from './model'
 import type { Dialog } from './session'
-import { isAllowedLinkHref } from './extensions'
 
 function WarningList({ warnings }: { warnings: readonly Warning[] }) {
   if (warnings.length === 0) return null
@@ -87,90 +84,6 @@ export function SessionDialog(p: SessionDialogProps) {
       ]}
     >
       <p className="text">이 브라우저에 {formatDateTime(d.record.updated_at)}에 기록된 내용이 있습니다. 복구하면 편집기에 불러오고 다시 저장합니다.</p>
-    </ConfirmDialog>
-  )
-}
-
-export function LinkDialog({ initial, onSubmit, onRemove, onCancel }: { initial: string; onSubmit: (href: string) => void; onRemove: () => void; onCancel: () => void }) {
-  const [value, setValue] = useState(initial)
-  const [error, setError] = useState<string | null>(null)
-  const submit = () => {
-    const href = value.trim()
-    if (!isAllowedLinkHref(href)) {
-      setError('http://, https://, mailto: 또는 #로 시작하는 주소만 쓸 수 있습니다.')
-      return
-    }
-    onSubmit(href)
-  }
-  return (
-    <ConfirmDialog
-      title="링크"
-      onCancel={onCancel}
-      actions={[
-        { label: '취소', onClick: onCancel, kind: 'quiet' },
-        ...(initial ? [{ label: '링크 해제', onClick: onRemove, kind: 'danger' as const }] : []),
-        { label: '적용', onClick: submit },
-      ]}
-    >
-      <label className="field">
-        <span className="label">주소</span>
-        <input
-          className="input"
-          type="text"
-          inputMode="url"
-          value={value}
-          autoFocus
-          onChange={(e) => {
-            setValue(e.target.value)
-            setError(null)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              submit()
-            }
-          }}
-        />
-      </label>
-      {error && (
-        <p className="text field-error" role="alert">
-          {error}
-        </p>
-      )}
-    </ConfirmDialog>
-  )
-}
-
-/** Pick an image from the asset library (GET /assets?kind=IMAGE). */
-export function LibraryDialog({ onPick, onCancel }: { onPick: (asset: Asset) => void; onCancel: () => void }) {
-  const [state, setState] = useState<{ status: 'loading' } | { status: 'error' } | { status: 'ready'; items: Asset[] }>({ status: 'loading' })
-  useEffect(() => {
-    const ctl = new AbortController()
-    listAssets('IMAGE', ctl.signal).then(
-      (items) => setState({ status: 'ready', items }),
-      () => {
-        if (!ctl.signal.aborted) setState({ status: 'error' })
-      },
-    )
-    return () => ctl.abort()
-  }, [])
-  return (
-    <ConfirmDialog title="보관함에서 이미지 고르기" onCancel={onCancel} actions={[{ label: '닫기', onClick: onCancel, kind: 'quiet' }]}>
-      {state.status === 'loading' && <p className="text">불러오는 중…</p>}
-      {state.status === 'error' && <p className="text field-error">보관함을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>}
-      {state.status === 'ready' && state.items.length === 0 && <p className="text">보관함에 이미지가 없습니다. 이미지를 올려 넣어 주세요.</p>}
-      {state.status === 'ready' && state.items.length > 0 && (
-        <ul className="a02-library">
-          {state.items.map((a) => (
-            <li key={a.id}>
-              <button type="button" className="a02-library-item" onClick={() => onPick(a)}>
-                <img src={assetUrl(a.id)} alt="" loading="lazy" />
-                <span>{a.title}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </ConfirmDialog>
   )
 }

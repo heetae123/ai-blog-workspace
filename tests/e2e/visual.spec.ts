@@ -57,6 +57,11 @@ for (const screen of SCREENS) {
     await uiLogin(page, screen.admin ? 'ADMIN' : who(info, 'USER'))
     await page.goto(screen.path({ postId }))
     await settle(page)
+    if (screen.name === 'editor') {
+      // The chat-style composer stays at the bottom, inside the viewport width.
+      await expect(page.getByRole('combobox', { name: '블록 입력' })).toBeVisible()
+      await expect(page.getByTestId('a02-block-number').first()).toBeVisible()
+    }
     const dir = path.join(SHOT_ROOT, info.project.name)
     fs.mkdirSync(dir, { recursive: true })
     const shot = path.join(dir, `${screen.name}.png`)

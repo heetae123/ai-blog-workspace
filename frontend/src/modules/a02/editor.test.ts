@@ -7,7 +7,7 @@ import { ASSET_ID } from './testkit'
 
 const editors: Editor[] = []
 function makeHooks(over: Partial<EditorHooks> = {}): EditorHooks {
-  return { onFiles: vi.fn(), slash: { set: vi.fn() }, openLink: vi.fn(), pickImage: vi.fn(), pickAttachment: vi.fn(), pickLibraryImage: vi.fn(), ...over }
+  return { onFiles: vi.fn(), ...over }
 }
 function make(content: string | Record<string, unknown> = '<p></p>', hooks = makeHooks()) {
   const el = document.createElement('div')
@@ -219,12 +219,6 @@ describe('A02-R01 shortcuts', () => {
     key(editor, { key: 'z', ctrlKey: true })
     key(editor, { key: 'y', ctrlKey: true })
     expect(editor.getText()).toBe('새 글자')
-  })
-
-  it('A02-R01 Mod+K asks for the link dialog', () => {
-    const { editor, hooks } = make('<p>링크</p>')
-    key(editor, { key: 'k', ctrlKey: true })
-    expect(hooks.openLink).toHaveBeenCalled()
   })
 
   it('A02-R01 Tab and Shift+Tab indent and outdent list items', () => {

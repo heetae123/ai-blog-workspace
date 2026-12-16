@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorBody, loggedInApi, renderApp } from '../../test/harness'
 import { MemoryRecoveryStore, setRecoveryStoreOverride } from './recovery'
-import { ASSET_ID, hashOfText, installDraftApi, POST_ID, postFixture, snapshotFixture, textDoc } from './testkit'
+import { ASSET_ID, clickMenuItem, hashOfText, installDraftApi, POST_ID, postFixture, snapshotFixture, textDoc } from './testkit'
 
 let store: MemoryRecoveryStore
 // The route chunk (Tiptap, lowlight) is large: load it once so the tests do not race the lazy import.
@@ -57,11 +57,16 @@ describe('A02 editor page', () => {
     expect(document.querySelector('.a02-attachment')).toBeNull()
   })
 
-  it('A02-R05 a successful upload inserts an attachment node with the asset id and file name', async () => {
+  it('A02-R05 a successful upload is sent as an attachment node with the asset id and file name', async () => {
     api({}, { 'POST /assets': { status: 202, body: { id: ASSET_ID, title: '문서', file_name: '문서.pdf', kind: 'FILE', mime: 'application/pdf', size: 1, hash: 'h', width: null, height: null, state: 'PENDING', job_id: null } } })
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const input = await screen.findByTestId('a02-file-input')
-    await userEvent.setup().upload(input, new File(['%PDF-'], '문서.pdf', { type: 'application/pdf' }))
+    const user = userEvent.setup()
+    await user.upload(input, new File(['%PDF-'], '문서.pdf', { type: 'application/pdf' }))
+    // The file waits as a chip in the composer; sending turns it into an attachment block.
+    await screen.findByText('문서.pdf')
+    await waitFor(() => expect(screen.queryByText('올리는 중…')).toBeNull())
+    await user.click(screen.getByRole('button', { name: '블록 추가' }))
     await waitFor(() => expect(document.querySelector('.a02-attachment')?.textContent).toContain('문서.pdf'))
   })
 
@@ -81,7 +86,7 @@ describe('A02 editor page', () => {
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByLabelText('제목')
-    await user.click(screen.getByRole('button', { name: '중요 버전으로 지정' }))
+    await clickMenuItem(user, '중요 버전으로 지정')
     expect(screen.getByText(/남기지 않은 중간 상태는 나중에 복원할 수 없습니다/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '지정' }))
     await waitFor(() => expect(d.api.count(`POST /posts/${POST_ID}/versions`)).toBe(1))
@@ -113,7 +118,7 @@ describe('A02 editor page', () => {
     api()
     renderApp({ path: `/posts/${POST_ID}/edit` })
     await screen.findByLabelText('제목')
-    for (const name of ['편집', 'Markdown', '미리보기']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['미리보기', '발행', '더 보기']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
     expect(screen.getByTestId('a02-save-status').textContent).toContain('저장됨')
     expect(screen.queryByRole('button', { name: /병합|분할/ })).toBeNull()
   })

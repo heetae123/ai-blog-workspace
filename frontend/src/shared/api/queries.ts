@@ -1,7 +1,8 @@
 import { MutationCache, QueryCache, QueryClient, useQuery } from '@tanstack/react-query'
-import { ApiError } from './client'
+import { ApiError, apiFetch } from './client'
 import { fetchConnections, fetchJobSummary, fetchMe, fetchNotifications, fetchPreferences } from './auth'
 import type { Account } from './models'
+import type { components } from './schema'
 
 export const queryKeys = {
   me: ['auth', 'me'] as const,
@@ -9,6 +10,8 @@ export const queryKeys = {
   connections: ['auth', 'connections'] as const,
   jobSummary: ['jobs', 'summary'] as const,
   notifications: ['notifications', 'unread'] as const,
+  // Under the A03 root so every A03 post mutation (which invalidates ['a03']) refreshes the sidebar list too.
+  recentPosts: ['a03', 'posts', 'recent'] as const,
 }
 
 export function isAuthRequired(err: unknown): boolean {
@@ -80,4 +83,19 @@ export function useBadgeCounts(enabled: boolean): BadgeCounts {
   }
   if (notifications.data) counts['notifications.unread'] = notifications.data.unread_count
   return counts
+}
+
+export type RecentPost = Pick<components['schemas']['Post'], 'id' | 'title' | 'trashed'>
+
+/** The sidebar's "최근 글" list: the ten most recently updated posts, trashed ones left out. Failure leaves the list unknown, never an error. */
+export function useRecentPosts(enabled = true) {
+  return useQuery<RecentPost[]>({
+    queryKey: queryKeys.recentPosts,
+    queryFn: async ({ signal }) => {
+      const page = (await apiFetch<components['schemas']['PostPage']>('/posts?sort=UPDATED_DESC&limit=10', { signal })).data
+      return page.items.filter((p) => !p.trashed).slice(0, 10)
+    },
+    enabled,
+    staleTime: 15_000,
+  })
 }

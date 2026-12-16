@@ -30,3 +30,24 @@ export function releaseHandoffLater(postId: string, entry: Handoff, delayMs = 20
     }
   }, delayMs)
 }
+
+/** The field that had focus when the page was torn down for the create handoff; the next editor instance puts it back. */
+export interface FocusMemo {
+  kind: 'title' | 'composer'
+  start: number
+  end: number
+  at: number
+}
+
+let focusMemo: FocusMemo | null = null
+
+export function rememberFocus(memo: FocusMemo | null): void {
+  focusMemo = memo
+}
+
+/** Returns the remembered field once, and only when it was left a moment ago (a genuine fresh open gets nothing). */
+export function takeFocusMemo(maxAgeMs = 5000): FocusMemo | null {
+  const memo = focusMemo
+  focusMemo = null
+  return memo && Date.now() - memo.at < maxAgeMs ? memo : null
+}

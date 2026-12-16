@@ -1,6 +1,8 @@
 /* A02 editor styles. Tiptap's injectCSS is off (CSP), so the ProseMirror base rules live here. */
 
 .a02-page {
+  /* Height of the sticky top bar; blocks scroll to just below it. */
+  --a02-bar-h: 56px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -9,56 +11,153 @@
   overflow-wrap: anywhere;
 }
 
-.a02-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
+/* ---- slim sticky top bar ---- */
 
-.a02-back {
-  margin: 0;
+.a02-topbar {
+  position: sticky;
+  top: var(--ws-header-h, 56px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: var(--a02-bar-h);
+  padding: 6px 0;
+  /* No rule under the bar: the page column is narrower than the main area, a line would stop mid-width. */
+  background: var(--bg);
 }
 
 .a02-title {
-  width: 100%;
-  min-height: 52px;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
 }
 
-.a02-bar {
+.a02-title::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.a02-title:hover:not(:read-only) {
+  border-color: var(--border);
+}
+
+.a02-title:focus-visible {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.a02-barend {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 8px 16px;
+  gap: 8px;
 }
 
-.a02-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.a02-pill {
+  border-radius: 999px;
+  padding: 0 16px;
+  white-space: nowrap;
 }
 
-.a02-tab.is-active,
-.a02-tool.is-active {
-  background: var(--nav-active-bg);
-  color: var(--nav-active-text);
-  border-color: var(--primary);
-  font-weight: 700;
+.a02-more {
+  position: relative;
+}
+
+.a02-more-btn {
+  border-radius: 999px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.a02-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.a02-menu-item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  word-break: keep-all;
+}
+
+.a02-menu-item:hover:not([aria-disabled='true']),
+.a02-menu-item:focus-visible {
+  background: var(--muted-bg);
+}
+
+.a02-menu-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.a02-menu-item[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.a02-menu-sep {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--border);
+}
+
+.a02-metapanel {
+  padding: 8px 0;
+  scroll-margin-top: calc(var(--ws-header-h, 56px) + var(--a02-bar-h) + 8px);
+}
+
+.a02-metapanel:focus {
+  outline: none;
+}
+
+.a02-metapanel[hidden] {
+  display: none;
 }
 
 .a02-status {
-  margin: 0;
-  flex: 1 1 200px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 40%;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.85rem;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .a02-status-ok {
@@ -87,14 +186,9 @@
 }
 
 .a02-status-note {
-  display: block;
+  margin-left: 8px;
   font-weight: 400;
   color: var(--text-muted);
-}
-
-.a02-save {
-  border-color: var(--primary);
-  font-weight: 600;
 }
 
 .a02-publish {
@@ -102,12 +196,8 @@
 }
 
 .a02-publish[aria-disabled='true'] {
-  opacity: 0.6;
+  opacity: 0.7;
   cursor: not-allowed;
-}
-
-.a02-publish-reason {
-  margin: 0;
 }
 
 .a02-meta {
@@ -182,77 +272,38 @@
   margin: 0;
 }
 
-.a02-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* The editor page fills the screen height so the composer sits at the bottom of the screen, as in a chat app. */
+.a02-page {
+  min-height: calc(100dvh - var(--ws-header-h, 56px) - 48px);
+}
+
+@media (max-width: 768px) {
+  .a02-page {
+    min-height: calc(100dvh - var(--ws-header-h, 56px) - 32px);
+  }
 }
 
 .a02-area {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
 }
 
-/* ---- toolbar: wraps on wide screens, scrolls inside itself on narrow ones ---- */
-
-.a02-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px 6px 0 0;
-  background: var(--surface);
-  position: sticky;
-  top: 0;
-  z-index: 2;
-}
-
-.a02-tool-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-}
-
-.a02-tool {
-  padding: 0 10px;
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.a02-tool-select {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 0 8px;
-  border: 1px solid var(--control-border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-}
-
-@media (max-width: 640px) {
-  .a02-toolbar {
-    max-width: 100%;
-  }
-  .a02-title {
-    font-size: 1.25rem;
-  }
+.a02-area[hidden],
+.a02-rich[hidden] {
+  display: none;
 }
 
 /* ---- editing surface ---- */
 
 .a02-content {
-  border: 1px solid var(--border);
-  border-top: 0;
-  border-radius: 0 0 6px 6px;
-  background: var(--surface);
   min-width: 0;
 }
 
 .a02-prose {
-  min-height: 50vh;
-  padding: 16px;
+  min-height: 0;
+  padding: 0;
   outline: none;
   white-space: pre-wrap;
   word-wrap: break-word;
@@ -265,15 +316,6 @@
 .a02-prose:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
-}
-
-.a02-prose p.is-editor-empty:first-child::before,
-.a02-prose p.is-empty::before {
-  content: attr(data-placeholder);
-  float: left;
-  height: 0;
-  color: var(--text-muted);
-  pointer-events: none;
 }
 
 .a02-prose h1,
@@ -640,52 +682,6 @@
   color: var(--info-text);
 }
 
-/* ---- slash menu ---- */
-
-.a02-slash {
-  position: fixed;
-  z-index: 20;
-  width: min(280px, calc(100vw - 16px));
-  max-height: 320px;
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 20%);
-}
-
-.a02-slash-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.a02-slash-item.is-active,
-.a02-slash-item:hover {
-  background: var(--nav-active-bg);
-  color: var(--nav-active-text);
-}
-
-.a02-slash-hint {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.a02-slash-empty {
-  padding: 8px;
-}
-
 /* ---- Markdown source mode ---- */
 
 .a02-md {
@@ -937,13 +933,459 @@
   object-fit: contain;
 }
 
-/* "더 보기"로 펼치는 보조 도구: 펼치면 한 줄 전체를 차지한다 */
-.a02-more {
+/* ---- chat-style composer: block stream + input fixed at the bottom ---- */
+
+.a02-rich {
   display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
+  flex: 1;
+  flex-direction: column;
+  min-height: 40vh;
+  min-width: 0;
 }
 
+/* Blocks flow on the page background; stream and composer share one centered column (768px of text plus the number gutter). */
+.a02-rich {
+  --a02-gutter: 56px;
+}
+
+.a02-stream {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  max-width: calc(768px + var(--a02-gutter));
+  min-width: 0;
+  margin-inline: auto;
+  padding: 8px 0 16px var(--a02-gutter);
+}
+
+.a02-rich.is-empty .a02-stream {
+  display: none;
+}
+
+.a02-stream .a02-prose > * {
+  /* Keep a scrolled-to block clear of the sticky header and the composer pinned at the bottom. */
+  scroll-margin-top: calc(var(--ws-header-h, 56px) + var(--a02-bar-h) + 16px);
+  scroll-margin-bottom: 170px;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+
+.a02-empty {
+  width: 100%;
+  max-width: 768px;
+  margin-inline: auto;
+  padding: 0 0 12px;
+  text-align: center;
+}
+
+.a02-empty-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+/* Empty post: heading, composer and quick buttons sit in the vertical middle, like a new chat. */
+.a02-rich.is-empty {
+  justify-content: center;
+  padding-bottom: 10vh;
+}
+
+.a02-rich.is-empty .a02-composer-wrap {
+  position: static;
+  background: transparent;
+}
+
+.a02-quick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 768px;
+  margin-inline: auto;
+}
+
+.a02-gutter {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.a02-blk-num {
+  position: absolute;
+  left: 0;
+  width: 44px;
+  margin-top: 14px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.a02-blk-num.is-active {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.a02-blk-hl {
+  position: absolute;
+  left: calc(var(--a02-gutter) - 4px);
+  right: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.a02-blk-actions {
+  position: absolute;
+  right: 12px;
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
+  pointer-events: auto;
+}
+
+.a02-blk-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.a02-composer-wrap {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: calc(768px + var(--a02-gutter));
+  min-width: 0;
+  margin-inline: auto;
+  padding: 10px 0 12px var(--a02-gutter);
+  background: var(--bg);
+  word-break: keep-all;
+}
+
+.a02-rich.is-empty .a02-composer-wrap {
+  max-width: 768px;
+  padding-left: 0;
+}
+
+.a02-cbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--primary);
+  border-radius: 10px;
+  background: var(--info-bg);
+  color: var(--info-text);
+  font-size: 0.9rem;
+}
+
+.a02-cbtn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+}
+
+.a02-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a02-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 4px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+
+.a02-chip.is-error {
+  border-color: var(--danger);
+}
+
+.a02-chip-thumb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.a02-chip-file {
+  display: grid;
+  place-items: center;
+  background: var(--muted-bg);
+  color: var(--muted-text);
+  font-size: 0.75rem;
+}
+
+.a02-chip-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.a02-chip-name {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.a02-chip-state {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.a02-chip-error {
+  color: var(--danger);
+}
+
+.a02-composer {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 10%);
+}
+
+.a02-composer:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.a02-composer.is-disabled {
+  opacity: 0.7;
+}
+
+.a02-cinput {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 40vh;
+  padding: 10px 2px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.a02-cplus,
+.a02-csend {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font: inherit;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.a02-cplus {
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.a02-csend {
+  border: 0;
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.a02-cplus:disabled,
+.a02-csend:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.a02-chint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.a02-creason {
+  color: var(--warn-text);
+  font-size: 0.9rem;
+}
+
+.a02-cnotice-slot {
+  min-height: 0;
+}
+
+.a02-cnotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.a02-cnotice.is-error {
+  color: var(--danger);
+}
+
+.a02-cundo {
+  min-height: 44px;
+}
+
+.a02-cmd-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(440px, 100%);
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 22%);
+}
+
+.a02-cmd-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.a02-cmd-item.is-active,
+.a02-cmd-item:hover {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+.a02-cmd-name {
+  min-width: 52px;
+  color: var(--primary);
+  font-family: Consolas, monospace;
+}
+
+.a02-cmd-desc {
+  flex: 1;
+  min-width: 0;
+}
+
+.a02-cmd-kbd {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: 0.7rem Consolas, monospace;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .a02-rich {
+    --a02-gutter: 40px;
+  }
+  .a02-composer-wrap {
+    padding-left: 0;
+  }
+  .a02-blk-num {
+    left: 0;
+    width: 34px;
+    font-size: 0.68rem;
+  }
+  .a02-empty-title {
+    font-size: 1.4rem;
+  }
+  .a02-topbar {
+    gap: 4px;
+  }
+  .a02-barend {
+    gap: 4px;
+  }
+  .a02-pill {
+    padding: 0 12px;
+  }
+  /* Phones: a quiet dot while all is well (the text stays for screen readers); warnings and errors show their full text
+     in a strip under the bar, which overlays instead of pushing the blocks down. */
+  .a02-status {
+    flex: none;
+    max-width: none;
+  }
+  .a02-status-ok,
+  .a02-status-muted {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: currentColor;
+    font-size: 0;
+  }
+  .a02-status-warn,
+  .a02-status-error {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 2px 4px;
+    background: var(--bg);
+    font-size: 0.8rem;
+    white-space: normal;
+  }
+  .a02-status-note {
+    display: block;
+    margin-left: 0;
+  }
+  .a02-chip-name {
+    max-width: 130px;
+  }
+  .a02-cmd-kbd {
+    display: none;
+  }
+}
+
+/* Select boxes in the post info (분류) and side panel (연결할 자료). Kept when the toolbar went away. */
+.a02-tool-select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}

@@ -1,3 +1,5 @@
+import { ApiError } from '../../shared/api/client'
+import { errorMessage } from '../../shared/api/messages'
 // Korean UI text of the editor: save status (16.4), mode names and converter warnings (9.3).
 import type { DriveStatus } from './api'
 import type { Mode, SessionState } from './session'
@@ -121,4 +123,11 @@ export const UPLOAD_ERRORS: Record<string, string> = {
   A06_FILE_TYPE_NOT_ALLOWED: '이 형식의 파일은 올릴 수 없습니다. (SVG·HTML·실행 파일은 제외됩니다.)',
   A06_IMAGE_TOO_LARGE: '이미지가 너무 큽니다. 한 변 10,000px, 4,000만 화소까지 가능합니다.',
   A06_LIMIT_EXCEEDED: '보관할 수 있는 자산 한도를 넘었습니다.',
+}
+
+export const COMPOSER_HINT = 'Enter 블록으로 추가 · Shift+Enter 줄바꿈 · / 명령 · ↑ 마지막 블록 수정 · Alt+↑ 블록 고르기 · Ctrl+V 이미지 붙여넣기'
+
+export function uploadErrorText(err: unknown): string {
+  if (err instanceof ApiError) return UPLOAD_ERRORS[err.code] ?? err.message ?? errorMessage(err)
+  return '파일을 올리지 못했습니다.'
 }

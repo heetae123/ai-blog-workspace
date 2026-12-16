@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../shared/api/client'
+import { queryKeys } from '../../shared/api/queries'
 import { formatDateTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
@@ -34,7 +35,11 @@ export default function PostVersionsPage() {
 
   const post = postQuery.data
   const versions = list.data?.pages.flatMap((p) => p.items) ?? []
-  const refreshAll = () => queryClient.invalidateQueries({ queryKey: [...a05Keys.root] })
+  const refreshAll = () => {
+    // A restore changes the post, so the sidebar's 최근 글 list is read again too.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.recentPosts })
+    return queryClient.invalidateQueries({ queryKey: [...a05Keys.root] })
+  }
 
   const accepted = (job: Job, text: string) => setNotice({ kind: 'success', text, jobId: job.id })
 
