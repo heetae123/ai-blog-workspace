@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/ProcessMaintenanceRequest.json",
+  "title": "ProcessMaintenanceRequest",
+  "type": "object",
+  "properties": {
+    "confirm": {
+      "type": "string",
+      "enum": [
+        "worker",
+        "sync_scheduler",
+        "asset_scheduler"
+      ],
+      "description": "Must equal the process name in the path (explicit confirmation)."
+    }
+  },
+  "required": [
+    "confirm"
+  ],
+  "additionalProperties": false
+}
