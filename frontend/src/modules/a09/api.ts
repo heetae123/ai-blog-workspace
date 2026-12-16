@@ -5,6 +5,7 @@ type S = components['schemas']
 
 export type Job = S['Job']
 export type JobPage = S['JobPage']
+export type JobCount = NonNullable<JobPage['breakdown']>[number]
 export type JobRequest = S['JobRequest']
 export type JobState = Job['state']
 export type JobKind = Job['kind']
@@ -27,6 +28,7 @@ export async function listJobs(filters: JobFilters, cursor?: string, signal?: Ab
   if (filters.post_id) sp.set('post_id', filters.post_id)
   if (filters.scope === 'all') sp.set('scope', 'all')
   if (cursor) sp.set('cursor', cursor)
+  else sp.set('breakdown','1')
   return (await apiFetch<JobPage>(`/jobs?${sp.toString()}`, { signal })).data
 }
 

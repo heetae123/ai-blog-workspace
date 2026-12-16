@@ -156,7 +156,7 @@ describe('A09 job list', () => {
     expect(api.last('GET /jobs')?.url).not.toContain('scope=')
     await user.click(toggle)
     await waitFor(() => expect(api.last('GET /jobs')?.url).toContain('scope=all'))
-    expect(await screen.findByText('사용자')).toBeInTheDocument()
+    expect(await screen.findByText(/· 사용자 /)).toBeInTheDocument()
   })
 
   it('A09-R04 a USER has no scope toggle and a hand-typed scope=all is not sent', async () => {

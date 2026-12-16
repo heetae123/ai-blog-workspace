@@ -14,7 +14,14 @@ export type AccountItem = S['Account']
 export type AccountPage = S['AccountPage']
 export type UserPatch = S['UserPatch']
 
+export async function runMaintenance(process: Health['processes'][number]['name']) {
+  return (await apiFetch<{count:number}>('/admin/health/'+process+'/maintenance', {
+    method:'POST', body:{confirm:process}
+  })).data
+}
+
 export interface LogFilters {
+  process?: string
   kind?: 'EVENT' | 'AUDIT'
   level?: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL'
   module?: string

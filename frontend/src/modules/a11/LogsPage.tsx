@@ -8,8 +8,10 @@ import { getLogs, type LogFilters, type LogItem } from './api'
 import { AdminError } from './Common'
 import { isRoutineRequest, labelledDetailRows, logHeadline, KIND_LABEL, LEVEL_BADGE, LEVEL_LABEL, PROCESS_LABEL } from './util'
 import './a11.css'
+import { Distribution, MonitorTitle } from './Monitor'
+import { Icon } from '../../app/shell/icons'
 
-const FILTER_KEYS = ['kind', 'level', 'module', 'from', 'to', 'trace_id', 'job_id', 'error_code'] as const
+const FILTER_KEYS = ['kind', 'level', 'process', 'module', 'from', 'to', 'trace_id', 'job_id', 'error_code'] as const
 const DETAIL_KEYS = ['from', 'to', 'trace_id', 'job_id', 'error_code'] as const
 const LONG_MESSAGE = 160
 /** URL flag: `requests=show` turns off the default hiding of routine HTTP request records. */
@@ -62,12 +64,19 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
           </select>
         </div>
         <div className="field">
+          <label htmlFor="lf-process">처리기</label>
+          <select id="lf-process" value={draft.process} onChange={e=>set('process',e.target.value)}>
+            <option value="">전체</option>
+            {Object.entries(PROCESS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+          </select>
+        </div>
+        <div className="field">
           <label htmlFor="lf-module">모듈</label>
-          <input id="lf-module" type="text" value={draft.module} onChange={(e) => set('module', e.target.value)} />
+          <input id="lf-module" placeholder="예) a11" type="text" value={draft.module} onChange={(e) => set('module', e.target.value)} />
         </div>
       </div>
       <details className="a11-more-filters" open={DETAIL_KEYS.some((k) => params.get(k))}>
-        <summary>상세 조건 (기간 · 추적 ID · 작업 ID · 오류 코드)</summary>
+        <summary>상세 조건 (기간 · ID · 오류 코드)</summary>
         <div className="a11-filters">
           <div className="field">
             <label htmlFor="lf-from">시작 시각 (한국 시간)</label>
@@ -114,20 +123,18 @@ function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => voi
   const headline = logHeadline(item)
   return (
     <li className={`a11-log a11-log-${item.level.toLowerCase()}`}>
-      <div className="a11-log-head">
+      <div className="mon-stamp">
         <span className={`badge ${LEVEL_BADGE[item.level]}`}>{LEVEL_LABEL[item.level]}</span>
-        <span className="a11-log-time">{formatDateTime(item.timestamp)}</span>
-        <span className="a11-log-src">
-          {KIND_LABEL[item.kind]} · {item.module} · {PROCESS_LABEL[item.process] ?? item.process}
-        </span>
+        <time dateTime={item.timestamp}>{formatDateTime(item.timestamp)}</time>
       </div>
-      <p className={`a11-message${long && !open ? ' a11-message-clamped' : ''}`}>{headline.text || '(내용 없음)'}</p>
-      {headline.raw && <p className="a11-wrap a11-raw">{headline.raw}</p>}
-      {(long || details.length > 0 || item.trace_id || item.job_id) && (
-        <button type="button" className="btn btn-quiet a11-log-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? '접기' : '자세히 보기'}
-        </button>
-      )}
+      <div className="mon-message" id={`log-title-${item.id}`}>
+        <p className={`a11-message${long && !open ? ' a11-message-clamped' : ''}`}>{headline.text || '(내용 없음)'}</p>
+        <div className="hint">{KIND_LABEL[item.kind]} · {item.module} · {PROCESS_LABEL[item.process] ?? item.process}</div>
+        {headline.raw && <p className="a11-wrap a11-raw">{headline.raw}</p>}
+      </div>
+      <button type="button" className="btn btn-quiet a11-log-toggle" aria-describedby={`log-title-${item.id}`} aria-expanded={open} onClick={() => setOpen(v=>!v)}>
+        {open ? '접기' : '자세히 보기'}
+      </button>
       {open && (
         <dl className="rows a11-details">
           <div className="row">
@@ -190,8 +197,28 @@ function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => voi
   )
 }
 
+const colors = {DEBUG:'var(--control-border)',INFO:'var(--blue)',WARNING:'var(--amber)',ERROR:'var(--red)',CRITICAL:'var(--violet)'}
+
+function LogBreakdown({items,hidden,show}: {items:LogItem[]; hidden:number; show:()=>void}) {
+  const segments = (Object.keys(colors) as LogItem['level'][]).map(level=>({
+    label:LEVEL_LABEL[level],color:colors[level],count:items.filter(it=>it.level===level).length
+  }))
+  return <section className="card mon-breakdown" aria-labelledby="log-stats">
+    <div className="mon-row">
+      <h2 id="log-stats"><Icon name="logs"/>불러온 로그 {items.length}건</h2>
+      {hidden>0 && <button type="button" className="mon-reveal" onClick={show}>요청 기록 {hidden}건을 숨겼습니다. <strong>보기</strong></button>}
+    </div>
+    {items.length>0 && <>
+      <Distribution segments={segments}/>
+      <div className="mon-legend">{segments.map(s=><span key={s.label}><i style={{background:s.color}}/>{s.label+' '+s.count+'건'}</span>)}</div>
+    </>}
+  </section>
+}
+
 export default function LogsPage() {
   const [params, setParams] = useSearchParams()
+  const active = FILTER_KEYS.filter(k=>params.get(k)).length
+  const [editing, setEditing] = useState(active>0)
   const filters = filtersFromParams(params)
   const q = useInfiniteQuery({
     queryKey: ['a11', 'logs', filters],
@@ -208,15 +235,25 @@ export default function LogsPage() {
   const restart = () => void q.refetch()
 
   return (
-    <div className="page a11-page">
-      <h1 className="page-title">시스템 로그</h1>
-      <p className="text page-lead">서버가 남긴 기록을 최신순으로 보여 줍니다. 비밀번호·토큰·글 내용은 저장되지 않습니다.</p>
+    <div className="page a11-page monitor">
+      <MonitorTitle title="시스템 로그" note="최신 기록부터 표시합니다. 비밀번호·토큰·글 내용은 저장되지 않습니다." refresh={restart} busy={q.isFetching}>
+        <Link className="btn btn-quiet" to="/admin/health"><Icon name="health" />시스템 상태</Link>
+      </MonitorTitle>
+      <button type="button" className="btn btn-quiet mon-filter-toggle" aria-expanded={editing} aria-controls="log-controls"
+        onClick={()=>setEditing(!editing)}><Icon name="settings"/>조회 조건{active ? ' '+active+'개' : ''} {editing?'접기':'보기'}</button>
+      <div id="log-controls" className={editing?'':'mon-fold'}>
       <FilterForm
         key={params.toString()}
         params={params}
-        onApply={(next) => setParams(next)}
+        onApply={(next) => {
+          const toggle = document.querySelector<HTMLButtonElement>('.mon-filter-toggle')
+          if (toggle?.offsetWidth) toggle.focus()
+          setParams(next)
+          setEditing(false)
+        }}
         onReset={() => setParams(new URLSearchParams())}
       />
+      </div>
       {q.isPending && <LoadingState />}
       {q.isError && !unprocessable && <AdminError error={q.error} onRetry={restart} />}
       {unprocessable && (
@@ -232,12 +269,16 @@ export default function LogsPage() {
           </div>
         </div>
       )}
-      {hidden > 0 && <p className="text">요청 기록 {hidden}건을 숨겼습니다. 조건에서 "요청 기록 숨기기"를 끄면 보입니다.</p>}
-      {q.data && items.length === 0 && (
+      {q.data && (items.length > 0 || hidden > 0) && <LogBreakdown items={items} hidden={hidden} show={()=>{
+        const next = new URLSearchParams(params)
+        next.set(SHOW_REQUESTS,'show')
+        setParams(next)
+      }}/>}
+      {q.data && items.length === 0 && !hidden && (
         <EmptyState title="조건에 맞는 로그가 없습니다.">조건을 넓히거나 기간을 바꿔 보세요.</EmptyState>
       )}
       {items.length > 0 && (
-        <ul className="a11-loglist">
+        <ul className="a11-loglist" aria-label="시간순 로그">
           {items.map((it) => (
             <LogRow
               key={it.id}
