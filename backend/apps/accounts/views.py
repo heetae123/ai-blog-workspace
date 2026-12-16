@@ -230,13 +230,6 @@ class ConnectionStartView(APIView):
         flow = oauth_flow.FLOW.CONNECT
         if key == "GOOGLE_LOGIN":
             flow = oauth_flow.FLOW.LINK
-            if user.has_usable_password():
-                if "current_password" not in data:
-                    raise AppError.from_code(
-                        ErrorCode.VALIDATION_FAILED,
-                        details={"fields": {"current_password": ["현재 비밀번호가 필요합니다."]}},
-                    )
-                authn.reauthenticate(user, data["current_password"])
         session = request._request.session
         assert session.session_key is not None
         started = oauth_flow.begin(

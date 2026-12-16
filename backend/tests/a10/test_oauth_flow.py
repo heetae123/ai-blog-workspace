@@ -160,7 +160,7 @@ def test_real_mode_urls_carry_pkce_and_no_secret() -> None:
     assert gh.startswith("https://github.com/login/oauth/authorize?")
     assert "scope=repo" in gh and "code_challenge_method=S256" in gh
     password = make_user("p@example.com").email  # noqa: F841
-    link = api.start("google_login", {"current_password": PASSWORD}).json()["authorization_url"]
+    link = api.start("google_login").json()["authorization_url"]
     lq = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
     assert lq["scope"] == ["openid email"] and len(lq["nonce"][0]) >= 32
     for url in (gh, link, *[api.start("google_drive").json()["authorization_url"]]):
@@ -360,19 +360,15 @@ def test_connections_are_isolated_per_owner() -> None:
 
 
 def link_google(api: Api, user: User, code: str | None = None) -> str:
-    return location(connect(api, "google_login", code=code, current_password=PASSWORD))
+    return location(connect(api, "google_login", code=code))
 
 
-def test_link_requires_reauthentication() -> None:
-    """A10-R01: linking Google login needs current_password (missing 422, wrong 401)."""
+def test_link_needs_no_password() -> None:
+    """A10-R01: a logged-in user links Google login without re-entering the password."""
     api, _ = logged_in()
-    assert_error_body(api.start("google_login"), "VALIDATION_FAILED", 422)
-    assert_error_body(
-        api.start("google_login", {"current_password": "wrong-password-123"}),
-        "A10_INVALID_CREDENTIALS",
-        401,
-    )
-    assert OAuthState.objects.count() == 0
+    res = api.start("google_login")
+    assert res.status_code == 200
+    assert OAuthState.objects.count() == 1
 
 
 def test_link_then_google_sign_in_rotates_session() -> None:
