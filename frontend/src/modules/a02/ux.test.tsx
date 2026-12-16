@@ -344,7 +344,8 @@ describe('빈 새 글 화면', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: '/h2 소제목' }))
     await waitFor(() => expect(box).toHaveValue('/h2 '))
-    expect(box).toHaveFocus()
+    // The composer takes focus on the next animation frame (focusEnd), so wait for it.
+    await waitFor(() => expect(box).toHaveFocus())
   })
 
   it('the quick buttons put /py and /수식 in the input; 이미지 opens the file picker; a typed draft is kept', async () => {
