@@ -8,6 +8,7 @@ const PATHS = {
   down: 'M12 5v14M6 13l6 6 6-6',
   'chevron-down': 'M7 10l5 5 5-5',
   'chevron-right': 'M10 7l5 5-5 5',
+  'chevron-left': 'M14 7l-5 5 5 5',
   edit: 'M5 19l1-4L16.500 4.500l3 3L9 18zM14.500 6.500l3 3',
   trash: 'M4 7h16M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10 11v5M14 11v5',
   file: 'M6 3.500h9l3 3v14H6zM9 11h6M9 15h6',

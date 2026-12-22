@@ -5,7 +5,9 @@
 .page.a02-page {
   /* Height of the sticky top bar; blocks scroll to just below it. */
   --a02-bar-h: 64px;
-  --a02-cols: minmax(56px, 1fr) minmax(0, 760px) minmax(190px, 1fr);
+  /* 760px, growing to 960px with the room there is. */
+  --a02-col-w: clamp(760px, 100% - 320px, 960px);
+  --a02-cols: minmax(56px, 1fr) minmax(0, var(--a02-col-w)) minmax(208px, 1fr);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -17,7 +19,8 @@
 }
 
 .a02-page.is-mid {
-  --a02-cols: minmax(56px, 1fr) minmax(0, 760px) minmax(158px, 1fr);
+  --a02-col-w: 760px;
+  --a02-cols: minmax(56px, 1fr) minmax(0, var(--a02-col-w)) minmax(158px, 1fr);
 }
 
 .a02-page.is-compact {
@@ -1345,7 +1348,7 @@
 .is-mid .a02-rich.is-empty,
 .is-mid .a02-area.is-empty .a02-head {
   /* No block buttons to make room for: center the column. */
-  --a02-cols: minmax(56px, 1fr) minmax(0, 760px) minmax(56px, 1fr);
+  --a02-cols: minmax(56px, 1fr) minmax(0, var(--a02-col-w)) minmax(56px, 1fr);
 }
 
 .a02-rich.is-empty .a02-composer-wrap {

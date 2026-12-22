@@ -1,6 +1,6 @@
 import { registerModule } from '../../app/registry/registry'
 
-// A08 route (MODULE_CONTRACTS.md 11.1, 18.4). The right panel shows the selected post's relations; the page pushes the node as payload.
+// A08 route (MODULE_CONTRACTS.md 11.1, 18.4). The selected post is shown beside the map by the page itself, only while one is selected.
 export const a08 = registerModule({
   id: 'a08',
   routes: [
@@ -12,7 +12,6 @@ export const a08 = registerModule({
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
       menu: { group: 'main', label: '지식 그래프', order: 30, icon: 'graph' },
-      rightPanel: { title: '노드 상세', load: () => import('./RelationPanel'), defaultOpen: true },
       enabled: true,
     },
   ],
