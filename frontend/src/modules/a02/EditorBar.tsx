@@ -70,8 +70,8 @@ export function EditorBar(props: Props) {
         </span>
         {statusNote && (
           <span className={`a02-status-note is-${noteTone}${short ? ' a02-sr-only' : ''}`} data-testid="a02-drive-status">
-            {noteTone === 'ok' && <Glyph name="check" size={17} weight={2.4} />}
-            <span className="a02-status-text">{statusNote}</span>
+            {!short && noteTone === 'ok' && <Glyph name="check" size={17} weight={2.4} />}
+            {short ? statusNote : <span className="a02-status-text">{statusNote}</span>}
           </span>
         )}
       </p>
