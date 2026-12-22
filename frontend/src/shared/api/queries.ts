@@ -12,6 +12,7 @@ export const queryKeys = {
   notifications: ['notifications', 'unread'] as const,
   // Under the A03 root so every A03 post mutation (which invalidates ['a03']) refreshes the sidebar list too.
   recentPosts: ['a03', 'posts', 'recent'] as const,
+  dashboard: ['a03', 'dashboard'] as const,
 }
 
 export function isAuthRequired(err: unknown): boolean {
@@ -83,6 +84,14 @@ export function useBadgeCounts(enabled: boolean): BadgeCounts {
   }
   if (notifications.data) counts['notifications.unread'] = notifications.data.unread_count
   return counts
+}
+
+/** Post counts and the newest posts of the home page (A03 draws them, A01 needs them for the first setup). */
+export function useDashboard() {
+  return useQuery({
+    queryKey: queryKeys.dashboard,
+    queryFn: async ({ signal }) => (await apiFetch<components['schemas']['Dashboard']>('/dashboard', { signal })).data,
+  })
 }
 
 export type RecentPost = Pick<components['schemas']['Post'], 'id' | 'title' | 'trashed'>

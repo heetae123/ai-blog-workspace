@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, Outlet, useBlocker, useLocation, useMatches, useNavigate } from 'react-router'
+import { Outlet, useBlocker, useLocation, useMatches, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCsrf, postLogout } from '../../shared/api/auth'
 import { ApiError } from '../../shared/api/client'
@@ -10,8 +10,9 @@ import { useMediaQuery } from '../../shared/ui/useMediaQuery'
 import { buildMenu } from '../registry/registry'
 import type { NavigationGuard, WorkspaceContext } from '../registry/types'
 import type { RouteHandle } from '../router/createAppRouter'
+import { BottomTabs } from './BottomTabs'
 import { useAuth, useRegistry, WorkspaceCtx } from './contexts'
-import { MenuIcon, SearchIcon } from './icons'
+import { cleanPath, currentMenuPath } from './currentMenu'
 import { LeaveDialog } from './LeaveDialog'
 import { RightPanel } from './RightPanel'
 import { SectionTabs } from './SectionTabs'
@@ -151,6 +152,7 @@ export function Shell() {
 
   // ---- menu, badges ----
   const sections = useMemo(() => buildMenu(registry, account.role), [registry, account.role])
+  const menuItems = useMemo(() => sections.flatMap((s) => s.items), [sections])
   const badges = useBadgeCounts(true)
   // Preferences "작업 알림 받기" off: notifications are still stored, only the header/menu count is hidden (contract 20.6).
   const notifyOn = usePreferences().data?.notifications !== false
@@ -250,7 +252,6 @@ export function Shell() {
     [setNavigationGuard, openMenu, panelReg, panelState?.open, setPanelOpen, setPayload],
   )
 
-  const notificationsRoute = registry.routeById.get('a11.notifications')
   const postsRoute = registry.routeById.get('a03.posts')
   const leaving = pendingAction !== null || blocker.state === 'blocked'
 
@@ -275,30 +276,6 @@ export function Shell() {
         <a className="skip-link" href="#main">
           본문으로 건너뛰기
         </a>
-        {/* Phones only (shell.css). A page with its own bar (the editor) shows the menu button there instead. */}
-        {!route?.ownBar && (
-          <header className="ws-header">
-            <button type="button" className="btn btn-quiet btn-icon" data-menu-opener aria-label="메뉴 열기" aria-expanded={drawerOpen} aria-controls={sidebarId} onClick={openMenu}>
-              <MenuIcon />
-            </button>
-            <span className="ws-header-title">AI Blog Workspace</span>
-            {unread !== undefined && unread > 0 &&
-              (notificationsRoute ? (
-                <Link className="btn btn-quiet ws-notify-link" to={notificationsRoute.path} aria-label={`읽지 않은 알림 ${unread}개, 알림 보기`}>
-                  <span className="ws-count">{unread > 99 ? '99+' : unread}</span>
-                </Link>
-              ) : (
-                <span className="ws-count" role="img" aria-label={`읽지 않은 알림 ${unread}개`}>
-                  {unread > 99 ? '99+' : unread}
-                </span>
-              ))}
-            {postsRoute && (
-              <button type="button" className="btn btn-quiet btn-icon" aria-label="글 검색 열기" onClick={openSearch}>
-                <SearchIcon />
-              </button>
-            )}
-          </header>
-        )}
         <div className="ws-body">
           <Sidebar
             id={sidebarId}
@@ -316,7 +293,6 @@ export function Shell() {
             onOpenSearch={openSearch}
             onLogout={() => runGuarded(logout)}
           />
-          {drawerOpen && <button type="button" className="ws-backdrop" aria-label="메뉴 닫기" tabIndex={-1} onClick={closeMenu} />}
           <main id="main" className="ws-main" tabIndex={-1} inert={drawerOpen}>
             {notice && (
               <Banner kind="error" onDismiss={() => setNotice(null)}>
@@ -344,6 +320,17 @@ export function Shell() {
             />
           )}
         </div>
+        {/* A page with its own bar (the editor) has the menu button there instead: its composer owns the bottom. */}
+        {!route?.ownBar && (
+          <BottomTabs
+            items={menuItems}
+            current={currentMenuPath(menuItems.map((i) => i.path), cleanPath(location.pathname))}
+            unread={unread}
+            menuOpen={drawerOpen}
+            menuId={sidebarId}
+            onOpenMenu={openMenu}
+          />
+        )}
         {leaving && guardView && <LeaveDialog guard={guardView} onLeave={finishLeave} onStay={stay} />}
       </div>
     </WorkspaceCtx.Provider>

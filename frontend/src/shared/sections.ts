@@ -63,6 +63,18 @@ export const SECTIONS: readonly Section[] = [
   },
 ]
 
+/** What else is behind a menu entry, shown under its name in the phone menu. Sections name their other tabs. */
+export function menuHint(menuPath: string): string | null {
+  if (menuPath === '/graph') return '글과 글의 관계'
+  if (menuPath === '/settings/account') return '화면, 비밀번호'
+  const section = SECTIONS.find((s) => s.menuPath === menuPath)
+  if (!section) return null
+  return section.tabs
+    .map((t) => t.label)
+    .filter((l) => l !== '전체')
+    .join(', ')
+}
+
 function clean(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
 }

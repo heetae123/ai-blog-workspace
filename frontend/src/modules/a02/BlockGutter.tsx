@@ -8,7 +8,7 @@ import { BottomSheet } from '../../shared/ui/BottomSheet'
 import { Glyph } from '../../shared/ui/Glyph'
 import { blockCount, blockDom } from './blocks'
 import { useBlockCount, type WidthMode } from './hooks'
-import { MenuButton } from './MenuButton'
+import { MenuButton } from '../../shared/ui/MenuButton'
 
 interface Slot {
   top: number

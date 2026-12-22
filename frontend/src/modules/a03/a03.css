@@ -20,33 +20,229 @@
   font-weight: 600;
 }
 
-.a03-search {
-  margin: 0 0 12px;
-}
-
-.a03-search-row {
+/* Search, filters and the two checkboxes above the list */
+.a03-tools {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 6px;
 }
 
-.a03-search-row input[type='search'] {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
+.a03-filter-toggle {
+  display: none;
 }
 
 .a03-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.a03-checks {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.a03-checks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.a03-checks input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+/* Posts: columns when there is room, stacked blocks when there is not. The list's own width decides, not the window's. */
+.a03-table {
+  container-type: inline-size;
+}
+
+.a03-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.a03-item {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-  gap: 8px 16px;
-  align-items: end;
-  margin: 0 0 16px;
+  grid-template-columns: 44px minmax(0, 1fr) 124px 100px 104px 128px 108px 44px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 67px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.a03-item--trash {
+  grid-template-columns: minmax(0, 1fr) 124px auto;
+}
+
+.a03-item-head {
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
+  border-bottom-color: var(--control-border);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.a03-item-head.a03-item--trash {
+  grid-template-columns: minmax(0, 1fr) 124px 196px;
+}
+
+.a03-states {
+  display: contents;
+}
+
+.a03-star {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.a03-star:hover {
+  background: var(--muted-bg);
+}
+
+.a03-star.is-on,
+.a03-fav-mark {
+  color: var(--star);
+}
+
+.a03-star.is-on path,
+.a03-fav-mark path {
+  fill: var(--star-fill);
+}
+
+.a03-fav-mark {
+  display: none;
+}
+
+.a03-main {
+  min-width: 0;
+}
+
+.a03-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.a03-row-title .badge {
+  flex: none;
+  padding: 0 8px;
+  font-size: 0.8rem;
+}
+
+.a03-row-title a,
+.a03-dash-title,
+.a03-hero-title a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.a03-row-title a:hover,
+.a03-dash-title:hover,
+.a03-hero-title a:hover {
+  text-decoration: underline;
+}
+
+.a03-row-title a {
+  min-width: 0;
+}
+
+.a03-when {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.a03-row-more {
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.a03-row-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.a03-purge {
+  color: var(--danger);
+}
+
+@container (max-width: 859px) {
+  .a03-item-head {
+    display: none;
+  }
+
+  .a03-item {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 2px 8px;
+    padding: 12px 0;
+  }
+
+  .a03-item > .a03-main {
+    grid-column: 1 / 3;
+  }
+
+  .a03-star {
+    display: none;
+  }
+
+  .a03-fav-mark {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .a03-item .menu-box {
+    grid-row: 1;
+    grid-column: 3;
+    align-self: start;
+    margin: -8px -8px 0 0;
+  }
+
+  .a03-when {
+    grid-column: 1 / -1;
+  }
+
+  .a03-states {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1;
+    gap: 2px 12px;
+  }
+
+  /* One line of states: what is not published yet goes without saying for a draft, and what is fine for a finished post. */
+  .a03-states.is-draft > .st-muted:last-child,
+  .a03-states:not(.is-draft) > .st-ok:not(:last-child) {
+    display: none;
+  }
+
+  .a03-item > .btn-next {
+    grid-column: 2 / -1;
+  }
+
+  .a03-item--trash > .a03-main,
+  .a03-row-actions {
+    grid-column: 1 / -1;
+  }
 }
 
 .field select {
@@ -62,33 +258,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.a03-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.a03-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.a03-card-title {
-  margin: 0;
-  font-size: 1.05rem;
-  min-width: 0;
-  flex: 1 1 200px;
-}
-
-.a03-card-link {
-  display: inline-block;
-  min-height: 44px;
-  padding: 8px 0;
-  overflow-wrap: anywhere;
 }
 
 .a03-badges {
@@ -119,76 +288,129 @@
   padding: 0 2px;
 }
 
-.a03-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--muted-text);
-}
-
-.a03-dot-ok {
-  background: var(--ok-text);
-}
-
-.a03-dot-warn {
-  background: var(--warn-text);
-}
-
 .a03-more {
   margin-top: 16px;
   justify-content: center;
 }
 
-/* Dashboard */
-.a03-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
-  gap: 12px;
-  margin: 0 0 16px;
-}
-
-.a03-stat dt {
+/* Home */
+.a03-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
   color: var(--text-muted);
-  font-size: 0.9rem;
 }
 
-.a03-stat dd {
-  margin: 4px 0 0;
-  font-size: 1.8rem;
+.a03-counts li,
+.a03-counts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+}
+
+.a03-counts a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.a03-counts a:hover {
+  text-decoration: underline;
+}
+
+.a03-counts b {
+  color: var(--text);
+}
+
+.a03-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px 28px;
+  margin: 0 0 26px;
+  padding: 24px 30px;
+  border-radius: 14px;
+  background: var(--info-bg);
+}
+
+.a03-hero-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.a03-hero-label {
+  margin: 0;
+  color: var(--info-text);
+  font-size: 0.9rem;
   font-weight: 700;
 }
 
-.a03-dash-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 16px;
+.a03-hero-title {
+  margin: 3px 0 8px;
+  font-size: 1.45rem;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.a03-hero-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 18px;
+  margin: 0;
+}
+
+.a03-hero-go {
+  flex: none;
+  min-height: 52px;
+  padding: 0 30px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.a03-dash-section + .a03-dash-section {
+  margin-top: 20px;
+}
+
+.a03-dash-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.a03-dash-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
 }
 
 .a03-dash-list {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0;
   padding: 0;
 }
 
-.a03-dash-link {
+.a03-dash-list li {
   display: flex;
-  flex-direction: column;
-  min-height: 44px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  text-decoration: none;
-  color: var(--text);
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-soft);
 }
 
-.a03-dash-link:hover {
-  background: var(--muted-bg);
+.a03-dash-list .a03-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 .a03-dash-title {
-  font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
 }
 
 /* Categories and tags: cards, never a horizontally scrolling table */
@@ -264,11 +486,71 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 480px) {
-  .a03-search-row {
-    flex-direction: column;
+@media (max-width: 768px) {
+  .a03-tools {
+    gap: 8px;
   }
 
+  .a03-tools .find {
+    flex-basis: 0;
+  }
+
+  .a03-tools .find button {
+    display: none;
+  }
+
+  .a03-filter-toggle {
+    display: inline-flex;
+    padding: 0 14px;
+  }
+
+  .a03-filters,
+  .a03-checks {
+    display: none;
+  }
+
+  .a03-tools.is-open .a03-filters {
+    display: grid;
+    flex: 0 0 100%;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .a03-tools.is-open .a03-checks {
+    display: flex;
+  }
+
+  .a03-filters .pick select {
+    max-width: none;
+  }
+
+  .a03-counts {
+    display: none;
+  }
+
+  .a03-hero {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+
+  .a03-hero-title {
+    font-size: 1.25rem;
+  }
+
+  /* Fingers: the title is a 44px target without pushing the lines apart. */
+  .a03-dash-title,
+  .a03-hero-title a,
+  .a03-row-title a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -8px 0;
+  }
+}
+
+@media (max-width: 480px) {
   .a03-subtree {
     margin-left: 4px;
   }

@@ -17,7 +17,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
 
   await test.step('1 로그인', async () => {
     await uiLogin(page, me)
-    await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '홈', exact: true })).toBeVisible()
   })
 
   await test.step('2 새 글과 자동 저장', async () => {
@@ -70,7 +70,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
       throw err
     }
     await page.goto('/posts')
-    await expect(page.getByText('Drive에 저장됨').first()).toBeVisible()
+    await expect(page.getByTitle('Drive에 저장됨').first()).toBeVisible()
   })
 
   await test.step('5 GitHub 연결(fake)과 발행 설정', async () => {

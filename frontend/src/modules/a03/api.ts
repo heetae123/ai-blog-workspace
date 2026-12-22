@@ -75,10 +75,6 @@ export async function duplicatePost(id: string, idempotency_key: string): Promis
   return (await apiFetch<Post>(`/posts/${encodeURIComponent(id)}/duplicate`, { method: 'POST', body: { idempotency_key } })).data
 }
 
-export async function getDashboard(signal?: AbortSignal): Promise<Dashboard> {
-  return (await apiFetch<Dashboard>('/dashboard', { signal })).data
-}
-
 async function fetchAll<T>(path: string, signal?: AbortSignal): Promise<T[]> {
   const items: T[] = []
   let cursor: string | null = null

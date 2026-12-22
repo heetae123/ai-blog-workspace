@@ -1,11 +1,12 @@
 import { Fragment } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useRecentPosts, type BadgeCounts } from '../../shared/api/queries'
-import { sectionMenuPath } from '../../shared/sections'
+import { menuHint } from '../../shared/sections'
 import { Glyph } from '../../shared/ui/Glyph'
 import type { MenuSection } from '../registry/registry'
 import type { BadgeSource, Role } from '../registry/types'
 import { MENU_GROUP_LABEL } from '../registry/validate'
+import { cleanPath, currentMenuPath } from './currentMenu'
 import { Icon, MenuIcon, SearchIcon } from './icons'
 import { SidebarSearch } from './SidebarSearch'
 import { isGroupCollapsed } from './uiState'
@@ -46,18 +47,6 @@ function badgeName(label: string, source: BadgeSource, count: number): string {
   }
 }
 
-/** The one menu path that is "current": the exact match, else its section (MODULE_CONTRACTS 11.4), else the closest menu ancestor. */
-function currentMenuPath(paths: string[], pathname: string): { path: string; exact: boolean } | null {
-  if (paths.includes(pathname)) return { path: pathname, exact: true }
-  const viaSection = sectionMenuPath(pathname)
-  if (viaSection !== null && paths.includes(viaSection)) return { path: viaSection, exact: false }
-  let best: string | null = null
-  for (const p of paths) {
-    if (p !== '/' && pathname.startsWith(`${p}/`) && (best === null || p.length > best.length)) best = p
-  }
-  return best === null ? null : { path: best, exact: false }
-}
-
 /** With 관리 below it the list is kept short, so that group stays in sight on an ordinary laptop screen. */
 const RECENT_ABOVE_ADMIN = 5
 
@@ -66,7 +55,7 @@ const editPath = (postId: string) => `/posts/${encodeURIComponent(postId)}/edit`
 export function Sidebar(props: Props) {
   const { id, sections, badges, account, postsPath, collapsed, drawerOpen, collapsedGroups, onToggleGroup, onToggleCollapsed, onCloseDrawer, onNavigate, onOpenSearch, onLogout } = props
   const location = useLocation()
-  const pathname = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : location.pathname
+  const pathname = cleanPath(location.pathname)
   const recent = useRecentPosts()
   const menuCurrent = currentMenuPath(
     sections.flatMap((s) => s.items.map((i) => i.path)),
@@ -88,10 +77,13 @@ export function Sidebar(props: Props) {
       const shown = count !== undefined && count > 0 ? count : undefined
       const accessible = shown !== undefined && menu.badge ? badgeName(menu.label, menu.badge, shown) : menu.label
       const isCurrent = current?.path === path
+      const hint = menuHint(path)
+      const hintId = `${id}-hint-${route.id.replace('.', '-')}`
       return (
         <li key={route.id}>
           <Link
             to={path}
+            aria-describedby={hint ? hintId : undefined}
             className={`ws-link${section.group === 'create' ? ' ws-link-cta' : ''}${isCurrent ? ' active' : ''}`}
             aria-current={isCurrent ? (current?.exact ? 'page' : 'true') : undefined}
             aria-label={collapsed || shown !== undefined ? accessible : undefined}
@@ -99,7 +91,15 @@ export function Sidebar(props: Props) {
             onClick={onNavigate}
           >
             <Icon name={menu.icon} />
-            <span className="ws-link-label">{menu.label}</span>
+            <span className="ws-link-label">
+              {menu.label}
+              {/* Phones only (shell.css). Not part of the name: it is the link's description. */}
+              {hint && (
+                <span id={hintId} className="ws-link-hint" aria-hidden="true">
+                  {hint}
+                </span>
+              )}
+            </span>
             {shown !== undefined && (
               <span className="ws-count" aria-hidden="true">
                 {shown > 99 ? '99+' : shown}
@@ -160,6 +160,7 @@ export function Sidebar(props: Props) {
   return (
     <div id={id} className="ws-sidebar">
       <div className="ws-brand-row">
+        <p className="ws-menu-title">전체 메뉴</p>
         <Link className="ws-brand" to="/" onClick={onNavigate}>
           AI Blog Workspace
         </Link>

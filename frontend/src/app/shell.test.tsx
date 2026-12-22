@@ -170,7 +170,7 @@ describe('A01 auth gate and routing', () => {
     renderApp({ path: '/broken', modules: testModules })
     expect(await screen.findByText('화면을 표시하지 못했습니다.')).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await userEvent.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     expect(await screen.findByRole('heading', { name: '전체 게시글 화면' })).toBeInTheDocument()
     spy.mockRestore()
   })
@@ -274,10 +274,10 @@ describe('A01 layout and menu', () => {
     expect(document.querySelector('.ws')).toHaveClass('ws--collapsed')
   })
 
-  it('A01-R09 on small screens the menu opens and closes as a drawer (button, backdrop, Escape, navigation)', async () => {
+  it('A01-R09 on small screens the menu opens and closes as a drawer (button, Escape, navigation)', async () => {
     installFakeApi(loggedInApi())
     renderApp({ path: '/', modules: testModules })
-    const opener = await screen.findByRole('button', { name: '메뉴 열기' })
+    const opener = await screen.findByRole('button', { name: '전체 메뉴' })
     expect(opener).toHaveAttribute('aria-expanded', 'false')
     const shell = document.querySelector('.ws')
     expect(shell).not.toHaveClass('ws--drawer-open')
@@ -288,11 +288,11 @@ describe('A01 layout and menu', () => {
     await userEvent.keyboard('{Escape}')
     expect(shell).not.toHaveClass('ws--drawer-open')
 
-    await userEvent.click(screen.getByRole('button', { name: '메뉴 열기' }))
-    await userEvent.click(document.querySelector('.ws-backdrop') as HTMLElement)
+    await userEvent.click(screen.getByRole('button', { name: '전체 메뉴' }))
+    await userEvent.click(screen.getByRole('button', { name: '메뉴 닫기' }))
     expect(shell).not.toHaveClass('ws--drawer-open')
 
-    await userEvent.click(screen.getByRole('button', { name: '메뉴 열기' }))
+    await userEvent.click(screen.getByRole('button', { name: '전체 메뉴' }))
     await userEvent.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     expect(await screen.findByRole('heading', { name: '전체 게시글 화면' })).toBeInTheDocument()
     expect(shell).not.toHaveClass('ws--drawer-open')
@@ -315,7 +315,7 @@ describe('A01 layout and menu', () => {
 })
 
 describe('A01 badges', () => {
-  it('A01-R03 the notification count appears on the 알림·작업 entry and in the header when the endpoint answers', async () => {
+  it('A01-R03 the notification count appears on the 알림·작업 entry and on the phone 전체 메뉴 button when the endpoint answers', async () => {
     installFakeApi(
       loggedInApi({
         'GET /jobs/summary': { body: { active: 1, failed: 3, review_required: 0, generated_at: '2026-12-12T00:00:00Z' } },
@@ -324,29 +324,20 @@ describe('A01 badges', () => {
     )
     renderApp({ path: '/', modules: testModules })
     expect(await screen.findByRole('link', { name: '알림·작업, 읽지 않음 5건' })).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: '읽지 않은 알림 5개, 알림 보기' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '전체 메뉴, 읽지 않은 알림 5개' })).toBeInTheDocument()
     // the failed-jobs badge left the menu with the 작업 현황 entry
     expect(within(nav()).queryByLabelText(/실패 \d+건/)).not.toBeInTheDocument()
   })
 
-  it('A01-R03 the header unread count links to the notifications screen when it is registered', async () => {
-    installFakeApi(loggedInApi({ 'GET /notifications': { body: { items: [], next_cursor: null, unread_count: 2 } } }))
-    const notifications: ModuleRegistration = {
-      id: 'a11',
-      routes: [
-        {
-          id: 'a11.notifications',
-          path: '/notifications',
-          load: () => Promise.resolve({ default: () => <h1>알림 화면</h1> }),
-          layout: 'workspace',
-          access: 'authenticated',
-          roles: ['ADMIN', 'USER'],
-          enabled: true,
-        },
-      ],
-    }
-    renderApp({ path: '/', modules: [...testModules.filter((m) => m.id !== 'a11'), notifications] })
-    expect(await screen.findByRole('link', { name: '읽지 않은 알림 2개, 알림 보기' })).toHaveAttribute('href', '/notifications')
+  it('UX-12 the bottom tabs offer the main screens that exist and mark where the user is; the rest is under 전체 메뉴', async () => {
+    installFakeApi(loggedInApi())
+    const tabs = () => screen.getByRole('navigation', { name: '빠른 메뉴' })
+    const { router } = renderApp({ path: '/', modules: testModules })
+    expect(await within(await screen.findByRole('navigation', { name: '빠른 메뉴' })).findByRole('link', { name: '홈' })).toHaveAttribute('aria-current', 'page')
+    expect(within(tabs()).queryByRole('link', { name: '발행' })).not.toBeInTheDocument()
+    await act(async () => { await router.navigate('/notifications') })
+    expect(within(tabs()).getByRole('link', { name: '홈' })).not.toHaveAttribute('aria-current')
+    expect(within(tabs()).getByRole('button', { name: '전체 메뉴' })).toHaveClass('is-current')
   })
 
   it('A01-R03 a 404 from /notifications shows nothing and no error banner', async () => {
@@ -386,16 +377,16 @@ describe('A01 route change accessibility', () => {
   it('UX-03 the drawer takes focus when opened and gives it back to the toggle when closed in place', async () => {
     installFakeApi(loggedInApi())
     renderApp({ path: '/', modules: testModules })
-    await userEvent.click(await screen.findByRole('button', { name: '메뉴 열기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '전체 메뉴' }))
     await waitFor(() => expect(document.querySelector('.ws-drawer-close')).toHaveFocus())
     expect(screen.getByRole('main')).toHaveAttribute('inert')
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(screen.getByRole('button', { name: '메뉴 열기' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: '전체 메뉴' })).toHaveFocus())
     expect(screen.getByRole('main')).not.toHaveAttribute('inert')
 
-    await userEvent.click(screen.getByRole('button', { name: '메뉴 열기' }))
-    await userEvent.click(document.querySelector('.ws-backdrop') as HTMLElement)
-    await waitFor(() => expect(screen.getByRole('button', { name: '메뉴 열기' })).toHaveFocus())
+    await userEvent.click(screen.getByRole('button', { name: '전체 메뉴' }))
+    await userEvent.click(screen.getByRole('button', { name: '메뉴 닫기' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '전체 메뉴' })).toHaveFocus())
   })
 
   it('UX-03 the sidebar badge names say what is counted', async () => {
@@ -505,14 +496,14 @@ describe('A01 unsaved-change guard', () => {
     installFakeApi(loggedInApi())
     renderApp({ path: '/posts/7/edit', modules: testModules })
     await screen.findByRole('heading', { name: '편집기' })
-    await userEvent.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await userEvent.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     expect(await screen.findByRole('heading', { name: '전체 게시글 화면' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('A01-R07 leaving a dirty page asks first; "계속 편집" stays', async () => {
     const { user, view } = await openDirtyEditor()
-    await user.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await user.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경 사항이 있습니다' })
     await user.click(within(dialog).getByRole('button', { name: '계속 편집' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -522,7 +513,7 @@ describe('A01 unsaved-change guard', () => {
 
   it('A01-R07 "저장 후 이동" navigates only after the save was acknowledged', async () => {
     const { user, view } = await openDirtyEditor()
-    await user.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await user.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     await user.click(await screen.findByRole('button', { name: '저장 후 이동' }))
     expect(await screen.findByRole('heading', { name: '전체 게시글 화면' })).toBeInTheDocument()
     expect(guardState.saveDraft).toHaveBeenCalledTimes(1)
@@ -532,7 +523,7 @@ describe('A01 unsaved-change guard', () => {
   it('A01-R07 a failed save keeps the user on the page with the content and says so', async () => {
     guardState.saveDraft = vi.fn().mockResolvedValue({ ok: false })
     const { user, view } = await openDirtyEditor()
-    await user.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await user.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     await user.click(await screen.findByRole('button', { name: '저장 후 이동' }))
     expect(await screen.findByText(/저장하지 못했습니다/)).toBeInTheDocument()
     expect(view.router.state.location.pathname).toBe('/posts/7/edit')
@@ -541,7 +532,7 @@ describe('A01 unsaved-change guard', () => {
 
   it('A01-R07 "저장하지 않고 이동" discards and navigates', async () => {
     const { user } = await openDirtyEditor()
-    await user.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await user.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     await user.click(await screen.findByRole('button', { name: '저장하지 않고 이동' }))
     expect(await screen.findByRole('heading', { name: '전체 게시글 화면' })).toBeInTheDocument()
     expect(guardState.discard).toHaveBeenCalledTimes(1)
@@ -549,7 +540,7 @@ describe('A01 unsaved-change guard', () => {
 
   it('A01-R07 Escape in the prompt keeps editing', async () => {
     const { user, view } = await openDirtyEditor()
-    await user.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await user.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     await screen.findByRole('dialog')
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -573,7 +564,7 @@ describe('A01 unsaved-change guard', () => {
     const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent
     handler(event)
     expect(event.defaultPrevented).toBe(true)
-    await user.click(screen.getByRole('link', { name: '전체 게시글' }))
+    await user.click(within(nav()).getByRole('link', { name: '전체 게시글' }))
     add.mockRestore()
   })
 

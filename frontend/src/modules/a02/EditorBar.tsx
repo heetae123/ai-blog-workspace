@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { useWorkspace } from '../../app/shell/contexts'
 import { MenuIcon } from '../../app/shell/icons'
 import { Glyph } from '../../shared/ui/Glyph'
-import { MenuButton } from './MenuButton'
+import { MenuButton } from '../../shared/ui/MenuButton'
 import type { Mode } from './session'
 
 export interface MenuActions {
@@ -112,14 +112,14 @@ export function EditorBar(props: Props) {
             <>
               {info && compact && <button {...item(info.toggle)}>글 정보</button>}
               {view === 'MARKDOWN' ? <button {...item(menu.onBlocks)}>블록 편집으로</button> : <button {...item(menu.onMarkdown)}>Markdown 원문</button>}
-              <hr className="a02-menu-sep" />
+              <hr className="menu-sep" />
               <button {...item(menu.onMarkVersion, menu.locked || !menu.canMarkVersion)}>중요 버전으로 지정</button>
               <button {...item(menu.onExport)}>Markdown 내보내기</button>
               <button {...item(menu.onSave, menu.locked)}>지금 저장</button>
-              <hr className="a02-menu-sep" />
+              <hr className="menu-sep" />
               <Link
                 role="menuitem"
-                className="a02-menu-item"
+                className="menu-item"
                 to={menu.backTo}
                 onClick={close}
                 onKeyDown={(e) => {

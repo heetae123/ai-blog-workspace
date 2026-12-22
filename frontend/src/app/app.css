@@ -26,6 +26,9 @@
   --err-text: #8f1a1a;
   --info-bg: #e3ecff;
   --info-ring: #cddcff;
+  --next-border: #8ea6dd;
+  --star: #a86400;
+  --star-fill: #f2b233;
   --info-text: #17348c;
   --muted-bg: #e8eaee;
   --muted-text: #343b49;
@@ -59,6 +62,9 @@
   --err-text: #ffb4ae;
   --info-bg: #1b2a52;
   --info-ring: #34508f;
+  --next-border: #5673b8;
+  --star: #ffd978;
+  --star-fill: #ffd978;
   --info-text: #b9ccff;
   --muted-bg: #2a303c;
   --muted-text: #d3d8e2;
@@ -89,6 +95,9 @@
     --err-text: #ffb4ae;
     --info-bg: #1b2a52;
     --info-ring: #34508f;
+  --next-border: #5673b8;
+  --star: #ffd978;
+  --star-fill: #ffd978;
     --info-text: #b9ccff;
     --muted-bg: #2a303c;
     --muted-text: #d3d8e2;
@@ -231,9 +240,10 @@ a {
   justify-content: center;
   min-height: 44px;
   min-width: 44px;
-  padding: 0 20px;
+  gap: 7px;
+  padding: 0 18px;
   border: 1px solid var(--primary);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--primary);
   color: var(--primary-text);
   font: inherit;
@@ -249,8 +259,30 @@ a {
 
 .btn-quiet {
   background: transparent;
+  color: var(--text);
+  border-color: var(--control-border);
+}
+
+/* The next step of one row: quieter than the page's main button, still clearly a button */
+.btn-next {
+  min-width: 104px;
+  background: var(--surface);
+  border-color: var(--next-border);
+  color: var(--info-text);
+}
+
+/* An action that reads as a link */
+.btn-link {
+  padding: 0 8px;
+  background: transparent;
+  border-color: transparent;
   color: var(--primary);
-  border-color: var(--border);
+}
+
+.btn-next:hover,
+.btn-quiet:hover:not(:disabled),
+.btn-link:hover:not(:disabled) {
+  background: var(--muted-bg);
 }
 
 .btn-danger {
@@ -431,6 +463,217 @@ a {
   justify-content: flex-end;
 }
 
+/* Small menu under a ⋯ button */
+.menu-box {
+  position: relative;
+}
+
+.menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(20 32 46 / 18%);
+}
+
+.menu-pop.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  word-break: keep-all;
+}
+
+.menu-item:hover:not([aria-disabled='true']),
+.menu-item:focus-visible {
+  background: var(--muted-bg);
+}
+
+.menu-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.menu-item[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.menu-sep {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--border-soft);
+}
+
+/* One state as icon + words (shared/ui/Status) */
+.st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.st-ok {
+  color: var(--ok-text);
+}
+
+.st-warn {
+  color: var(--warn-text);
+  font-weight: 700;
+}
+
+.st-error {
+  color: var(--err-text);
+  font-weight: 700;
+}
+
+.st-now,
+.st-run {
+  color: var(--info-text);
+  font-weight: 700;
+}
+
+/* Filter: the name and the current choice in one frame. The select covers it, so the whole frame opens the list. */
+.pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.pick label {
+  flex: none;
+  padding-left: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pick select {
+  flex: 1;
+  min-width: 0;
+  max-width: 180px;
+  height: 42px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Search box: icon, field and button in one frame */
+.find {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 3px 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.find input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.find input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.find button {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--muted-bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.find:focus-within,
+.pick:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.pick select:focus-visible {
+  outline: 0;
+}
+
+/* Page title with its actions or figures at the other end */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+
+.page-head .page-title {
+  margin: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Bottom sheet (phones) */
 .sheet-backdrop {
   position: fixed;
@@ -510,6 +753,15 @@ a {
   color: var(--text-muted);
   font-size: 0.9rem;
   font-weight: 400;
+}
+
+@media (max-width: 768px) {
+  .find button,
+  .find input,
+  .pick select {
+    height: 44px;
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 480px) {

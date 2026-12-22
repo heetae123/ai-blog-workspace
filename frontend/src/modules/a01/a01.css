@@ -2,49 +2,254 @@
   background: var(--muted-bg);
 }
 
-/* Home status strip (Drive, publishing, jobs). Cards reflow to one column on narrow screens. */
-.page.a01-status {
-  margin-top: 24px;
-}
-.a01-status-heading {
-  font-size: 1.05rem;
-  margin: 0 0 12px;
-  word-break: keep-all;
-}
-.a01-status-grid {
+/* Home: the posts (A03's blocks) on the left, what to check and the states on the right. */
+.a01-home {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 344px);
+  column-gap: 44px;
+  align-items: start;
 }
-.a01-status-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+
+/* The dashboard's own blocks become grid items here; on /dashboard it is an ordinary page. */
+.a01-home > .a03-home {
+  display: contents;
+}
+
+.a01-home .a03-home-head,
+.a01-home .a03-hero {
+  grid-column: 1 / -1;
+}
+
+.a01-home .a03-home-main,
+.a01-side {
   min-width: 0;
-  word-break: keep-all;
 }
-.a01-status-card > .btn {
-  align-self: flex-start;
-  margin-top: auto;
-}
-.a01-status-counts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%), 1fr));
-  gap: 8px;
+
+.a01-h2 {
   margin: 0;
+  font-size: 1.0625rem;
+  line-height: 44px;
 }
-.a01-status-counts dt {
+
+.a01-soft {
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-weight: 400;
 }
-.a01-status-counts dd {
+
+.a01-todos {
+  display: grid;
+  gap: 10px;
+  list-style: none;
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
+  padding: 0;
 }
-.a01-status-note,
-.a01-status-error {
+
+.a01-todo {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+}
+
+.a01-todo.is-info {
+  margin: 6px 0 12px;
+  background: var(--info-bg);
+}
+
+.a01-todo h3 {
   margin: 0;
+  font-size: 1rem;
+}
+
+.a01-todo .text {
+  font-size: 0.9rem;
+}
+
+.a01-todo .btn {
+  margin-top: 8px;
+  background: var(--surface);
+}
+
+.a01-side-status {
+  margin-top: 20px;
+}
+
+.a01-side-todo:empty + .a01-side-status {
+  margin-top: 0;
+}
+
+.a01-line,
+.a01-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 52px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.a01-line-name {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.a01-line-rest {
+  flex: 0 0 100%;
+  margin-top: -6px;
+  padding-bottom: 8px;
+}
+
+.a01-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* First visit: the four setup steps */
+.a01-first {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 344px);
+  gap: 24px 44px;
+  align-items: start;
+}
+
+.a01-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.a01-steps li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 84px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.a01-steps .is-now {
+  min-height: 112px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--info-bg);
+}
+
+.a01-steps .is-now + li {
+  border-top: 0;
+}
+
+.a01-step-num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.is-now .a01-step-num {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.is-done .a01-step-num {
+  border-color: var(--ok-text);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.a01-step-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.a01-step-text h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.a01-step-text .text {
+  color: var(--text-muted);
+}
+
+.a01-write-first {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 22px;
+  padding: 18px 22px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+}
+
+.a01-write-first .a01-step-text {
+  flex-basis: 220px;
+}
+
+@media (max-width: 1100px) {
+  .a01-home,
+  .a01-first {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One column: what to check comes before the lists, the states after them. */
+  .a01-home .a01-side {
+    display: contents;
+  }
+
+  .a01-side-todo {
+    order: 1;
+    margin-bottom: 18px;
+  }
+
+  .a01-home .a03-home-main {
+    order: 2;
+  }
+
+  .a01-side-status {
+    order: 3;
+  }
+}
+
+@media (max-width: 768px) {
+  .a01-todo:not(.is-info) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .a01-todo:not(.is-info) h3 {
+    flex: 1;
+  }
+
+  .a01-todo:not(.is-info) .text {
+    display: none;
+  }
+
+  .a01-todo:not(.is-info) .btn {
+    flex: none;
+    margin: 0;
+    padding: 0 12px;
+  }
+
+  .a01-steps li {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 12px 14px;
+  }
+
+  .a01-steps .btn {
+    width: 100%;
+  }
 }
 
 /* Recent work list: one column, whole row is a 44px+ link. */

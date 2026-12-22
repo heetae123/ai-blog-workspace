@@ -1,6 +1,6 @@
-// A button that opens a small menu (role="menu"): the editor bar's ⋯ and the ⋯ of one block share it.
+// A "⋯" button that opens a small menu (role="menu"): the editor bar, one block, one row of a list.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Glyph } from '../../shared/ui/Glyph'
+import { Glyph } from './Glyph'
 
 export interface MenuApi {
   /** Props of a button item: unavailable items stay focusable (aria-disabled) and ignore activation. */
@@ -100,7 +100,7 @@ export function MenuButton({ label, className = '', panelOpener, onOpenChange, o
     item: (fn, unavailable = false) => ({
       type: 'button',
       role: 'menuitem',
-      className: 'a02-menu-item',
+      className: 'menu-item',
       'aria-disabled': unavailable || undefined,
       onClick: unavailable
         ? undefined
@@ -113,7 +113,7 @@ export function MenuButton({ label, className = '', panelOpener, onOpenChange, o
   }
 
   return (
-    <div className="a02-more" ref={box}>
+    <div className="menu-box" ref={box}>
       <button
         ref={button}
         type="button"
@@ -131,7 +131,7 @@ export function MenuButton({ label, className = '', panelOpener, onOpenChange, o
         <Glyph name="more" size={20} />
       </button>
       {open && (
-        <div id={menuId} ref={list} className={`a02-menu${up ? ' is-up' : ''}`} role="menu" aria-label={label} onKeyDown={onMenuKey}>
+        <div id={menuId} ref={list} className={`menu-pop${up ? ' is-up' : ''}`} role="menu" aria-label={label} onKeyDown={onMenuKey}>
           {/* oxlint-disable-next-line react/refs -- the api only holds event handlers; no ref is read while rendering */}
           {children(api)}
         </div>
