@@ -100,9 +100,9 @@ describe('A11 system monitor (health summary)', () => {
     expect(within(queue).getByRole('link', { name: /^대기 중\s*2건$/ })).toHaveAttribute('href', '/jobs?scope=all&state=PENDING')
     expect(within(queue).getByRole('link', { name: /^실행 중\s*1건$/ })).toBeInTheDocument()
     expect(within(queue).getByRole('link', { name: /^실패\s*0건$/ })).toHaveAttribute('href', '/jobs?scope=all&state=FAILED')
-    const res = screen.getByRole('heading', { name: '자원 사용' }).closest('section')!
-    expect(within(res).getByText('12.5%')).toBeInTheDocument()
-    expect(within(res).getAllByText('50.0%')).toHaveLength(2) // memory 1 of 2 MiB, disk 500 of 1000 MB
+    expect(within(screen.getByRole('region', { name: 'CPU' })).getByText('12.5%')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: '메모리' })).getByText('한도 2.0 MB의 50.0%')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: '디스크' })).getByText(/사용 \(50\.0%\)/)).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/\b(STALE|UNKNOWN|DEGRADED|CONTAINER)\b/)
   })
 

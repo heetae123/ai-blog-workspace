@@ -6,7 +6,7 @@ const access = { layout: 'workspace', access: 'authenticated', roles: ['ADMIN', 
 export const a07 = registerModule({
   id: 'a07',
   routes: [
-    { id: 'a07.github', path: '/publish/github', load: () => import('./GithubPage'), menu: { group: 'publish', label: 'GitHub 발행', order: 10, icon: 'github' }, ...access },
-    { id: 'a07.history', path: '/publish/history', load: () => import('./HistoryPage'), menu: { group: 'publish', label: '발행 이력', order: 20, icon: 'history' }, ...access },
+    { id: 'a07.github', path: '/publish/github', load: () => import('./GithubPage'), menu: { group: 'main', label: '발행', order: 50, icon: 'github' }, ...access },
+    { id: 'a07.history', path: '/publish/history', load: () => import('./HistoryPage'), ...access },
   ],
 })

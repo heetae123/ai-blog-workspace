@@ -114,6 +114,7 @@ export default function LoginPage() {
               id="login-email"
               type="email"
               autoComplete="username"
+              placeholder="name@example.com"
               value={email}
               maxLength={254}
               aria-invalid={fieldErrors.email ? true : undefined}
@@ -162,7 +163,7 @@ export default function LoginPage() {
         <a className="btn btn-quiet btn-block" href={googleLoginStartUrl(returnTo)}>
           Google로 로그인
         </a>
-        <p className="text auth-note">Google 로그인은 계정 설정에서 미리 연결한 Google 계정만 사용할 수 있습니다.</p>
+        <p className="text auth-note">로그인한 뒤 연결 메뉴에서 미리 연결한 Google 계정만 쓸 수 있습니다.</p>
       </main>
     </div>
   )

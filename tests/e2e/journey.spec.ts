@@ -17,7 +17,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
 
   await test.step('1 로그인', async () => {
     await uiLogin(page, me)
-    await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '홈', exact: true })).toBeVisible()
   })
 
   await test.step('2 새 글과 자동 저장', async () => {
@@ -28,7 +28,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
     await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}\/edit/)
     await sendBlock(page, '여정의 첫 문단입니다.')
     await expect(stream(page)).toContainText('여정의 첫 문단입니다.')
-    await expect(page.getByTestId('a02-block-number').first()).toHaveText('#1')
+    await expect(page.getByTestId('a02-block-number').first()).toHaveText('1')
     postId = /posts\/([0-9a-f-]{36})\/edit/.exec(page.url())![1]
     await expect(page.getByRole('status').filter({ hasText: '저장' })).toBeVisible()
     // The draft really reached the server: reload shows the text.
@@ -58,7 +58,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
     try {
       await expect(async () => {
         await page.reload()
-        await expect(page.getByText('저장 완료').locator('xpath=following-sibling::dd[1]')).toHaveText('1', { timeout: 3_000 })
+        await expect(page.locator('dt', { hasText: '저장 완료' }).locator('xpath=following-sibling::dd[1]')).toHaveText('1개', { timeout: 3_000 })
       }).toPass({ timeout: 180_000, intervals: [5_000] })
     } catch (err) {
       const api = await Api.login(me)
@@ -70,7 +70,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
       throw err
     }
     await page.goto('/posts')
-    await expect(page.getByText('Drive에 저장됨').first()).toBeVisible()
+    await expect(page.getByTitle('Drive에 저장됨').first()).toBeVisible()
   })
 
   await test.step('5 GitHub 연결(fake)과 발행 설정', async () => {

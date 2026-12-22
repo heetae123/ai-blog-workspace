@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { formatDateTime } from '../../shared/format'
+import { Glyph } from '../../shared/ui/Glyph'
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews'
+import { Status } from '../../shared/ui/Status'
 import { getDocument, getPostHead, getRemote, type DocumentSnapshot, type DriveRemoteDocument } from './api'
 import { documentToText } from './docText'
 import { ConnectionNotice } from './DrivePage'
 import { a05Keys, useDriveStatus, useHasRoute } from './hooks'
-import { a05Error, formatSize, isNotFound, REMOTE_LABEL, SYNC_BADGE, SYNC_LABEL } from './util'
+import { a05Error, formatSize, isNotFound, REMOTE_LABEL, SYNC_KIND, SYNC_LABEL } from './util'
 import './a05.css'
 
 const SOURCE_LABEL: Record<DocumentSnapshot['source'], string> = {
@@ -54,9 +56,10 @@ export default function PostDrivePage() {
 
   return (
     <div className="page">
-      <p className="hint">
-        <Link to={`/posts/${post.id}`}>← 글로 돌아가기</Link>
-      </p>
+      <Link className="btn btn-link is-plain back-link" to={`/posts/${post.id}`}>
+        <Glyph name="back" />
+        글로 돌아가기
+      </Link>
       <h1 className="page-title">Drive 저장 상태</h1>
       <p className="text page-lead a05-wrap">‘{post.title.trim() === '' ? '제목 없음' : post.title}’ 글의 Google Drive 저장 상태입니다.</p>
 
@@ -72,7 +75,7 @@ export default function PostDrivePage() {
             <div className="row">
               <dt>저장 상태</dt>
               <dd>
-                <span className={`badge ${SYNC_BADGE[s.state]}`}>{SYNC_LABEL[s.state]}</span>
+                <Status kind={SYNC_KIND[s.state]}>{SYNC_LABEL[s.state]}</Status>
               </dd>
             </div>
             <div className="row">

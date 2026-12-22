@@ -3,6 +3,10 @@
 
 export interface CommandDef {
   name: string
+  /** What it does, in plain words: the first thing shown in the command list and the insert sheet. */
+  label: string
+  /** "insert" adds a new block, "edit" works on a block that is already there. */
+  group: 'insert' | 'edit'
   usage: string
   desc: string
   kbd?: string
@@ -10,17 +14,17 @@ export interface CommandDef {
 }
 
 export const COMMANDS: CommandDef[] = [
-  { name: '/수정', usage: '/수정 N', desc: 'N번 블록을 입력창으로 불러와 고칩니다', aliases: ['edit'] },
-  { name: '/삭제', usage: '/삭제 N', desc: 'N번 블록을 지웁니다', aliases: ['delete', 'del'] },
-  { name: '/이동', usage: '/이동 N M', desc: 'N번 블록을 M번 자리로 옮깁니다', aliases: ['move'] },
-  { name: '/뒤에', usage: '/뒤에 N', desc: '다음 메시지를 N번 블록 뒤에 넣습니다', aliases: ['after'] },
-  { name: '/py', usage: '/py 코드', desc: 'Python 코드 블록 (실행하지 않고 보여 줍니다)', kbd: 'Alt+P', aliases: ['python', '파이썬'] },
-  { name: '/code', usage: '/code [언어]', desc: '다른 언어 코드 블록', kbd: 'Alt+C', aliases: ['코드'] },
-  { name: '/h2', usage: '/h2 제목', desc: '소제목 (제목 2)', kbd: 'Alt+2', aliases: ['소제목'] },
-  { name: '/h3', usage: '/h3 제목', desc: '작은 소제목 (제목 3)', kbd: 'Alt+3', aliases: [] },
-  { name: '/수식', usage: '/수식 LaTeX', desc: '수식 블록 (LaTeX)', kbd: 'Alt+M', aliases: ['math', 'latex'] },
-  { name: '/표', usage: '/표', desc: '2×2 표 틀을 입력창에 불러옵니다', aliases: ['table'] },
-  { name: '/도식', usage: '/도식 Mermaid', desc: 'Mermaid 도식 블록', aliases: ['mermaid', 'diagram'] },
+  { name: '/h2', label: '소제목', group: 'insert', usage: '/h2', desc: '글의 큰 단락을 나누는 제목', kbd: 'Alt+2', aliases: ['소제목'] },
+  { name: '/h3', label: '작은 소제목', group: 'insert', usage: '/h3', desc: '소제목 아래의 작은 제목', kbd: 'Alt+3', aliases: ['작은소제목'] },
+  { name: '/py', label: 'Python 코드', group: 'insert', usage: '/py', desc: '실행하지 않고 보여 주기만 합니다', kbd: 'Alt+P', aliases: ['python', '파이썬'] },
+  { name: '/code', label: '다른 언어 코드', group: 'insert', usage: '/code', desc: '첫 줄에 언어(예: ts)를 쓰고 다음 줄부터 코드를 씁니다', kbd: 'Alt+C', aliases: ['코드'] },
+  { name: '/수식', label: '수식', group: 'insert', usage: '/수식', desc: 'LaTeX로 씁니다. 예: E = mc^2', kbd: 'Alt+M', aliases: ['math', 'latex'] },
+  { name: '/표', label: '표', group: 'insert', usage: '/표', desc: '2×2 표 틀을 입력창에 불러옵니다', aliases: ['table'] },
+  { name: '/도식', label: '도식 (Mermaid)', group: 'insert', usage: '/도식', desc: 'Mermaid 문법으로 씁니다. 예: graph TD', aliases: ['mermaid', 'diagram'] },
+  { name: '/수정', label: '불러와 고치기', group: 'edit', usage: '/수정 3', desc: '블록 번호를 적으면 입력창으로 불러옵니다', aliases: ['edit'] },
+  { name: '/삭제', label: '지우기', group: 'edit', usage: '/삭제 3', desc: '지울 블록 번호를 적습니다', aliases: ['delete', 'del'] },
+  { name: '/이동', label: '다른 자리로 옮기기', group: 'edit', usage: '/이동 3 1', desc: '옮길 블록 번호와 도착할 번호를 적습니다', aliases: ['move'] },
+  { name: '/뒤에', label: '뒤에 끼워 넣기', group: 'edit', usage: '/뒤에 3', desc: '다음에 쓰는 블록을 그 번호 뒤에 넣습니다', aliases: ['after'] },
 ]
 
 export const TABLE_TEMPLATE = '| 제목 1 | 제목 2 |\n| --- | --- |\n| 내용 | 내용 |'
@@ -43,6 +47,12 @@ export function filterCommands(query: string): CommandDef[] {
 function findCommand(word: string): CommandDef | null {
   const w = word.toLowerCase()
   return COMMANDS.find((c) => c.name.toLowerCase() === `/${w}` || c.aliases.some((a) => a.toLowerCase() === w)) ?? null
+}
+
+/** The command a message starts with once its name is complete ("/h2 …"), or null. */
+export function commandOf(text: string): CommandDef | null {
+  const m = /^\/(\S+)\s/.exec(text)
+  return m ? findCommand(m[1]) : null
 }
 
 /** A fence longer than any backtick run inside the body, so the body cannot close it early. */

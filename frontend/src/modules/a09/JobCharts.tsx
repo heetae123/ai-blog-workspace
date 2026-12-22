@@ -1,4 +1,3 @@
-import { Icon } from '../../app/shell/icons'
 import type { JobCount, JobFilters, JobState } from './api'
 import { KIND_LABEL, KIND_ORDER, STATE_LABEL } from './util'
 
@@ -7,7 +6,8 @@ const palette = {
   SUCCESS:'var(--job-success)', FAILED:'var(--job-failed)', REVIEW_REQUIRED:'var(--job-review)', RUNNING:'var(--job-running)',
   PENDING:'var(--job-pending)', RETRYING:'var(--job-retrying)', CANCELLED:'var(--job-cancelled)'
 } satisfies Record<JobState,string>
-const states = Object.keys(palette) as JobState[]
+/** Finished first, then what is going on, then what needs a look. */
+const states: readonly JobState[] = ['SUCCESS','RUNNING','FAILED','REVIEW_REQUIRED','PENDING','RETRYING','CANCELLED']
 
 interface Props {
   admin:boolean
@@ -30,39 +30,24 @@ export function JobCharts({counts,filters,select,admin}:Props) {
   const stateClick=(state:JobState)=>select('state',filters.state===state?'':state)
   return <div className="job-charts">
     <section className="card" aria-labelledby="job-state-title">
-      <div className="job-heading"><h2 id="job-state-title"><Icon name="health"/>상태별 작업</h2>
-        <span className="hint">{filters.kind?KIND_LABEL[filters.kind]:'모든 종류'}</span>
+      <div className="job-heading"><h2 id="job-state-title">상태별 작업</h2>
+        {filters.kind && <span className="hint">{KIND_LABEL[filters.kind]}</span>}
+        <button type="button" className="job-total" onClick={()=>select('state','')} aria-label={'전체 상태 '+total+'건 보기'}>전체 <strong>{total.toLocaleString()}건</strong></button>
       </div>
-      <div className="job-wheel">
-        <div className="job-pie">
-          <svg viewBox="0 0 120 120" aria-hidden="true" fill="none" strokeWidth="14">
-            <circle cx="60" cy="60" r="50" stroke="var(--job-track)"/>
-            {rows.map(({state,count,color},index)=>{
-              if(!count) return null
-              const offset=rows.slice(0,index).reduce((n,r)=>n+r.count,0)/total*100
-              return <circle key={state} cx="60" cy="60" r="50" pathLength="100"
-                stroke={color} transform="rotate(-90 60 60)" strokeDashoffset={-offset}
-                strokeDasharray={count/total*100+' 100'} pointerEvents="visibleStroke"
-                opacity={!filters.state||filters.state===state?1:.32} onClick={()=>stateClick(state)}>
-                <title>{STATE_LABEL[state]} {count}건</title>
-              </circle>
-            })}
-          </svg>
-          <button type="button" onClick={()=>select('state','')} aria-label={'전체 상태 '+total+'건 보기'}>
-            <strong>{total.toLocaleString()}</strong><span>전체 작업</span>
-          </button>
-        </div>
-        <div className="job-keys">
-          {rows.map(({state,count,color})=><button type="button" key={state} aria-pressed={filters.state===state}
-            onClick={()=>stateClick(state)} aria-controls="job-results">
-            <i style={{background:color}}/>{STATE_LABEL[state]}<strong>{count.toLocaleString()}건</strong>
-          </button>)}
-        </div>
+      <div className="job-bar" aria-hidden="true">
+        {rows.filter(r=>r.count>0).map(({state,count,color})=><i key={state} title={`${STATE_LABEL[state]} ${count}건`}
+          style={{background:color,flexGrow:count,opacity:!filters.state||filters.state===state?1:.32}} onClick={()=>stateClick(state)}/>)}
+      </div>
+      <div className="job-keys">
+        {rows.map(({state,count,color})=><button type="button" key={state} aria-pressed={filters.state===state}
+          onClick={()=>stateClick(state)} aria-controls="job-results">
+          {count>0 && <i style={{background:color}}/>}{STATE_LABEL[state]} <strong>{count.toLocaleString()}건</strong>
+        </button>)}
       </div>
     </section>
     <section className="card" aria-labelledby="job-kind-title">
-      <div className="job-heading"><h2 id="job-kind-title"><Icon name="jobs"/>종류별 작업</h2>
-        <span className="hint">{filters.state?STATE_LABEL[filters.state]:'전체 상태'}</span>
+      <div className="job-heading"><h2 id="job-kind-title">종류별 작업</h2>
+        {filters.state && <span className="hint">{STATE_LABEL[filters.state]}</span>}
       </div>
       <div className="job-bars">
         {kinds.map(({kind,count,parts})=><button type="button" key={kind}
@@ -75,10 +60,9 @@ export function JobCharts({counts,filters,select,admin}:Props) {
             })}
           </span>
           <strong>{count.toLocaleString()}건</strong>
-          <span className="a09-sr-only">{parts.map(p=>STATE_LABEL[p.state]+' '+p.count+'건').join(', ')}</span>
+          <span className="sr-only">{parts.map(p=>STATE_LABEL[p.state]+' '+p.count+'건').join(', ')}</span>
         </button>)}
         {kinds.length===0 && <div className="job-chart-empty">
-          <Icon name="jobs"/>
           <strong>{filters.state?'이 상태에 해당하는 작업이 없습니다.':filters.scope==='mine'?'내 작업 기록이 없습니다.':'작업 기록이 없습니다.'}</strong>
           {filters.state ? <button type="button" onClick={()=>select('state','')}>전체 상태 보기</button> :
             admin && filters.scope==='mine' ? <>

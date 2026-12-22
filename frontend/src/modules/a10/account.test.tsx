@@ -15,7 +15,8 @@ describe('A10 account settings', () => {
     expect(within(section).getByText('관리자')).toBeInTheDocument()
     expect(within(section).getByText('이메일과 비밀번호')).toBeInTheDocument()
     expect(within(section).queryByText('ADMIN')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '외부 연결' })).toHaveAttribute('href', '/settings/connections')
+    // 연결 is its own menu entry now (MODULE_CONTRACTS 11.4).
+    expect(screen.getByRole('link', { name: '연결' })).toHaveAttribute('href', '/settings/connections')
   })
 
   it('A10-R04 shows a very long email without breaking the layout (wrapping allowed)', async () => {
@@ -41,7 +42,7 @@ describe('A10 account settings', () => {
     renderApp({ path: '/settings/account' })
     const save = await screen.findByRole('button', { name: '저장' })
     expect(save).toBeDisabled()
-    await user.selectOptions(screen.getByLabelText('테마'), 'dark')
+    await user.click(screen.getByRole('radio', { name: '어둡게' }))
     await user.click(screen.getByLabelText('작업 알림 받기'))
     expect(save).toBeEnabled()
     await user.click(save)
@@ -61,11 +62,11 @@ describe('A10 account settings', () => {
       }),
     )
     renderApp({ path: '/settings/account' })
-    await user.selectOptions(await screen.findByLabelText('테마'), 'light')
+    await user.click(await screen.findByRole('radio', { name: '밝게' }))
     await user.click(screen.getByRole('button', { name: '저장' }))
     expect(await screen.findByText(/저장하지 못했습니다/)).toBeInTheDocument()
     expect(screen.queryByText('저장했습니다.')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('테마')).toHaveValue('light')
+    expect(screen.getByRole('radio', { name: '밝게' })).toBeChecked()
     expect(screen.getByRole('button', { name: '저장' })).toBeEnabled()
   })
 
@@ -93,7 +94,7 @@ describe('A10 account settings', () => {
     expect(await within(section).findByText('서버에서 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument()
     api.set('GET /auth/preferences', { body: defaultPreferences })
     await user.click(within(section).getByRole('button', { name: '다시 시도' }))
-    expect(await within(section).findByLabelText('테마')).toBeInTheDocument()
+    expect(await within(section).findByRole('group', { name: '테마' })).toBeInTheDocument()
   })
 })
 

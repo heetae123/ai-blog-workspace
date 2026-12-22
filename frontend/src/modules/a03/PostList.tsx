@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { listPosts, patchPost, restorePost, trashPost, type EditingState, type Post, type PostFilters, type PostSort } from './api'
 import { a03Keys, useCategories, useHasRoute, useTags } from './hooks'
 import { NewPostDialog } from './NewPostDialog'
-import { PostCard } from './PostCard'
+import { PostRow, TrashRow } from './PostRow'
 import { a03Error, postTitle } from './util'
 import './a03.css'
 
@@ -32,6 +33,7 @@ const NO_FILTERS: UiFilters = { category_id: '', tag_id: '', favorite: false, ar
 
 export function PostList({ mode }: { mode: ListMode }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const hasPurge = useHasRoute('a09.post-delete')
   const categories = useCategories()
   const tags = useTags()
@@ -48,7 +50,9 @@ export function PostList({ mode }: { mode: ListMode }) {
       setAppliedQ(urlQ)
     }
   }
-  const [ui, setUi] = useState<UiFilters>(NO_FILTERS)
+  // The category and tag pages open this list with one of them already chosen.
+  const [ui, setUi] = useState<UiFilters>(() => (mode === 'all' ? { ...NO_FILTERS, category_id: params.get('category_id') ?? '', tag_id: params.get('tag_id') ?? '' } : NO_FILTERS))
+  const [showFilters, setShowFilters] = useState(false)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Post | null>(null)
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
@@ -72,6 +76,8 @@ export function PostList({ mode }: { mode: ListMode }) {
   })
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   const filtering = appliedQ !== '' || JSON.stringify(ui) !== JSON.stringify(NO_FILTERS)
+
+  const chosen = Object.values(ui).filter(Boolean).length
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: a03Keys.root })
 
@@ -109,93 +115,87 @@ export function PostList({ mode }: { mode: ListMode }) {
 
   return (
     <div className="page">
-      <h1 className="page-title">{TITLES[mode]}</h1>
-      {mode === 'trash' ? (
-        <p className="text page-lead">휴지통의 글은 수정할 수 없고, 복원하면 다시 목록에 나타납니다. Google Drive와 GitHub에 있는 파일은 지워지지 않습니다.</p>
-      ) : (
-        <div className="actions a03-toolbar">
-          <button type="button" className="btn" onClick={() => setCreating(true)}>
-            새 글 쓰기
-          </button>
+      <div className="page-head">
+        <h1 className="page-title">{TITLES[mode]}</h1>
+        {mode !== 'trash' && (
           <Link className="btn btn-quiet" to="/posts/import">
             Markdown 파일 가져오기
           </Link>
-          {mode === 'all' && (
-            <Link className="btn btn-quiet" to="/posts/trash">
-              휴지통 보기
-            </Link>
-          )}
-        </div>
+        )}
+      </div>
+      {mode === 'trash' && (
+        <p className="text page-lead">휴지통의 글은 수정할 수 없고, 복원하면 다시 목록에 나타납니다. Google Drive와 GitHub에 있는 파일은 지워지지 않습니다.</p>
       )}
 
-      <form className="a03-search" role="search" onSubmit={submitSearch}>
-        <label htmlFor="a03-q" className="a03-label">
-          제목·본문·태그 검색
-        </label>
-        <div className="a03-search-row">
-          <input id="a03-q" type="search" maxLength={100} value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="검색어를 입력하세요" />
-          <button type="submit" className="btn">
-            검색
-          </button>
-        </div>
-      </form>
-
-      <div className="a03-filters">
-        <div className="field">
-          <label htmlFor="a03-f-cat">분류</label>
-          <select id="a03-f-cat" value={ui.category_id} onChange={(e) => setUi({ ...ui, category_id: e.target.value })}>
-            <option value="">모든 분류</option>
-            {catOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.parent_id ? `ㄴ ${c.name}` : c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="a03-f-tag">태그</label>
-          <select id="a03-f-tag" value={ui.tag_id} onChange={(e) => setUi({ ...ui, tag_id: e.target.value })}>
-            <option value="">모든 태그</option>
-            {(tags.data ?? []).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        {mode === 'all' && (
-          <div className="field">
-            <label htmlFor="a03-f-state">작성 상태</label>
-            <select id="a03-f-state" value={ui.editing_state} onChange={(e) => setUi({ ...ui, editing_state: e.target.value as UiFilters['editing_state'] })}>
-              <option value="">전체</option>
-              <option value="DRAFT">작성 중</option>
-              <option value="ACTIVE">작성 완료</option>
+      <div className={`a03-tools${showFilters ? ' is-open' : ''}`}>
+        <form className="find" role="search" onSubmit={submitSearch}>
+          <Glyph name="search" size={20} />
+          <input type="search" aria-label="제목·본문·태그 검색" maxLength={100} value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="제목·본문·태그 검색" />
+          <button type="submit">검색</button>
+        </form>
+        {/* Phones only (a03.css): the filters fold behind this button so the posts start on the first screen. */}
+        <button type="button" className="btn btn-quiet a03-filter-toggle" aria-expanded={showFilters} aria-controls="a03-filters" onClick={() => setShowFilters(!showFilters)}>
+          필터·정렬{chosen > 0 && ` ${chosen}`}
+        </button>
+        <div id="a03-filters" className="a03-filters">
+          <div className="pick">
+            <label htmlFor="a03-f-cat">분류</label>
+            <select id="a03-f-cat" value={ui.category_id} onChange={(e) => setUi({ ...ui, category_id: e.target.value })}>
+              <option value="">모두</option>
+              {catOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.parent_id ? `ㄴ ${c.name}` : c.name}
+                </option>
+              ))}
             </select>
           </div>
-        )}
-        <div className="field">
-          <label htmlFor="a03-f-sort">정렬</label>
-          <select id="a03-f-sort" value={ui.sort} onChange={(e) => setUi({ ...ui, sort: e.target.value as UiFilters['sort'] })}>
-            <option value="">{appliedQ ? '기본 (관련도순)' : '기본 (최근 수정순)'}</option>
-            {(Object.keys(SORT_LABEL) as (keyof typeof SORT_LABEL)[]).map((k) => (
-              <option key={k} value={k}>
-                {SORT_LABEL[k]}
-              </option>
-            ))}
-            {appliedQ && <option value="RELEVANCE">관련도순</option>}
-          </select>
+          <div className="pick">
+            <label htmlFor="a03-f-tag">태그</label>
+            <select id="a03-f-tag" value={ui.tag_id} onChange={(e) => setUi({ ...ui, tag_id: e.target.value })}>
+              <option value="">모두</option>
+              {(tags.data ?? []).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {mode === 'all' && (
+            <div className="pick">
+              <label htmlFor="a03-f-state">상태</label>
+              <select id="a03-f-state" value={ui.editing_state} onChange={(e) => setUi({ ...ui, editing_state: e.target.value as UiFilters['editing_state'] })}>
+                <option value="">전체</option>
+                <option value="DRAFT">작성 중</option>
+                <option value="ACTIVE">작성 완료</option>
+              </select>
+            </div>
+          )}
+          <div className="pick">
+            <label htmlFor="a03-f-sort">정렬</label>
+            <select id="a03-f-sort" value={ui.sort} onChange={(e) => setUi({ ...ui, sort: e.target.value as UiFilters['sort'] })}>
+              {/* Without a choice the server sorts by relevance (search) or by the last edit. */}
+              <option value="">{appliedQ ? '관련도순' : '최근 수정순'}</option>
+              {(Object.keys(SORT_LABEL) as (keyof typeof SORT_LABEL)[])
+                .filter((k) => appliedQ || k !== 'UPDATED_DESC')
+                .map((k) => (
+                  <option key={k} value={k}>
+                    {SORT_LABEL[k]}
+                  </option>
+                ))}
+            </select>
+          </div>
         </div>
         {mode !== 'trash' && (
-          <>
-            <div className="field field-check">
-              <input id="a03-f-fav" type="checkbox" checked={ui.favorite} onChange={(e) => setUi({ ...ui, favorite: e.target.checked })} />
-              <label htmlFor="a03-f-fav">즐겨찾기만 보기</label>
-            </div>
-            <div className="field field-check">
-              <input id="a03-f-arch" type="checkbox" checked={ui.archived} onChange={(e) => setUi({ ...ui, archived: e.target.checked })} />
-              <label htmlFor="a03-f-arch">보관한 글만 보기</label>
-            </div>
-          </>
+          <div className="a03-checks">
+            <label>
+              <input type="checkbox" checked={ui.favorite} onChange={(e) => setUi({ ...ui, favorite: e.target.checked })} />
+              즐겨찾기만 보기
+            </label>
+            <label>
+              <input type="checkbox" checked={ui.archived} onChange={(e) => setUi({ ...ui, archived: e.target.checked })} />
+              보관한 글만 보기
+            </label>
+          </div>
         )}
       </div>
 
@@ -254,52 +254,56 @@ export function PostList({ mode }: { mode: ListMode }) {
         </EmptyState>
       )}
       {items.length > 0 && (
-        <ul className="a03-list" aria-label={`${TITLES[mode]} 목록`}>
-          {items.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              categories={cats}
-              tags={tags.data ?? []}
-              actions={
-                mode === 'trash' ? (
-                  <>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busyId === post.id}
-                    onClick={() => void run(post, () => restorePost(post.id), `‘${postTitle(post)}’ 글을 복원했습니다.`)}
-                  
-                  aria-label={`복원 ${postTitle(post)}`}>
-                    복원
-                  </button>
-                  {hasPurge && (
-                    <Link className="btn btn-quiet" to={`/posts/${post.id}/delete`} aria-label={`영구 삭제 ${postTitle(post)}`}>
-                      영구 삭제
-                    </Link>
-                  )}
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-quiet"
-                      aria-pressed={post.favorite}
-                      disabled={busyId === post.id}
-                      onClick={() => void run(post, () => patchPost(post.id, { favorite: !post.favorite }), post.favorite ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 추가했습니다.')}
-                    
-                    aria-label={`${post.favorite ? '즐겨찾기 해제' : '즐겨찾기'} ${postTitle(post)}`}>
-                      {post.favorite ? '즐겨찾기 해제' : '즐겨찾기'}
-                    </button>
-                    <button type="button" className="btn btn-quiet" disabled={busyId === post.id} onClick={() => setDeleting(post)} aria-label={`삭제 ${postTitle(post)}`}>
-                      삭제
-                    </button>
-                  </>
-                )
-              }
-            />
-          ))}
-        </ul>
+        <div className="a03-table">
+          <p className={`a03-item a03-item-head${mode === 'trash' ? ' a03-item--trash' : ''}`} aria-hidden="true">
+            {(mode === 'trash' ? ['제목', '옮긴 날', ''] : ['', '제목', '수정', '작성', 'Drive 저장', '발행', '다음 할 일', '']).map((t, i) => (
+              <span key={i}>{t}</span>
+            ))}
+          </p>
+          <ul className="a03-items" aria-label={`${TITLES[mode]} 목록`}>
+            {items.map((post) =>
+              mode === 'trash' ? (
+                <TrashRow
+                  key={post.id}
+                  post={post}
+                  categories={cats}
+                  tags={tags.data ?? []}
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-next"
+                        disabled={busyId === post.id}
+                        onClick={() => void run(post, () => restorePost(post.id), `‘${postTitle(post)}’ 글을 복원했습니다.`)}
+                        aria-label={`복원 ${postTitle(post)}`}
+                      >
+                        복원
+                      </button>
+                      {hasPurge && (
+                        <Link className="btn btn-link a03-purge" to={`/posts/${post.id}/delete`} aria-label={`영구 삭제 ${postTitle(post)}`}>
+                          영구 삭제
+                        </Link>
+                      )}
+                    </>
+                  }
+                />
+              ) : (
+                <PostRow
+                  key={post.id}
+                  post={post}
+                  categories={cats}
+                  tags={tags.data ?? []}
+                  busy={busyId === post.id}
+                  onOpen={() => void navigate(`/posts/${post.id}`)}
+                  onTrash={() => setDeleting(post)}
+                  onFavorite={() =>
+                    void run(post, () => patchPost(post.id, { favorite: !post.favorite }), post.favorite ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 추가했습니다.')
+                  }
+                />
+              ),
+            )}
+          </ul>
+        </div>
       )}
       {list.hasNextPage && (
         <div className="actions a03-more">

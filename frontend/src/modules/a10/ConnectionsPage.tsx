@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import type { IconKey } from '../../app/registry/types'
+import { Icon } from '../../app/shell/icons'
 import { deleteConnection, startConnection } from '../../shared/api/auth'
 import { ApiError } from '../../shared/api/client'
 import { errorMessage, messageForCode, PROVIDER_LABEL, PROVIDER_PATH_LABEL } from '../../shared/api/messages'
 import type { Connection, ConnectionProvider, ConnectionStatus } from '../../shared/api/models'
 import { queryKeys, useConnections } from '../../shared/api/queries'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { assignLocation, isSafeNavigationTarget } from '../../shared/navigation'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
+import { Status, type StatusKind } from '../../shared/ui/Status'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
-import { SettingsTabs } from './SettingsTabs'
 import './a10.css'
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -19,16 +21,19 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
   ERROR: '오류',
   NOT_CONNECTED: '연결 안 됨',
 }
-const STATUS_BADGE: Record<ConnectionStatus, string> = {
-  CONNECTED: 'badge-ok',
-  REAUTH_REQUIRED: 'badge-warn',
-  ERROR: 'badge-error',
-  NOT_CONNECTED: 'badge-muted',
+const STATUS_KIND: Record<ConnectionStatus, StatusKind> = {
+  CONNECTED: 'ok',
+  REAUTH_REQUIRED: 'warn',
+  ERROR: 'error',
+  NOT_CONNECTED: 'muted',
 }
+const ICON: Record<ConnectionProvider, IconKey> = { GOOGLE_DRIVE: 'drive', GITHUB: 'github', GOOGLE_LOGIN: 'account' }
+/** What the workspace needs most comes first. */
+const ORDER: readonly ConnectionProvider[] = ['GOOGLE_DRIVE', 'GITHUB', 'GOOGLE_LOGIN']
 const PURPOSE: Record<ConnectionProvider, string> = {
-  GOOGLE_LOGIN: 'Google 계정으로 이 서비스에 로그인할 때 사용합니다.',
-  GOOGLE_DRIVE: '게시글 원본을 Google Drive에 저장할 때 사용합니다.',
-  GITHUB: '게시글을 GitHub 저장소에 발행할 때 사용합니다.',
+  GOOGLE_LOGIN: '비밀번호 대신 Google 계정으로 이 서비스에 로그인합니다.',
+  GOOGLE_DRIVE: '글 원본을 내 Drive에 저장합니다.',
+  GITHUB: '글을 내 GitHub 저장소에 발행합니다.',
 }
 const DISCONNECT_NOTE: Record<ConnectionProvider, string> = {
   GOOGLE_LOGIN: '연결을 해제하면 Google 계정으로 로그인할 수 없습니다. 이메일과 비밀번호 로그인은 계속 사용할 수 있습니다.',
@@ -110,8 +115,8 @@ export default function ConnectionsPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">설정</h1>
-      <SettingsTabs />
+      <h1 className="page-title">연결</h1>
+      <p className="text page-lead">외부 서비스와 이 작업 공간을 잇습니다. 연결을 해제해도 쓴 글은 그대로 남습니다.</p>
       {result && (
         <Banner
           kind={result.kind}
@@ -140,7 +145,7 @@ export default function ConnectionsPage() {
       )}
       {connections.data && connections.data.items.length > 0 && (
         <ul className="conn-list" aria-label="외부 연결 목록">
-          {connections.data.items.map((c) => (
+          {[...connections.data.items].sort((a, b) => ORDER.indexOf(a.provider) - ORDER.indexOf(b.provider)).map((c) => (
             <ConnectionCard
               key={c.provider}
               connection={c}
@@ -186,19 +191,31 @@ function ConnectionCard({
   const problem = c.status === 'REAUTH_REQUIRED' || c.status === 'ERROR'
   const reason = problem ? (c.error_code ? (messageForCode(c.error_code) ?? '원인을 확인하지 못했습니다.') : '원인을 확인하지 못했습니다.') : null
   return (
-    <li className="card conn-card">
-      <div className="conn-head">
-        <h2 className="conn-name">{name}</h2>
-        <span className={`badge ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>
+    <li className="conn-row">
+      <span className="conn-icon">
+        <Icon name={ICON[c.provider]} />
+      </span>
+      <div className="conn-main">
+        <div className="conn-head">
+          <h2 className="conn-name">{name}</h2>
+          <Status kind={STATUS_KIND[c.status]}>{STATUS_LABEL[c.status]}</Status>
+        </div>
+        <p className="text conn-purpose">{PURPOSE[c.provider]}</p>
+        {c.status !== 'NOT_CONNECTED' && (c.account_label || c.connected_at) && (
+          <p className="text conn-account">
+            {c.account_label && (
+              <>
+                <span className="sr-only">연결된 계정: </span>
+                <span>{c.account_label}</span>
+              </>
+            )}
+            {c.account_label && c.connected_at && ' · '}
+            {c.connected_at && <span>{formatDayTime(c.connected_at)}부터</span>}
+          </p>
+        )}
+        {c.provider === 'GOOGLE_LOGIN' && c.status === 'NOT_CONNECTED' && <p className="text conn-account">이메일과 비밀번호 로그인도 계속 쓸 수 있습니다.</p>}
+        {reason && <p className="text field-error">{reason}</p>}
       </div>
-      <p className="text">{PURPOSE[c.provider]}</p>
-      {c.account_label && c.status !== 'NOT_CONNECTED' && (
-        <p className="text clip">
-          연결된 계정: <strong>{c.account_label}</strong>
-        </p>
-      )}
-      {c.connected_at && c.status !== 'NOT_CONNECTED' && <p className="text hint">연결한 시각: {formatDateTime(c.connected_at)}</p>}
-      {reason && <p className="text field-error">{reason}</p>}
       <div className="actions">
         {c.status === 'NOT_CONNECTED' && (
           <button type="button" className="btn" disabled={disabled} aria-label={`${name} 연결`} onClick={onConnect}>

@@ -16,7 +16,15 @@ interface Props {
 export function RightPanel({ routeId, registration, payload, width, onWidth, onClose }: Props) {
   const Content = useMemo(() => lazy(registration.load), [registration])
   return (
-    <aside className="ws-panel" aria-label={registration.title} data-route={routeId} style={{ '--panel-width': `${width}px` } as CSSProperties}>
+    <aside
+      className="ws-panel"
+      aria-label={registration.title}
+      data-route={routeId}
+      style={{ '--panel-width': `${width}px` } as CSSProperties}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose()
+      }}
+    >
       <div className="ws-panel-bar">
         <h2 className="ws-panel-title">{registration.title}</h2>
         <div className="ws-panel-tools">
@@ -26,7 +34,7 @@ export function RightPanel({ routeId, registration, payload, width, onWidth, onC
           <button type="button" className="btn btn-quiet btn-icon" aria-label="패널 넓게" disabled={width >= PANEL_MAX} onClick={() => onWidth(width + PANEL_STEP)}>
             +
           </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
+          <button type="button" className="btn btn-quiet ws-panel-close" onClick={onClose}>
             닫기
           </button>
         </div>

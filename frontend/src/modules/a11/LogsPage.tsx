@@ -2,14 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { ApiError } from '../../shared/api/client'
-import { formatDateTime } from '../../shared/format'
+import { formatDateTime, formatDayTime } from '../../shared/format'
+import { Glyph } from '../../shared/ui/Glyph'
+import { Status } from '../../shared/ui/Status'
 import { EmptyState, LoadingState } from '../../shared/ui/StateViews'
 import { getLogs, type LogFilters, type LogItem } from './api'
 import { AdminError } from './Common'
-import { isRoutineRequest, labelledDetailRows, logHeadline, KIND_LABEL, LEVEL_BADGE, LEVEL_LABEL, PROCESS_LABEL } from './util'
+import { isRoutineRequest, labelledDetailRows, logHeadline, KIND_LABEL, LEVEL_KIND, LEVEL_LABEL, PROCESS_LABEL } from './util'
 import './a11.css'
-import { Distribution, MonitorTitle } from './Monitor'
-import { Icon } from '../../app/shell/icons'
 
 const FILTER_KEYS = ['kind', 'level', 'process', 'module', 'from', 'to', 'trace_id', 'job_id', 'error_code'] as const
 const DETAIL_KEYS = ['from', 'to', 'trace_id', 'job_id', 'error_code'] as const
@@ -34,6 +34,7 @@ function filtersFromParams(params: URLSearchParams): LogFilters {
 function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onApply: (next: URLSearchParams) => void; onReset: () => void }) {
   const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])))
   const [hideRequests, setHideRequests] = useState(params.get(SHOW_REQUESTS) !== 'show')
+  const [more, setMore] = useState(DETAIL_KEYS.some((k) => params.get(k)))
   const set = (k: string, v: string) => setDraft((d) => ({ ...d, [k]: v }))
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -43,9 +44,9 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
     onApply(next)
   }
   return (
-    <form className="card a11-section a11-filter-form" onSubmit={submit} aria-label="로그 조건">
-      <div className="a11-filters a11-filters-main">
-        <div className="field">
+    <form className="a11-logform" onSubmit={submit} aria-label="로그 조건">
+      <div className="a11-toolbar">
+        <div className="pick">
           <label htmlFor="lf-kind">종류</label>
           <select id="lf-kind" value={draft.kind} onChange={(e) => set('kind', e.target.value)}>
             <option value="">전체</option>
@@ -53,8 +54,10 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
             <option value="AUDIT">감사</option>
           </select>
         </div>
-        <div className="field">
-          <label htmlFor="lf-level">수준 (이 이상)</label>
+        <div className="pick">
+          <label htmlFor="lf-level">
+            수준<span className="sr-only"> (이 이상)</span>
+          </label>
           <select id="lf-level" value={draft.level} onChange={(e) => set('level', e.target.value)}>
             <option value="">전체</option>
             <option value="INFO">정보 이상</option>
@@ -63,54 +66,59 @@ function FilterForm({ params, onApply, onReset }: { params: URLSearchParams; onA
             <option value="CRITICAL">치명만</option>
           </select>
         </div>
-        <div className="field">
+        <div className="pick">
           <label htmlFor="lf-process">처리기</label>
-          <select id="lf-process" value={draft.process} onChange={e=>set('process',e.target.value)}>
+          <select id="lf-process" value={draft.process} onChange={(e) => set('process', e.target.value)}>
             <option value="">전체</option>
-            {Object.entries(PROCESS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+            {Object.entries(PROCESS_LABEL).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
           </select>
         </div>
-        <div className="field">
-          <label htmlFor="lf-module">모듈</label>
-          <input id="lf-module" placeholder="예) a11" type="text" value={draft.module} onChange={(e) => set('module', e.target.value)} />
+        <div className="find a11-module">
+          <label htmlFor="lf-module" className="sr-only">
+            모듈
+          </label>
+          <input id="lf-module" type="text" placeholder="모듈 이름 (예: a11)" value={draft.module} onChange={(e) => set('module', e.target.value)} />
         </div>
-      </div>
-      <details className="a11-more-filters" open={DETAIL_KEYS.some((k) => params.get(k))}>
-        <summary>상세 조건 (기간 · ID · 오류 코드)</summary>
-        <div className="a11-filters">
-          <div className="field">
-            <label htmlFor="lf-from">시작 시각 (한국 시간)</label>
-            <input id="lf-from" type="datetime-local" value={draft.from} onChange={(e) => set('from', e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="lf-to">끝 시각 (한국 시간)</label>
-            <input id="lf-to" type="datetime-local" value={draft.to} onChange={(e) => set('to', e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="lf-trace">추적 ID</label>
-            <input id="lf-trace" type="text" value={draft.trace_id} onChange={(e) => set('trace_id', e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="lf-job">작업 ID</label>
-            <input id="lf-job" type="text" value={draft.job_id} onChange={(e) => set('job_id', e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="lf-err">오류 코드</label>
-            <input id="lf-err" type="text" value={draft.error_code} onChange={(e) => set('error_code', e.target.value)} />
-          </div>
-        </div>
-      </details>
-      <div className="a11-filter-actions">
-        <div className="field-check">
-          <input id="lf-hide-requests" type="checkbox" checked={hideRequests} onChange={(e) => setHideRequests(e.target.checked)} />
-          <label htmlFor="lf-hide-requests">요청 기록 숨기기</label>
-        </div>
+        <button type="button" className="btn btn-quiet a11-more" aria-expanded={more} aria-controls="lf-more" onClick={() => setMore(!more)}>
+          상세 조건
+          <Glyph name="chevron-down" />
+        </button>
         <button type="submit" className="btn">
           조회
         </button>
-        <button type="button" className="btn btn-quiet" onClick={onReset}>
+        <button type="button" className="btn btn-link is-muted" onClick={onReset}>
           조건 지우기
         </button>
+      </div>
+      <div id="lf-more" className="a11-filters" hidden={!more}>
+        <div className="field">
+          <label htmlFor="lf-from">시작 시각 (한국 시간)</label>
+          <input id="lf-from" type="datetime-local" value={draft.from} onChange={(e) => set('from', e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="lf-to">끝 시각 (한국 시간)</label>
+          <input id="lf-to" type="datetime-local" value={draft.to} onChange={(e) => set('to', e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="lf-trace">추적 ID</label>
+          <input id="lf-trace" type="text" value={draft.trace_id} onChange={(e) => set('trace_id', e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="lf-job">작업 ID</label>
+          <input id="lf-job" type="text" value={draft.job_id} onChange={(e) => set('job_id', e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="lf-err">오류 코드</label>
+          <input id="lf-err" type="text" value={draft.error_code} onChange={(e) => set('error_code', e.target.value)} />
+        </div>
+      </div>
+      <div className="field-check a11-hide">
+        <input id="lf-hide-requests" type="checkbox" checked={hideRequests} onChange={(e) => setHideRequests(e.target.checked)} />
+        <label htmlFor="lf-hide-requests">요청 기록 숨기기</label>
       </div>
     </form>
   )
@@ -122,71 +130,73 @@ function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => voi
   const details = labelledDetailRows(item.details)
   const headline = logHeadline(item)
   return (
-    <li className={`a11-log a11-log-${item.level.toLowerCase()}`}>
-      <div className="mon-stamp">
-        <span className={`badge ${LEVEL_BADGE[item.level]}`}>{LEVEL_LABEL[item.level]}</span>
-        <time dateTime={item.timestamp}>{formatDateTime(item.timestamp)}</time>
-      </div>
-      <div className="mon-message" id={`log-title-${item.id}`}>
+    <li className={`a11-log${open ? ' is-open' : ''}`}>
+      <Status kind={LEVEL_KIND[item.level]}>{LEVEL_LABEL[item.level]}</Status>
+      <div className="a11-log-main" id={`log-title-${item.id}`}>
         <p className={`a11-message${long && !open ? ' a11-message-clamped' : ''}`}>{headline.text || '(내용 없음)'}</p>
-        <div className="hint">{KIND_LABEL[item.kind]} · {item.module} · {PROCESS_LABEL[item.process] ?? item.process}</div>
-        {headline.raw && <p className="a11-wrap a11-raw">{headline.raw}</p>}
+        {headline.raw && <p className="a11-raw">{headline.raw}</p>}
       </div>
-      <button type="button" className="btn btn-quiet a11-log-toggle" aria-describedby={`log-title-${item.id}`} aria-expanded={open} onClick={() => setOpen(v=>!v)}>
+      <span className="a11-log-meta">
+        {KIND_LABEL[item.kind]} · {item.module} · {PROCESS_LABEL[item.process] ?? item.process}
+      </span>
+      <time className="a11-log-meta" dateTime={item.timestamp} title={formatDateTime(item.timestamp)}>
+        {formatDayTime(item.timestamp)}
+      </time>
+      <button type="button" className="btn btn-link a11-log-toggle" aria-describedby={`log-title-${item.id}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {open ? '접기' : '자세히 보기'}
       </button>
       {open && (
-        <dl className="rows a11-details">
-          <div className="row">
+        <dl className="a11-facts">
+          <div>
             <dt>동작</dt>
             <dd>{item.action || '없음'}</dd>
           </div>
           {item.error_code && (
-            <div className="row">
+            <div>
               <dt>오류 코드</dt>
               <dd>{item.error_code}</dd>
             </div>
           )}
           {item.status !== null && (
-            <div className="row">
+            <div>
               <dt>응답 상태</dt>
               <dd>{item.status}</dd>
             </div>
           )}
           {item.duration_ms !== null && (
-            <div className="row">
+            <div>
               <dt>걸린 시간</dt>
               <dd>{item.duration_ms}ms</dd>
             </div>
           )}
           {item.retry_count !== null && (
-            <div className="row">
+            <div>
               <dt>재시도 횟수</dt>
               <dd>{item.retry_count}</dd>
             </div>
           )}
           {item.trace_id && (
-            <div className="row">
+            <div>
               <dt>추적 ID</dt>
               <dd>
-                <button type="button" className="btn btn-quiet" onClick={() => onTrace(item.trace_id as string)}>
+                <button type="button" className="btn btn-link" onClick={() => onTrace(item.trace_id as string)}>
                   {item.trace_id}
                 </button>
               </dd>
             </div>
           )}
           {item.job_id && (
-            <div className="row">
+            <div>
               <dt>작업</dt>
               <dd>
-                <Link className="a11-link" to={`/jobs/${item.job_id}`}>
+                <Link className="btn btn-link" to={`/jobs/${item.job_id}`}>
                   작업 열기
                 </Link>
               </dd>
             </div>
           )}
           {details.map(([k, v]) => (
-            <div className="row" key={k}>
+            <div key={k}>
               <dt>{k}</dt>
               <dd>{v}</dd>
             </div>
@@ -197,22 +207,29 @@ function LogRow({ item, onTrace }: { item: LogItem; onTrace: (id: string) => voi
   )
 }
 
-const colors = {DEBUG:'var(--control-border)',INFO:'var(--blue)',WARNING:'var(--amber)',ERROR:'var(--red)',CRITICAL:'var(--violet)'}
+const LEVELS = ['CRITICAL', 'ERROR', 'WARNING', 'INFO', 'DEBUG'] as const
 
-function LogBreakdown({items,hidden,show}: {items:LogItem[]; hidden:number; show:()=>void}) {
-  const segments = (Object.keys(colors) as LogItem['level'][]).map(level=>({
-    label:LEVEL_LABEL[level],color:colors[level],count:items.filter(it=>it.level===level).length
-  }))
-  return <section className="card mon-breakdown" aria-labelledby="log-stats">
-    <div className="mon-row">
-      <h2 id="log-stats"><Icon name="logs"/>불러온 로그 {items.length}건</h2>
-      {hidden>0 && <button type="button" className="mon-reveal" onClick={show}>요청 기록 {hidden}건을 숨겼습니다. <strong>보기</strong></button>}
-    </div>
-    {items.length>0 && <>
-      <Distribution segments={segments}/>
-      <div className="mon-legend">{segments.map(s=><span key={s.label}><i style={{background:s.color}}/>{s.label+' '+s.count+'건'}</span>)}</div>
-    </>}
-  </section>
+/** What the loaded page holds, in words: how many per level and how many request records are left out. */
+function LogBreakdown({ items, hidden, show }: { items: LogItem[]; hidden: number; show: () => void }) {
+  const counts = LEVELS.map((level) => ({ level, count: items.filter((it) => it.level === level).length })).filter((c) => c.count > 0)
+  return (
+    <section className="a11-breakdown" aria-labelledby="log-stats">
+      <h2 id="log-stats">불러온 로그 {items.length}건</h2>
+      {counts.map((c) => (
+        <span key={c.level}>
+          {LEVEL_LABEL[c.level]} {c.count}건
+        </span>
+      ))}
+      {hidden > 0 && (
+        <span>
+          요청 기록 {hidden}건을 숨겼습니다.
+          <button type="button" className="btn btn-link" onClick={show}>
+            보기
+          </button>
+        </span>
+      )}
+    </section>
+  )
 }
 
 export default function LogsPage() {
@@ -235,18 +252,30 @@ export default function LogsPage() {
   const restart = () => void q.refetch()
 
   return (
-    <div className="page a11-page monitor">
-      <MonitorTitle title="시스템 로그" note="최신 기록부터 표시합니다. 비밀번호·토큰·글 내용은 저장되지 않습니다." refresh={restart} busy={q.isFetching}>
-        <Link className="btn btn-quiet" to="/admin/health"><Icon name="health" />시스템 상태</Link>
-      </MonitorTitle>
-      <button type="button" className="btn btn-quiet mon-filter-toggle" aria-expanded={editing} aria-controls="log-controls"
-        onClick={()=>setEditing(!editing)}><Icon name="settings"/>조회 조건{active ? ' '+active+'개' : ''} {editing?'접기':'보기'}</button>
-      <div id="log-controls" className={editing?'':'mon-fold'}>
+    <div className="page a11-page">
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">시스템 로그</h1>
+          <p className="page-lead">서버가 남긴 기록을 최신순으로 보여 줍니다. 비밀번호, 토큰, 글 내용은 저장되지 않습니다.</p>
+        </div>
+        <div className="actions">
+          <Link className="btn btn-quiet" to="/admin/health">
+            시스템 상태
+          </Link>
+          <button type="button" className="btn btn-quiet" disabled={q.isFetching} onClick={restart}>
+            {q.isFetching ? '새로 읽는 중…' : '새로고침'}
+          </button>
+        </div>
+      </header>
+      <button type="button" className="btn btn-quiet btn-block a11-filter-toggle" aria-expanded={editing} aria-controls="log-controls" onClick={() => setEditing(!editing)}>
+        조회 조건{active ? ` ${active}개` : ''} {editing ? '접기' : '보기'}
+      </button>
+      <div id="log-controls" className={editing ? undefined : 'a11-fold'}>
       <FilterForm
         key={params.toString()}
         params={params}
         onApply={(next) => {
-          const toggle = document.querySelector<HTMLButtonElement>('.mon-filter-toggle')
+          const toggle = document.querySelector<HTMLButtonElement>('.a11-filter-toggle')
           if (toggle?.offsetWidth) toggle.focus()
           setParams(next)
           setEditing(false)
@@ -294,7 +323,7 @@ export default function LogsPage() {
       )}
       {q.hasNextPage && (
         <div className="actions">
-          <button type="button" className="btn" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+          <button type="button" className="btn btn-quiet" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
             {q.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
           </button>
         </div>

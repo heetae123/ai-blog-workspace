@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { Icon } from '../../app/shell/icons'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { createCategory, deleteCategory, patchCategory, type Category } from './api'
@@ -58,71 +59,75 @@ export default function CategoriesPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">분류 관리</h1>
-      <p className="text page-lead">분류는 대분류와 그 아래 소분류, 두 단계까지 만들 수 있습니다. 글 하나에는 분류를 하나만 지정합니다.</p>
+      <h1 className="page-title">분류</h1>
+      <p className="text page-lead">글 하나에 분류를 하나만 지정합니다. 대분류와 소분류, 두 단계까지 만들 수 있습니다.</p>
 
-      <form className="card form a03-section" onSubmit={(e) => void create(e)} aria-label="분류 만들기">
-        <h2 className="card-title">새 분류 만들기</h2>
-        <div className="field">
-          <label htmlFor="a03-c-name">이름</label>
-          <input id="a03-c-name" type="text" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+      <div className="with-form">
+        <form className="card form" onSubmit={(e) => void create(e)} aria-label="분류 만들기">
+          <h2 className="card-title">새 분류 만들기</h2>
+          <div className="field">
+            <label htmlFor="a03-c-name">이름</label>
+            <input id="a03-c-name" type="text" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 실험 기록" />
+          </div>
+          <div className="field">
+            <label htmlFor="a03-c-parent">상위 분류</label>
+            <select id="a03-c-parent" value={parentId} onChange={(e) => setParentId(e.target.value)}>
+              <option value="">없음 (대분류로 만들기)</option>
+              {tops.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} 아래의 소분류
+                </option>
+              ))}
+            </select>
+            <p className="hint">소분류 아래에는 더 만들 수 없습니다.</p>
+          </div>
+          <button type="submit" className="btn btn-block" disabled={busy || name.trim() === ''}>
+            분류 만들기
+          </button>
+        </form>
+        <div>
+          {notice && (
+            <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
+              {notice.text}
+            </Banner>
+          )}
+
+          {query.isPending && <LoadingState />}
+          {query.isError && (
+            <ErrorState
+              error={query.error}
+              onRetry={() => void query.refetch()}
+              action={
+                <Link className="btn btn-quiet" to="/posts">
+                  게시글 목록으로
+                </Link>
+              }
+            />
+          )}
+          {query.data && cats.length === 0 && (
+            <EmptyState title="아직 분류가 없습니다.">‘새 분류 만들기’에서 첫 분류를 만들어 보세요. 분류가 없는 글도 괜찮습니다.</EmptyState>
+          )}
+          {tops.length > 0 && (
+            <ul className="manage" aria-label="분류 목록">
+              {tops.map((top) => (
+                <li key={top.id}>
+                  <CategoryRow category={top} onEdit={setEditing} onDelete={setDeleting} childCount={childrenOf(top.id).length} />
+                  {childrenOf(top.id).length > 0 && (
+                    <ul className="manage a03-subtree" aria-label={`${top.name}의 소분류`}>
+                      {childrenOf(top.id).map((child) => (
+                        <li key={child.id}>
+                          <CategoryRow category={child} onEdit={setEditing} onDelete={setDeleting} childCount={0} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {tops.some((t) => childrenOf(t.id).length > 0) && <p className="hint a03-foot">소분류가 있는 분류는 삭제할 수 없습니다. 소분류를 먼저 옮기거나 삭제해 주세요.</p>}
         </div>
-        <div className="field">
-          <label htmlFor="a03-c-parent">상위 분류</label>
-          <select id="a03-c-parent" value={parentId} onChange={(e) => setParentId(e.target.value)}>
-            <option value="">없음 (대분류로 만들기)</option>
-            {tops.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} 아래의 소분류
-              </option>
-            ))}
-          </select>
-          <p className="hint">소분류 아래에는 더 만들 수 없습니다.</p>
-        </div>
-        <button type="submit" className="btn" disabled={busy || name.trim() === ''}>
-          분류 만들기
-        </button>
-      </form>
-
-      {notice && (
-        <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
-          {notice.text}
-        </Banner>
-      )}
-
-      {query.isPending && <LoadingState />}
-      {query.isError && (
-        <ErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          action={
-            <Link className="btn btn-quiet" to="/posts">
-              게시글 목록으로
-            </Link>
-          }
-        />
-      )}
-      {query.data && cats.length === 0 && (
-        <EmptyState title="아직 분류가 없습니다.">위 양식에서 첫 분류를 만들어 보세요. 분류가 없는 글도 괜찮습니다.</EmptyState>
-      )}
-      {tops.length > 0 && (
-        <ul className="a03-tree" aria-label="분류 목록">
-          {tops.map((top) => (
-            <li key={top.id} className="card a03-tree-item">
-              <CategoryRow category={top} onEdit={setEditing} onDelete={setDeleting} childCount={childrenOf(top.id).length} />
-              {childrenOf(top.id).length > 0 && (
-                <ul className="a03-subtree" aria-label={`${top.name}의 소분류`}>
-                  {childrenOf(top.id).map((child) => (
-                    <li key={child.id} className="a03-subitem">
-                      <CategoryRow category={child} onEdit={setEditing} onDelete={setDeleting} childCount={0} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
 
       {editing && (
         <EditDialog
@@ -171,20 +176,21 @@ function CategoryRow({
 }) {
   const blocked = childCount > 0
   return (
-    <div className="a03-row">
-      <div className="a03-row-main">
-        <p className="a03-row-name">{category.name}</p>
-        <p className="hint">
-          글 {category.post_count}개{category.parent_id === null ? ` · 소분류 ${childCount}개` : ''}
-        </p>
-        {blocked && <p className="hint">하위 분류가 있어 삭제할 수 없습니다. 하위 분류를 먼저 삭제하거나 옮겨 주세요.</p>}
-      </div>
+    <div className="manage-row">
+      <Icon name="category" />
+      <p className="manage-name">
+        {category.parent_id === null ? <strong>{category.name}</strong> : category.name}
+        {childCount > 0 && <span className="hint"> 소분류 {childCount}개</span>}
+      </p>
       <div className="actions">
-        <button type="button" className="btn btn-quiet" onClick={() => onEdit(category)} aria-label={`이름·위치 변경 ${category.name}`}>
+        <Link className="btn btn-link" to={`/posts?category_id=${category.id}`} aria-label={`글 ${category.post_count}개, ${category.name}`}>
+          글 {category.post_count}개
+        </Link>
+        <button type="button" className="btn btn-link is-plain" onClick={() => onEdit(category)} aria-label={`이름·위치 변경 ${category.name}`}>
           이름·위치 변경
         </button>
-        <button type="button" className="btn btn-quiet" disabled={blocked} onClick={() => onDelete(category)} aria-label={`삭제 ${category.name}`}>
-          삭제
+        <button type="button" className="btn btn-link is-muted a03-del" disabled={blocked} onClick={() => onDelete(category)} aria-label={`${blocked ? '삭제 불가' : '삭제'} ${category.name}`}>
+          {blocked ? '삭제 불가' : '삭제'}
         </button>
       </div>
     </div>

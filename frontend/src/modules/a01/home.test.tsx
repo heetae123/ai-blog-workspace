@@ -88,7 +88,7 @@ describe('A01 home', () => {
     expect(await screen.findByRole('heading', { name: '작업 공간' })).toBeInTheDocument()
   })
 
-  it('A01-R05 shows Drive, publish and job status cards for registered features, with Korean labels and links', async () => {
+  it('A01-R05 shows Drive, publish and job states for registered features, and what to check first', async () => {
     installFakeApi(
       loggedInApi({
         'GET /storage/drive/status': { body: driveStatus },
@@ -97,18 +97,23 @@ describe('A01 home', () => {
       }),
     )
     renderApp({ path: '/', modules: [a01, a10, ...statusModules] })
-    const drive = await screen.findByRole('region', { name: 'Google Drive 저장' })
-    expect(await within(drive).findByText('저장 안 된 글')).toBeInTheDocument()
-    expect(within(drive).getByText('연결되지 않음', { exact: false })).toBeInTheDocument()
+    const drive = await screen.findByRole('region', { name: 'Google Drive' })
+    expect(await within(drive).findByText('연결 안 됨')).toBeInTheDocument()
+    expect(within(drive).getByText('저장 안 된 글', { exact: false })).toBeInTheDocument()
     expect(within(drive).getByRole('link', { name: '연결 관리' })).toHaveAttribute('href', '/settings/connections')
     const publish = screen.getByRole('region', { name: 'GitHub 발행' })
-    expect(await within(publish).findByText('수정 후 미발행')).toBeInTheDocument()
+    expect(await within(publish).findByText('최신 2')).toBeInTheDocument()
+    expect(within(publish).getByText('수정 후 미발행 1 · PR 검토 중 1')).toBeInTheDocument()
     expect(within(publish).queryByRole('link', { name: '연결 관리' })).not.toBeInTheDocument()
     const jobs = screen.getByRole('region', { name: '작업' })
-    expect(await within(jobs).findByRole('link', { name: '실패한 작업 보기' })).toHaveAttribute('href', '/jobs?state=FAILED')
+    expect(await within(jobs).findByRole('link', { name: '실패한 작업' })).toHaveAttribute('href', '/jobs?state=FAILED')
+    expect(screen.getByRole('heading', { name: '확인할 일 3건' })).toBeInTheDocument()
+    expect(screen.getByText('발행한 뒤 고친 글 1개')).toBeInTheDocument()
+    expect(screen.getByText('실패한 작업 2건')).toBeInTheDocument()
+    expect(screen.getByText('확인이 필요한 작업 1건')).toBeInTheDocument()
   })
 
-  it('A01-R05 hides a card whose API answers 404 and offers a retry on other errors', async () => {
+  it('A01-R05 hides a line whose API answers 404 and offers a retry on other errors', async () => {
     installFakeApi(
       loggedInApi({
         'GET /storage/drive/status': { status: 500, body: { code: 'INTERNAL_ERROR', message: 'x', trace_id: 't', retryable: true } },
@@ -116,10 +121,29 @@ describe('A01 home', () => {
       }),
     )
     renderApp({ path: '/', modules: [a01, a10, ...statusModules] })
-    const drive = await screen.findByRole('region', { name: 'Google Drive 저장' })
+    const drive = await screen.findByRole('region', { name: 'Google Drive' })
     expect(await within(drive).findByRole('button', { name: '다시 시도' })).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: '작업 목록 보기' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '작업 목록' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'GitHub 발행' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /확인할 일/ })).not.toBeInTheDocument()
+  })
+
+  it('UX-11 an account without a post sees the setup steps, with the button on the first open step', async () => {
+    installFakeApi(
+      loggedInApi({
+        'GET /dashboard': { body: { total: 0, draft: 0, published_current: 0, recent: [], drafts: [] } },
+        'GET /auth/connections': { body: { items: [{ provider: 'GOOGLE_DRIVE', connected: true, status: 'CONNECTED' }], next_cursor: null } },
+      }),
+    )
+    renderApp({ path: '/', modules: [a01, a10, dashboardModule] })
+    expect(await screen.findByText('4단계 중 2단계')).toBeInTheDocument()
+    const steps = within(screen.getByRole('region', { name: /처음 설정 순서/ })).getAllByRole('listitem')
+    expect(steps).toHaveLength(4)
+    expect(within(steps[0]).getByRole('heading', { name: /^Google Drive 연결\s*\(완료\)$/ })).toBeInTheDocument()
+    expect(steps[1]).toHaveAttribute('aria-current', 'step')
+    expect(within(steps[1]).getByRole('link', { name: 'GitHub 연결하기' })).toHaveAttribute('href', '/settings/connections')
+    expect(within(steps[2]).queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '글 쓰기' })).toHaveAttribute('href', '/posts/new')
   })
 
   it('A01-R05 shows no status strip when none of those features is registered', async () => {

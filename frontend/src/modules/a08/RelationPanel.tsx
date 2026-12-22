@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { RightPanelProps } from '../../app/registry/types'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { categoryLabel, createRelation, deleteRelation, patchRelation, type GraphNode, type Post, type Relation, type RelationPatch, type RelationType } from './api'
 import { a08Error, EDITING_LABEL, isDirected, nodeTitle, relationText, TYPE_LABEL, TYPES } from './model'
@@ -14,6 +15,13 @@ function nodeOf(payload: unknown): GraphNode | null {
   if (typeof payload !== 'object' || payload === null || !('node' in payload)) return null
   const node = (payload as { node: unknown }).node
   return typeof node === 'object' && node !== null && typeof (node as GraphNode).id === 'string' ? (node as GraphNode) : null
+}
+
+/** What a directed relation says about the selected post: [it is the start, it is the end] of the arrow. */
+const WHICH_WAY: Partial<Record<RelationType, readonly [string, string]>> = {
+  PRE_REQUISITE: ['이 글 다음에', '이 글보다 먼저'],
+  SUBCONCEPT: ['이 글이 하위 개념', '상대 글이 하위 개념'],
+  TOOL: ['이 글이 도구', '상대 글이 도구'],
 }
 
 type Notice = { kind: 'success' | 'error'; text: string }
@@ -34,6 +42,7 @@ function NodeDetail({ node }: { node: GraphNode }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Relation | null>(null)
+  const [adding, setAdding] = useState(false)
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: a08Keys.root })
   const remove = useMutation({
@@ -58,7 +67,7 @@ function NodeDetail({ node }: { node: GraphNode }) {
           글 열기
         </Link>
         <Link className="btn btn-quiet" to={`/graph?scope=center&post_id=${encodeURIComponent(node.id)}`}>
-          이 글 중심으로 보기
+          이 글 중심으로
         </Link>
       </div>
 
@@ -68,7 +77,7 @@ function NodeDetail({ node }: { node: GraphNode }) {
         </Banner>
       )}
 
-      <h4 className="a08-h2">이 글의 관계</h4>
+      <h4 className="a08-h2">이 글의 관계{relations.data && relations.data.length > 0 ? ` ${relations.data.length}개` : ''}</h4>
       {relations.isPending && <LoadingState label="관계를 불러오는 중…" />}
       {relations.isError && <ErrorState error={relations.error} onRetry={() => void relations.refetch()} />}
       {relations.data && relations.data.length === 0 && <p className="hint">아직 이 글에 만든 관계가 없습니다. 아래에서 다른 글과 연결해 보세요.</p>}
@@ -94,13 +103,24 @@ function NodeDetail({ node }: { node: GraphNode }) {
         </ul>
       )}
 
-      <AddRelation
-        node={node}
-        onDone={() => {
-          setNotice({ kind: 'success', text: '관계를 추가했습니다.' })
-          void refresh()
-        }}
-      />
+      {adding || relations.data?.length === 0 ? (
+        <AddRelation
+          node={node}
+          onClose={adding ? () => setAdding(false) : undefined}
+          onDone={() => {
+            setAdding(false)
+            setNotice({ kind: 'success', text: '관계를 추가했습니다.' })
+            void refresh()
+          }}
+        />
+      ) : (
+        relations.data && (
+          <button type="button" className="btn btn-quiet btn-block a08-add-open" onClick={() => setAdding(true)}>
+            <Glyph name="plus" />
+            관계 추가
+          </button>
+        )
+      )}
 
       {deleting && (
         <ConfirmDialog
@@ -143,19 +163,20 @@ function RelationRow(props: {
   if (props.editing) return <RelationEditor relation={r} other={other} onCancel={props.onCloseEdit} onDone={props.onDone} />
   return (
     <>
+      <p className="a08-meta">
+        <span>{TYPE_LABEL[r.type]}</span>
+        {r.directed && ` · ${WHICH_WAY[r.type]?.[outgoing ? 0 : 1]}`}
+      </p>
       <p className="a08-rel-line">
-        <span className="a08-badge">{TYPE_LABEL[r.type]}</span>{' '}
-        <span className="a08-rel-dir">{!r.directed ? '↔ ' : outgoing ? '이 글 → ' : '← '}</span>
         <strong>{other}</strong>
-        {r.directed && !outgoing ? ' → 이 글' : ''}
       </p>
       {r.label && <p className="a08-meta">라벨: {r.label}</p>}
       {r.note && <p className="a08-meta">메모: {r.note}</p>}
-      <div className="a08-row">
-        <button type="button" className="btn btn-quiet" aria-label={`수정 ${other}`} onClick={props.onEdit}>
+      <div className="a08-row a08-rel-actions">
+        <button type="button" className="btn btn-link" aria-label={`수정 ${other}`} onClick={props.onEdit}>
           수정
         </button>
-        <button type="button" className="btn btn-quiet" aria-label={`삭제 ${other}`} onClick={props.onDelete}>
+        <button type="button" className="btn btn-link is-muted" aria-label={`삭제 ${other}`} onClick={props.onDelete}>
           삭제
         </button>
       </div>
@@ -258,7 +279,7 @@ function RelationEditor({ relation: r, other, onCancel, onDone }: { relation: Re
   )
 }
 
-function AddRelation({ node, onDone }: { node: GraphNode; onDone: () => void }) {
+function AddRelation({ node, onClose, onDone }: { node: GraphNode; onClose?: () => void; onDone: () => void }) {
   const id = useId()
   const [other, setOther] = useState<Post | null>(null)
   const [type, setType] = useState<RelationType>('RELATED')
@@ -354,9 +375,16 @@ function AddRelation({ node, onDone }: { node: GraphNode; onDone: () => void }) 
             {error}
           </p>
         )}
-        <button type="submit" className="btn" disabled={!other || create.isPending}>
-          관계 추가
-        </button>
+        <div className="a08-row">
+          <button type="submit" className="btn" disabled={!other || create.isPending}>
+            관계 추가
+          </button>
+          {onClose && (
+            <button type="button" className="btn btn-quiet" onClick={onClose}>
+              취소
+            </button>
+          )}
+        </div>
         {!other && <p className="hint">먼저 연결할 글을 검색해 고르세요.</p>}
       </form>
       {confirm && other && (

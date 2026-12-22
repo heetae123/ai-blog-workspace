@@ -8,6 +8,7 @@ export const a07Keys = {
   summary: ['a07', 'summary'] as const,
   status: (postId: string) => ['a07', 'status', postId] as const,
   post: (postId: string) => ['a07', 'post', postId] as const,
+  posts: (q: string) => ['a07', 'posts', q] as const,
   history: (postId?: string) => ['a07', 'history', postId ?? 'all'] as const,
 }
 

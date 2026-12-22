@@ -9,10 +9,10 @@ import { queryKeys } from '../../shared/api/queries'
 import { formatDateTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner } from '../../shared/ui/StateViews'
+import { Glyph } from '../../shared/ui/Glyph'
 import { createJob, getDocument, getDriveStatus, newKey, preserveVersion, type Post } from './api'
 import { BlockGutter } from './BlockGutter'
 import { blockCount } from './blocks'
-import { SHORTCUT_PREFIX } from './commands'
 import { Composer, type ComposerApi } from './Composer'
 import { ConflictScreen } from './ConflictScreen'
 import { SessionDialog } from './Dialogs'
@@ -20,13 +20,14 @@ import { EditorBar } from './EditorBar'
 import type { EditLock } from './editLock'
 import { rememberFocus, takeFocusMemo } from './handoff'
 import { buildExtensions, type EditorHooks } from './extensions'
-import { a02Keys, useBlockCount, useDriveSync } from './hooks'
-import { driveNote, saveLabel, saveTone } from './labels'
+import { a02Keys, useBlockCount, useDriveSync, useWidthMode } from './hooks'
+import { driveNote, driveTone, saveLabel, saveShort, saveTone } from './labels'
 import { countWords, outlineOf, plainText, toMarkdown, violationText, type DocNode } from './model'
 import { PostMeta } from './PostMeta'
 import { PreviewPane, type PreviewSource } from './PreviewPane'
 import type { EditorSession, ReadOnlyReason } from './session'
 import type { PanelPayload } from './SidePanel'
+import { TitleField } from './TitleField'
 import './a02.css'
 
 export interface WorkspaceProps {
@@ -61,21 +62,17 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   const ws = useWorkspace()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const hasPublish = useRegistry().routeById.has('a07.github')
+  const routes = useRegistry().routeById
+  const hasPublish = routes.has('a07.github')
+  const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null)
+  const width = useWidthMode(pageEl)
+  const compact = width === 'compact'
   const [versionOpen, setVersionOpen] = useState(false)
   const [message, setMessage] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null)
   const [takingOver, setTakingOver] = useState(false)
-  const [metaOpen, setMetaOpen] = useState(false)
-  const metaPanel = useRef<HTMLDivElement>(null)
-  // Opening 분류·태그 brings the panel into view (it may be far above after scrolling) and moves focus into it.
-  useEffect(() => {
-    const panel = metaPanel.current
-    if (!metaOpen || !panel) return
-    panel.scrollIntoView?.({ block: 'nearest' })
-    const first = panel.querySelector<HTMLElement>('select:not(:disabled), input:not(:disabled), button:not(:disabled)')
-    ;(first ?? panel).focus({ preventScroll: true })
-  }, [metaOpen])
+  // The block the composer is changing or adding behind (drawn in the stream).
+  const [target, setTarget] = useState<{ kind: 'edit' | 'after'; n: number } | null>(null)
   const composerApi = useRef<ComposerApi>(null)
   const editorRef = useRef<Editor | null>(null)
 
@@ -152,7 +149,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   useEffect(() => {
     const m = memoRef.current
     if (m?.kind !== 'title') return
-    const input = document.querySelector<HTMLInputElement>('input.a02-title')
+    const input = document.querySelector<HTMLTextAreaElement>('textarea.a02-title')
     if (!input) return
     input.focus()
     input.setSelectionRange(m.start, m.end)
@@ -176,7 +173,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
   // Remember which field has focus: if the page is rebuilt by the create handoff, the new instance restores it.
   const trackFocus = (e: { target: EventTarget }) => {
     const el = e.target
-    if (el instanceof HTMLInputElement && el.classList.contains('a02-title')) {
+    if (el instanceof HTMLTextAreaElement && el.classList.contains('a02-title')) {
       rememberFocus({ kind: 'title', start: el.selectionStart ?? el.value.length, end: el.selectionEnd ?? el.value.length, at: Date.now() })
     } else if (el instanceof HTMLTextAreaElement && el.classList.contains('a02-cinput')) {
       rememberFocus({ kind: 'composer', start: 0, end: 0, at: Date.now() })
@@ -187,7 +184,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     // Removal of the field (handoff rebuild) also blurs it; only a field that is still in the page was really left.
     setTimeout(() => {
       const active = document.activeElement
-      const inTracked = active instanceof HTMLElement && active.matches('input.a02-title, textarea.a02-cinput')
+      const inTracked = active instanceof HTMLElement && active.matches('textarea.a02-title, textarea.a02-cinput')
       if (el.isConnected && !inTracked) rememberFocus(null)
     }, 0)
   }
@@ -309,11 +306,27 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
     [session],
   )
   const savedAt = s.saver.lastSavedAt ?? post?.updated_at ?? null
+  const canMarkVersion = s.postId !== null && (s.revision ?? 0) > 0
+  // The panel gets stable functions that always run the latest version of the action.
+  const actionRef = useRef({ exportMarkdown })
+  // oxlint-disable-next-line react/refs -- latest-value ref read by long-lived editor callbacks; render output does not depend on it
+  actionRef.current = { exportMarkdown }
+  const panelActions = useMemo<PanelPayload['actions']>(
+    () => ({
+      locked,
+      canMarkVersion,
+      inMarkdown: s.view === 'MARKDOWN',
+      markVersion: () => setVersionOpen(true),
+      toggleMarkdown: () => session.requestMode(modeRef.current.view === 'MARKDOWN' ? 'RICH' : 'MARKDOWN'),
+      exportMarkdown: () => actionRef.current.exportMarkdown(),
+    }),
+    [locked, canMarkVersion, s.view, session],
+  )
   const setPayload = ws.rightPanel.setPayload
   useEffect(() => {
-    const payload: PanelPayload = { postId: s.postId, revision: s.revision, outline, chars: counts.chars, words: counts.words, savedAt, source: s.source, onJump }
+    const payload: PanelPayload = { postId: s.postId, revision: s.revision, outline, chars: counts.chars, words: counts.words, savedAt, source: s.source, onJump, actions: panelActions }
     setPayload(payload)
-  }, [setPayload, s.postId, s.revision, outline, counts, savedAt, s.source, onJump])
+  }, [setPayload, s.postId, s.revision, outline, counts, savedAt, s.source, onJump, panelActions])
 
   // ---- render ----
 
@@ -331,21 +344,44 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           ? '저장되지 않은 변경이 있습니다. 저장한 뒤 발행할 수 있습니다.'
           : null
   const previewSource: PreviewSource = s.editMode === 'MARKDOWN' && s.mdUnapplied ? { kind: 'markdown', text: s.markdown } : { kind: 'doc', doc: s.doc }
-  const meta = <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} />
   const empty = blocks === 0
+  // Other ways to begin are offered until the post exists (its first input creates it).
+  const starts = empty && !s.postId && !locked && s.view === 'RICH'
+  const canImport = routes.has('a03.import')
+  const canOpenDrafts = routes.has('a03.drafts')
+  // Under the composer; on phones above it, because the input stays at the bottom of the screen.
+  const startsRow = starts && (canImport || canOpenDrafts) && (
+    <div className="a02-starts a02-col">
+      <div role="group" aria-label="다른 방법으로 시작">
+        <span className="hint">다른 방법으로 시작</span>
+        {canImport && (
+          <Link className="btn btn-quiet" to="/posts/import">
+            <Glyph name="file" />
+            Markdown 파일 가져오기
+          </Link>
+        )}
+        {canOpenDrafts && (
+          <Link className="btn btn-quiet" to="/posts/drafts">
+            <Glyph name="edit" />
+            쓰던 글 보기
+          </Link>
+        )}
+      </div>
+    </div>
+  )
 
   return (
-    <div className="page a02-page" onFocus={trackFocus} onSelect={trackFocus} onChange={trackFocus} onBlur={releaseFocus}>
+    <div ref={setPageEl} className={`page a02-page is-${width}`} onFocus={trackFocus} onSelect={trackFocus} onChange={trackFocus} onBlur={releaseFocus}>
       <h1 className="a02-sr-only">{s.postId ? '글 편집' : '글 쓰기'}</h1>
       <EditorBar
-        title={s.title}
-        titleReadOnly={locked}
-        onTitle={(t) => session.setTitle(t)}
-        onTitleEnter={() => composerApi.current?.focus()}
+        compact={compact}
         status={label}
-        statusNote={note}
+        statusShort={saveShort(s)}
         tone={tone}
+        statusNote={note}
+        noteTone={driveTone(drive.data)}
         view={s.view}
+        info={ws.rightPanel.available ? { open: ws.rightPanel.open, toggle: () => ws.rightPanel.setOpen(!ws.rightPanel.open) } : null}
         onPreview={() => session.requestMode('PREVIEW')}
         onBackToEdit={() => session.requestMode(s.editMode)}
         publishReason={publishReason}
@@ -357,10 +393,7 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           backTo: s.postId ? `/posts/${s.postId}` : '/posts',
           backLabel: s.postId ? '글 상세 보기' : '게시글 목록',
           locked,
-          canMarkVersion: s.postId !== null && (s.revision ?? 0) > 0,
-          onOpenInfo: ws.rightPanel.available ? () => ws.rightPanel.setOpen(true) : null,
-          metaOpen,
-          onToggleMeta: () => setMetaOpen((v) => !v),
+          canMarkVersion,
           onMarkdown: () => session.requestMode('MARKDOWN'),
           onBlocks: () => session.requestMode('RICH'),
           onMarkVersion: () => setVersionOpen(true),
@@ -368,11 +401,15 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           onSave: () => void saveNow(),
         }}
       />
-      {/* Kept mounted while closed so the category and tag choices survive. */}
-      <div className="a02-metapanel" ref={metaPanel} tabIndex={-1} hidden={!metaOpen}>
-        {meta}
-      </div>
-
+      {/* Answers to what was just pressed stay under the bar while the text scrolls. */}
+      {message && (
+        <div className="a02-message a02-col">
+          <Banner kind={message.kind} onDismiss={() => setMessage(null)}>
+            {message.text}
+          </Banner>
+        </div>
+      )}
+      <div className="a02-notes a02-col">
       {s.readOnly === 'locked' && (
         <Banner kind="info">
           이 글은 다른 탭에서 편집 중이라 이 탭에서는 읽기만 할 수 있습니다.{' '}
@@ -418,19 +455,19 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
           )}
         </Banner>
       )}
-      {message && (
-        <Banner kind={message.kind} onDismiss={() => setMessage(null)}>
-          {message.text}
-        </Banner>
-      )}
+      </div>
       {s.conflict && (
         <ConflictScreen conflict={s.conflict} onUseServer={() => session.useServerVersion()} onOverwrite={() => void session.overwriteWithMine()} onSaveAsNew={() => void session.saveMineAsNewPost()} />
       )}
       {/* Kept mounted (hidden) during a conflict so the composer's draft, files and uploads survive. */}
-      <div className="a02-area" hidden={s.conflict !== null}>
+      <div className={`a02-area${empty && s.view === 'RICH' ? ' is-empty' : ''}`} hidden={s.conflict !== null}>
+          <div className="a02-head a02-col">
+            <TitleField value={s.title} readOnly={locked} onChange={(t) => session.setTitle(t)} onEnter={() => composerApi.current?.focus()} />
+            <PostMeta key={s.postId ?? 'new'} postId={s.postId} categoryId={post?.category_id ?? null} tagIds={post?.tag_ids ?? []} disabled={locked} compact={compact} />
+          </div>
           <div className={`a02-rich${empty ? ' is-empty' : ''}`} hidden={s.view !== 'RICH'}>
             <div
-              className="a02-stream"
+              className="a02-stream a02-col"
               ref={setStreamEl}
               onDragOver={(e: DragEvent) => {
                 if (!locked && e.dataTransfer.types.includes('Files')) e.preventDefault()
@@ -445,11 +482,13 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
               <BlockGutter
                 editor={editor}
                 host={streamEl}
+                width={width}
                 disabled={locked}
                 active={activeBlock}
+                target={target}
                 focusSeq={focusSeq}
                 onActive={setActiveBlock}
-                onMove={moveActive}
+                onStep={moveActive}
                 onExit={exitBlocks}
                 onEdit={(n) => {
                   setActiveBlock(null)
@@ -460,32 +499,30 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
                   composerApi.current?.removeBlock(n)
                   composerApi.current?.focus()
                 }}
+                onMove={(n, to) => {
+                  // The actions stay on the moved block, so it can be moved on with the same button.
+                  if (composerApi.current?.move(n, to) && !compact) setActiveBlock(to)
+                }}
+                onInsertAfter={(n) => {
+                  setActiveBlock(null)
+                  composerApi.current?.insertAfter(n)
+                }}
               />
             </div>
             {empty && (
-              <div className="a02-empty" data-testid="a02-empty-guide">
-                <h2 className="a02-empty-title">무엇을 쓸까요?</h2>
+              <div className="a02-empty a02-col" data-testid="a02-empty-guide">
+                <div>
+                  <h2 className="a02-empty-title">무엇을 쓸까요?</h2>
+                  <p className="text a02-empty-lead">한 문단씩 쓰고 {compact ? '추가를' : 'Enter를'} 누르세요. 쓴 순서대로 번호가 붙고, 언제든 고치거나 옮길 수 있습니다.</p>
+                </div>
               </div>
             )}
-            <Composer editor={editor} disabledReason={lockedReason} apiRef={composerApi} draftKey={s.postId ?? 'new'} onDirtyChange={setDraftDirty} onSelectBlock={moveActive} />
-            {empty && (
-              <div className="a02-quick" role="group" aria-label="빠른 시작">
-                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.h2)}>
-                  /h2 소제목
-                </button>
-                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.py)}>
-                  /py 코드
-                </button>
-                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.prefill(SHORTCUT_PREFIX.math)}>
-                  /수식 수식
-                </button>
-                <button type="button" className="btn btn-quiet a02-pill" disabled={locked} onClick={() => composerApi.current?.openPicker()}>
-                  이미지
-                </button>
-              </div>
-            )}
+            {compact && startsRow}
+            <Composer editor={editor} disabledReason={lockedReason} apiRef={composerApi} draftKey={s.postId ?? 'new'} onDirtyChange={setDraftDirty} onSelectBlock={moveActive} compact={compact} onTargetChange={setTarget} />
+            {!compact && startsRow}
           </div>
           {s.view === 'MARKDOWN' && (
+            <div className="a02-col">
             <div className="a02-md">
               {s.mdLossyUntouched && <p className="text hint">일부 서식은 Markdown에서 달라질 수 있습니다. 원문을 고치기 전에는 글이 바뀌지 않습니다.</p>}
               {s.mdUnapplied && (
@@ -507,8 +544,13 @@ export function EditorWorkspace({ session, lock, post, onReload }: WorkspaceProp
               )}
               <textarea className="a02-md-source" aria-label="Markdown 원문" spellCheck={false} value={s.markdown} readOnly={locked} onChange={(e) => session.setMarkdown(e.target.value)} />
             </div>
+            </div>
           )}
-          {s.view === 'PREVIEW' && <PreviewPane source={previewSource} />}
+          {s.view === 'PREVIEW' && (
+            <div className="a02-col">
+              <PreviewPane source={previewSource} />
+            </div>
+          )}
         </div>
 
       {s.dialog && (

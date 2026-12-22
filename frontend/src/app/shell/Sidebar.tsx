@@ -1,107 +1,224 @@
-import { NavLink } from 'react-router'
+import { Fragment } from 'react'
+import { Link, useLocation } from 'react-router'
 import { useRecentPosts, type BadgeCounts } from '../../shared/api/queries'
-import { MENU_GROUP_LABEL } from '../registry/validate'
+import { menuHint } from '../../shared/sections'
+import { Glyph } from '../../shared/ui/Glyph'
 import type { MenuSection } from '../registry/registry'
-import { Icon } from './icons'
+import type { BadgeSource, Role } from '../registry/types'
+import { MENU_GROUP_LABEL } from '../registry/validate'
+import { cleanPath, currentMenuPath } from './currentMenu'
+import { Icon, MenuIcon, SearchIcon } from './icons'
+import { SidebarSearch } from './SidebarSearch'
+import { isGroupCollapsed } from './uiState'
+
+const ROLE_LABEL = { ADMIN: '관리자', USER: '일반 사용자' } as const
 
 interface Props {
   id: string
   sections: MenuSection[]
   badges: BadgeCounts
+  account: { email: string; role: Role }
+  /** Where the post search and "모두 보기" go; null while the posts screen is not registered. */
+  postsPath: string | null
   collapsed: boolean
+  drawerOpen: boolean
   collapsedGroups: Record<string, boolean>
-  /** Route id of the current page; its menu group is shown open even when it was never toggled. */
-  activeRouteId: string | null
   /** `collapsed` is the state the user asked for (the opposite of what is shown now). */
   onToggleGroup: (group: string, collapsed: boolean) => void
+  onToggleCollapsed: () => void
+  onCloseDrawer: () => void
+  /** A menu link was followed (the drawer closes even when the path stays the same). */
+  onNavigate: () => void
+  onOpenSearch: () => void
+  onLogout: () => void
 }
 
-/** Up to ten recently updated posts, linked to the editor. Sits under the quick links. */
-function RecentPosts({ id }: { id: string }) {
+/** Screen-reader wording for a badge: what the number counts, not just "(3)". */
+function badgeName(label: string, source: BadgeSource, count: number): string {
+  switch (source) {
+    case 'jobs.failed':
+      return `${label}, 실패 ${count}건`
+    case 'jobs.active':
+      return `${label}, 진행 중 ${count}건`
+    case 'jobs.review':
+      return `${label}, 검토 필요 ${count}건`
+    case 'notifications.unread':
+      return `${label}, 읽지 않음 ${count}건`
+  }
+}
+
+/** With 관리 below it the list is kept short, so that group stays in sight on an ordinary laptop screen. */
+const RECENT_ABOVE_ADMIN = 5
+
+const editPath = (postId: string) => `/posts/${encodeURIComponent(postId)}/edit`
+
+export function Sidebar(props: Props) {
+  const { id, sections, badges, account, postsPath, collapsed, drawerOpen, collapsedGroups, onToggleGroup, onToggleCollapsed, onCloseDrawer, onNavigate, onOpenSearch, onLogout } = props
+  const location = useLocation()
+  const pathname = cleanPath(location.pathname)
   const recent = useRecentPosts()
-  const titleId = `${id}-recent-title`
-  return (
-    <div className="ws-recent">
-      <p id={titleId} className="ws-recent-title">
-        최근 글
-      </p>
-      {recent.isError ? (
-        <p className="text ws-recent-empty">최근 글을 불러오지 못했습니다.</p>
-      ) : recent.data && recent.data.length === 0 ? (
-        <p className="text ws-recent-empty">아직 글이 없습니다.</p>
-      ) : recent.data ? (
-        <ul className="ws-menu ws-recent-list" aria-labelledby={titleId}>
-          {recent.data.map((post) => (
-            <li key={post.id}>
-              <NavLink to={`/posts/${encodeURIComponent(post.id)}/edit`} className="ws-link ws-recent-link" title={post.title || '제목 없음'}>
-                <span className="ws-link-label">{post.title || '제목 없음'}</span>
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+  const menuCurrent = currentMenuPath(
+    sections.flatMap((s) => s.items.map((i) => i.path)),
+    pathname,
+  )
+  // A post open in the editor is marked in 최근 글; only when it is not listed there does its section light up instead.
+  const recentPosts = recent.data?.slice(0, sections.some((s) => s.group === 'admin') ? RECENT_ABOVE_ADMIN : undefined)
+  const inRecent = recentPosts?.some((p) => editPath(p.id) === pathname) === true
+  const current = inRecent ? null : menuCurrent
+  const adminSection = sections.find((s) => s.group === 'admin')
+  const onAdminPage = adminSection?.items.some((i) => i.path === current?.path) === true
+  // Admins have two foldable lists: on an admin page 최근 글 makes room for 관리. Everyone else just sees the list.
+  const recentFoldable = adminSection !== undefined
+  const recentCollapsed = recentFoldable && (collapsedGroups.recent ?? onAdminPage)
+
+  const items = (section: MenuSection) =>
+    section.items.map(({ route, menu, path }) => {
+      const count = menu.badge ? badges[menu.badge] : undefined
+      const shown = count !== undefined && count > 0 ? count : undefined
+      const accessible = shown !== undefined && menu.badge ? badgeName(menu.label, menu.badge, shown) : menu.label
+      const isCurrent = current?.path === path
+      const hint = menuHint(path)
+      const hintId = `${id}-hint-${route.id.replace('.', '-')}`
+      return (
+        <li key={route.id}>
+          <Link
+            to={path}
+            aria-describedby={hint ? hintId : undefined}
+            className={`ws-link${section.group === 'create' ? ' ws-link-cta' : ''}${isCurrent ? ' active' : ''}`}
+            aria-current={isCurrent ? (current?.exact ? 'page' : 'true') : undefined}
+            aria-label={collapsed || shown !== undefined ? accessible : undefined}
+            title={collapsed ? accessible : undefined}
+            onClick={onNavigate}
+          >
+            <Icon name={menu.icon} />
+            <span className="ws-link-label">
+              {menu.label}
+              {/* Phones only (shell.css). Not part of the name: it is the link's description. */}
+              {hint && (
+                <span id={hintId} className="ws-link-hint" aria-hidden="true">
+                  {hint}
+                </span>
+              )}
+            </span>
+            {shown !== undefined && (
+              <span className="ws-count" aria-hidden="true">
+                {shown > 99 ? '99+' : shown}
+              </span>
+            )}
+          </Link>
+        </li>
+      )
+    })
+
+  const heading = (key: string, label: string, folded: boolean, listId: string) => (
+    <button type="button" className="ws-group-title" aria-expanded={!folded} aria-controls={listId} onClick={() => onToggleGroup(key, !folded)}>
+      <Glyph name={folded ? 'chevron-right' : 'chevron-down'} />
+      <span className="ws-group-label">{label}</span>
+    </button>
+  )
+
+  const recentId = `${id}-recent`
+  const recentList = (
+    <div className="ws-group ws-group--recent">
+      <div className="ws-recent-head">
+        {recentFoldable ? heading('recent', '최근 글', recentCollapsed, recentId) : <p className="ws-recent-title">최근 글</p>}
+        {postsPath && !recentCollapsed && recent.data && recent.data.length > 0 && (
+          <Link className="ws-recent-all" to={postsPath} aria-label="최근 글 모두 보기" onClick={onNavigate}>
+            모두 보기
+          </Link>
+        )}
+      </div>
+      <div id={recentId} hidden={recentCollapsed}>
+        {recent.isError ? (
+          <p className="text ws-recent-empty">최근 글을 불러오지 못했습니다.</p>
+        ) : recent.data && recent.data.length === 0 ? (
+          <p className="text ws-recent-empty">아직 글이 없습니다.</p>
+        ) : recent.data ? (
+          <ul className="ws-menu ws-recent-list" aria-label="최근 글">
+            {recentPosts?.map((post) => {
+              const to = editPath(post.id)
+              const title = post.title || '제목 없음'
+              return (
+                <li key={post.id}>
+                  <Link to={to} className={`ws-link ws-recent-link${to === pathname ? ' active' : ''}`} aria-current={to === pathname ? 'page' : undefined} title={title} onClick={onNavigate}>
+                    <span className="ws-link-label">{title}</span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </div>
     </div>
   )
-}
 
-export function Sidebar({ id, sections, badges, collapsed, collapsedGroups, activeRouteId, onToggleGroup }: Props) {
+  const create = sections.filter((s) => s.group === 'create')
+  const rest = sections.filter((s) => s.group !== 'create' && s.group !== 'admin')
+  const adminFolded = adminSection !== undefined && !onAdminPage && isGroupCollapsed('admin', collapsedGroups)
+  const adminId = `${id}-admin`
+
   return (
-    <nav id={id} className="ws-sidebar" aria-label="주 메뉴">
-      {sections.length === 0 && <p className="text ws-menu-empty">표시할 메뉴가 없습니다.</p>}
-      {sections.map((section) => {
-        const isQuick = section.group === 'quick'
-        // Untouched groups start closed, except the one holding the current page; an explicit choice always wins.
-        const holdsActive = activeRouteId !== null && section.items.some((item) => item.route.id === activeRouteId)
-        const explicit = collapsedGroups[section.group]
-        const groupCollapsed = !isQuick && (explicit !== undefined ? explicit : !holdsActive)
-        const label = MENU_GROUP_LABEL[section.group]
-        const listId = `${id}-${section.group}`
-        return (
-          <div key={section.group} className="ws-group">
-            {!isQuick && (
-              <button
-                type="button"
-                className="ws-group-title"
-                aria-expanded={!groupCollapsed}
-                aria-controls={listId}
-                onClick={() => onToggleGroup(section.group, !groupCollapsed)}
-              >
-                <span className="ws-chevron" aria-hidden="true">
-                  {groupCollapsed ? '▸' : '▾'}
-                </span>
-                <span className="ws-group-label">{label}</span>
-              </button>
-            )}
-            <ul id={listId} className="ws-menu" hidden={groupCollapsed} aria-label={isQuick ? label : undefined}>
-              {section.items.map(({ route, menu, path }) => {
-                const count = menu.badge ? badges[menu.badge] : undefined
-                const shownCount = count !== undefined && count > 0 ? count : undefined
-                const accessible = shownCount !== undefined ? `${menu.label} (${shownCount})` : menu.label
-                return (
-                  <li key={route.id}>
-                    <NavLink
-                      to={path}
-                      end={path === '/'}
-                      className={menu.icon === 'new-post' ? 'ws-link ws-link-cta' : 'ws-link'}
-                      aria-label={collapsed || shownCount !== undefined ? accessible : undefined}
-                      title={collapsed ? accessible : undefined}
-                    >
-                      <Icon name={menu.icon} />
-                      <span className="ws-link-label">{menu.label}</span>
-                      {shownCount !== undefined && (
-                        <span className="ws-count" aria-hidden={collapsed ? true : undefined}>
-                          {shownCount > 99 ? '99+' : shownCount}
-                        </span>
-                      )}
-                    </NavLink>
-                  </li>
-                )
-              })}
+    <div id={id} className="ws-sidebar">
+      <div className="ws-brand-row">
+        <p className="ws-menu-title">전체 메뉴</p>
+        <Link className="ws-brand" to="/" onClick={onNavigate}>
+          AI Blog Workspace
+        </Link>
+        <button type="button" className="ws-side-btn ws-collapse-btn" aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'} aria-expanded={!collapsed} aria-controls={id} onClick={onToggleCollapsed}>
+          <MenuIcon />
+        </button>
+        {drawerOpen && (
+          <button type="button" className="ws-side-btn ws-drawer-close" aria-label="메뉴 닫기" onClick={onCloseDrawer}>
+            <Glyph name="close" size={22} />
+          </button>
+        )}
+      </div>
+      <nav className="ws-nav" aria-label="주 메뉴">
+        {sections.length === 0 && <p className="text ws-menu-empty">표시할 메뉴가 없습니다.</p>}
+        {create.map((s) => (
+          <div key={s.group} className="ws-group ws-group--create">
+            <ul className="ws-menu" aria-label={MENU_GROUP_LABEL[s.group]}>
+              {items(s)}
             </ul>
-            {isQuick && <RecentPosts id={id} />}
           </div>
-        )
-      })}
-    </nav>
+        ))}
+        {postsPath && (
+          <Fragment>
+            <SidebarSearch path={postsPath} onDone={onNavigate} />
+            <button type="button" className="ws-side-btn ws-rail-search" aria-label="글 검색 열기" title="글 검색" onClick={onOpenSearch}>
+              <SearchIcon />
+            </button>
+          </Fragment>
+        )}
+        <div className="ws-nav-scroll">
+          {rest.map((s) => (
+            <div key={s.group} className={`ws-group ws-group--${s.group}`}>
+              <ul className="ws-menu" aria-label={MENU_GROUP_LABEL[s.group]}>
+                {items(s)}
+              </ul>
+            </div>
+          ))}
+          {recentList}
+          {adminSection && (
+            <div className="ws-group ws-group--admin">
+              {heading('admin', MENU_GROUP_LABEL.admin, adminFolded, adminId)}
+              <ul id={adminId} className="ws-menu" hidden={adminFolded} aria-label={MENU_GROUP_LABEL.admin}>
+                {items(adminSection)}
+              </ul>
+            </div>
+          )}
+        </div>
+      </nav>
+      <div className="ws-me">
+        <span className="ws-account" title={account.email}>
+          <span className="ws-account-email">{account.email}</span>
+          <span className="ws-account-role">{ROLE_LABEL[account.role]}</span>
+        </span>
+        <button type="button" className="ws-logout" onClick={onLogout} title={collapsed ? '로그아웃' : undefined}>
+          <Glyph name="logout" />
+          <span className="ws-logout-label">로그아웃</span>
+        </button>
+      </div>
+    </div>
   )
 }

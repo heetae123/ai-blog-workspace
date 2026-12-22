@@ -77,7 +77,8 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
   }
 
   return (
-    <form className="form" onSubmit={(e) => void submit(e)} noValidate aria-label="비밀번호 변경">
+    <form className="form a10-form" onSubmit={(e) => void submit(e)} noValidate aria-label="비밀번호 변경">
+      <div className="a10-passwords">
       <div className="field">
         <label htmlFor="pw-current">현재 비밀번호</label>
         <input id="pw-current" type="password" autoComplete="current-password" value={current} aria-invalid={errors.current ? true : undefined} onChange={(e) => setCurrent(e.target.value)} />
@@ -90,9 +91,6 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
       <div className="field">
         <label htmlFor="pw-new">새 비밀번호</label>
         <input id="pw-new" type="password" autoComplete="new-password" value={next} aria-invalid={errors.next ? true : undefined} aria-describedby="pw-new-hint" onChange={(e) => setNext(e.target.value)} />
-        <p id="pw-new-hint" className="hint">
-          {PASSWORD_MIN}자 이상 {PASSWORD_MAX}자 이하. 흔한 단어나 숫자만으로 된 비밀번호는 사용할 수 없습니다.
-        </p>
         {errors.next && (
           <p className="field-error" role="alert">
             {errors.next}
@@ -108,9 +106,13 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
           </p>
         )}
       </div>
+      </div>
+      <p id="pw-new-hint" className="hint">
+        {PASSWORD_MIN}자 이상 {PASSWORD_MAX}자 이하. 흔한 단어나 숫자만으로 된 비밀번호는 쓸 수 없습니다.
+      </p>
       {result && <Banner kind={result.kind}>{result.text}</Banner>}
       <div className="actions">
-        <button type="submit" className="btn" disabled={busy}>
+        <button type="submit" className="btn btn-quiet" disabled={busy}>
           {busy ? '변경 중…' : '비밀번호 변경'}
         </button>
       </div>

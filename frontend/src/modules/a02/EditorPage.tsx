@@ -13,6 +13,7 @@ import { unavailableReason } from './labels'
 import { validateDocument, type Document } from './model'
 import type { RecoveryRecord } from './recovery'
 import { EditorSession } from './session'
+import { PhoneMenuButton } from './EditorBar'
 import { EditorWorkspace } from './Workspace'
 
 type Load =
@@ -94,7 +95,8 @@ function ExistingPost({ postId }: { postId: string }) {
 
   if (load.phase === 'loading') {
     return (
-      <div className="page">
+      <div className="page a02-plain">
+        <PhoneMenuButton />
         <LoadingState label="글을 불러오는 중…" />
       </div>
     )
@@ -104,7 +106,8 @@ function ExistingPost({ postId }: { postId: string }) {
     const missing = err instanceof ApiError && err.status === 404
     const unavailable = err instanceof ApiError && err.code === 'A03_DOCUMENT_UNAVAILABLE'
     return (
-      <div className="page">
+      <div className="page a02-plain">
+        <PhoneMenuButton />
         <h1 className="page-title">글을 열 수 없습니다</h1>
         <ErrorState
           error={err}
@@ -181,7 +184,8 @@ function NewPost() {
 
   if (state.phase === 'checking') {
     return (
-      <div className="page">
+      <div className="page a02-plain">
+        <PhoneMenuButton />
         <LoadingState />
       </div>
     )
@@ -194,7 +198,8 @@ function NewPost() {
       start(newKey())
     }
     return (
-      <div className="page">
+      <div className="page a02-plain">
+        <PhoneMenuButton />
         <h1 className="page-title">새 글</h1>
         <ConfirmDialog
           title="저장되지 않은 새 글이 있습니다"

@@ -46,6 +46,7 @@ export default function GraphCanvas({ graph, scope, userId, selectedId, onSelect
           <span className="a08-node-label">
             <strong>{nodeTitle(n.title)}</strong>
             <small>
+              <i style={{ background: (n.category_id && colors?.get(n.category_id)) || NO_CATEGORY_COLOR }} />
               {categories.find((x) => x.id === n.category_id)?.name ?? '분류 없음'} · 관계 {n.degree}개
             </small>
           </span>
@@ -101,7 +102,7 @@ export default function GraphCanvas({ graph, scope, userId, selectedId, onSelect
         ariaLabelConfig={{ 'node.a11yDescription.default': '이 글을 선택하려면 Enter를 누르세요.' }}
       >
         <Background />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false} position="bottom-right" orientation="horizontal" />
       </ReactFlow>
     </div>
   )

@@ -31,12 +31,34 @@ describe('A03 post list', () => {
     await screen.findByText('리액트 정리')
     expect(screen.getByText('개발 › 프론트엔드', { exact: false })).toBeInTheDocument()
     expect(screen.getByText('제목 없음')).toBeInTheDocument()
-    expect(screen.getByText('작성 중', { selector: '.badge' })).toBeInTheDocument()
-    expect(screen.getByText('작성 완료', { selector: '.badge' })).toBeInTheDocument()
-    expect(screen.getByText('즐겨찾기', { selector: '.badge' })).toBeInTheDocument()
-    expect(screen.getByText(/Drive 저장 대기 중/)).toBeInTheDocument()
-    expect(screen.getByText(/이전 수정본만 발행됨/)).toBeInTheDocument()
+    const [first, second] = within(screen.getByRole('list', { name: '게시글 목록' })).getAllByRole('listitem')
+    expect(within(first).getByText('작성 중')).toBeInTheDocument()
+    expect(within(first).getByRole('button', { name: '즐겨찾기 리액트 정리' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(first).getByTitle('Drive 저장 대기 중 (최근 변경 있음)')).toHaveTextContent('Drive 저장 대기')
+    expect(within(first).getByText('다시 발행 필요')).toBeInTheDocument()
+    expect(within(second).getByText('작성 완료')).toBeInTheDocument()
+    expect(within(second).getByText('발행됨')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/\b(DRAFT|ACTIVE|SYNCED|UPDATED_DESC|trashed)\b/)
+  })
+
+  it('UX-10 each row offers the one next step for its state', async () => {
+    const base = { revision: 3, synced_revision: 3 }
+    installFakeApi(
+      loggedInApi({
+        ...lookups(),
+        'GET /posts': page([
+          post({ ...base, id: ids.p1, title: '초안', editing_state: 'DRAFT' }),
+          post({ ...base, id: ids.p2, title: '다 쓴 글', editing_state: 'ACTIVE' }),
+          post({ ...base, id: ids.p3, title: '고친 글', editing_state: 'ACTIVE', published_revision: 2 }),
+          post({ ...base, id: ids.c1, title: '올린 글', editing_state: 'ACTIVE', published_revision: 3 }),
+        ]),
+      }),
+    )
+    renderApp({ path: '/posts' })
+    expect(await screen.findByRole('link', { name: '이어 쓰기, 초안' })).toHaveAttribute('href', `/posts/${ids.p1}/edit`)
+    expect(screen.getByRole('link', { name: '발행하기, 다 쓴 글' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p2}`)
+    expect(screen.getByRole('link', { name: '다시 발행, 고친 글' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p3}`)
+    expect(screen.getByRole('link', { name: '편집, 올린 글' })).toHaveAttribute('href', `/posts/${ids.c1}/edit`)
   })
 
   it('A03-R02 search sends q, highlights matches as marks and never renders HTML', async () => {
@@ -68,7 +90,7 @@ describe('A03 post list', () => {
       }),
     )
     renderApp({ path: '/posts' })
-    await screen.findByText('전체')
+    await screen.findByRole('searchbox', { name: '제목·본문·태그 검색' })
     await user.type(screen.getByRole('searchbox', { name: '제목·본문·태그 검색' }), '검색')
     await user.click(screen.getByRole('button', { name: '검색' }))
     await waitFor(() => expect(document.querySelectorAll('mark.a03-hit').length).toBe(2))
@@ -87,7 +109,7 @@ describe('A03 post list', () => {
     await screen.findByText('첫 번째 글')
     await user.selectOptions(screen.getByLabelText('분류'), ids.c2)
     await user.selectOptions(screen.getByLabelText('태그'), ids.t1)
-    await user.selectOptions(screen.getByLabelText('작성 상태'), 'ACTIVE')
+    await user.selectOptions(screen.getByLabelText('상태'), 'ACTIVE')
     await user.selectOptions(screen.getByLabelText('정렬'), 'TITLE_ASC')
     await user.click(screen.getByLabelText('즐겨찾기만 보기'))
     await waitFor(() => {
@@ -227,7 +249,8 @@ describe('A03 create, delete, restore, duplicate', () => {
     const user = userEvent.setup()
     const api = installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post({ title: '지울 글' })]), [`DELETE /posts/${ids.p1}`]: { status: 204 } }))
     renderApp({ path: '/posts' })
-    await user.click(await screen.findByRole('button', { name: /삭제 지울 글/ }))
+    await user.click(await screen.findByRole('button', { name: '더 보기 지울 글' }))
+    await user.click(screen.getByRole('menuitem', { name: '휴지통으로 이동' }))
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText(/휴지통에서 언제든 복원/)).toBeInTheDocument()
     expect(api.count(`DELETE /posts/${ids.p1}`)).toBe(0)
@@ -240,7 +263,8 @@ describe('A03 create, delete, restore, duplicate', () => {
     const user = userEvent.setup()
     const api = installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post({ title: '남길 글' })]) }))
     renderApp({ path: '/posts' })
-    await user.click(await screen.findByRole('button', { name: /삭제 남길 글/ }))
+    await user.click(await screen.findByRole('button', { name: '더 보기 남길 글' }))
+    await user.click(screen.getByRole('menuitem', { name: '휴지통으로 이동' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '취소' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(api.count(`DELETE /posts/${ids.p1}`)).toBe(0)
@@ -292,6 +316,30 @@ describe('A03 create, delete, restore, duplicate', () => {
 })
 
 describe('A03 post detail', () => {
+  it('UX-14 says where the post stands and puts the matching next step first', async () => {
+    const api = (p: object) => installFakeApi(loggedInApi({ ...lookups(), [`GET /posts/${ids.p1}`]: { body: post(p) } }))
+    api({ editing_state: 'ACTIVE', revision: 3, published_revision: 2 })
+    const first = renderApp({ path: `/posts/${ids.p1}` })
+    const stale = await screen.findByRole('region', { name: '발행한 뒤 내용을 고쳤습니다' })
+    expect(within(stale).getByRole('link', { name: '발행' })).not.toHaveClass('btn-quiet')
+    expect(within(stale).getByRole('link', { name: '편집' })).toHaveClass('btn-quiet')
+    first.unmount()
+    api({ editing_state: 'DRAFT', published_revision: null })
+    renderApp({ path: `/posts/${ids.p1}` })
+    const draft = await screen.findByRole('region', { name: '아직 쓰고 있는 글입니다' })
+    expect(within(draft).getByRole('link', { name: '편집' })).not.toHaveClass('btn-quiet')
+    // Descriptions are not part of the names.
+    expect(screen.getByRole('button', { name: '보관하기' })).toHaveAccessibleDescription('기본 목록에서 숨깁니다')
+  })
+
+  it('UX-14 the list opens with the category of the address already chosen', async () => {
+    const api = installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post()]) }))
+    renderApp({ path: `/posts?category_id=${ids.c2}` })
+    await screen.findByRole('list', { name: '게시글 목록' })
+    await waitFor(() => expect(screen.getByLabelText('분류')).toHaveValue(ids.c2))
+    expect(api.last('GET /posts')?.url ?? '').toContain(`category_id=${ids.c2}`)
+  })
+
   it('A03-R03 links to the versions, Drive and reference pages of the registered modules', async () => {
     installFakeApi(loggedInApi({ ...lookups(), [`GET /posts/${ids.p1}`]: { body: post() } }))
     renderApp({ path: `/posts/${ids.p1}` })
@@ -301,7 +349,8 @@ describe('A03 post detail', () => {
     expect(refs).toContain(`/posts/${ids.p1}/references`)
     expect(screen.getByRole('link', { name: '버전 기록' })).toHaveAttribute('href', `/posts/${ids.p1}/versions`)
     expect(screen.getByRole('link', { name: 'Drive 저장 상태' })).toHaveAttribute('href', `/posts/${ids.p1}/drive`)
-    expect(screen.getByRole('link', { name: '발행' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p1}`)
+    // The side menu also has a "발행" entry (/publish/github); the post's own action carries the post id.
+    expect(within(screen.getByRole('main')).getByRole('link', { name: '발행' })).toHaveAttribute('href', `/publish/github?post_id=${ids.p1}`)
   })
 
   it('A03-R03 shows meta in Korean: slug, category, tags, editing/sync/publish status', async () => {
@@ -318,7 +367,7 @@ describe('A03 post detail', () => {
     expect(screen.getByText('react, 테스트')).toBeInTheDocument()
     expect(screen.getByText('Drive 저장 대기 중 (최근 변경 있음)')).toBeInTheDocument()
     expect(screen.getByText('현재 내용 발행됨')).toBeInTheDocument()
-    expect(screen.getByText('작성 완료', { selector: '.badge' })).toBeInTheDocument()
+    expect(screen.getByText('작성 완료', { selector: '.st span' })).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/\b(ACTIVE|DRAFT)\b/)
   })
 
@@ -381,7 +430,7 @@ describe('A03 post detail', () => {
 })
 
 describe('A03 dashboard', () => {
-  it('A03-R05 shows the counts and at most five items per list', async () => {
+  it('A03-R05 shows the counts, the last draft first, and every post once', async () => {
     const many = Array.from({ length: 7 }, (_, i) => post({ id: `00000000-0000-4000-8000-00000000010${i}`, title: `최근 글 ${i + 1}` }))
     installFakeApi(
       loggedInApi({
@@ -393,9 +442,14 @@ describe('A03 dashboard', () => {
     await screen.findByText('12')
     expect(screen.getByText('전체 글')).toBeInTheDocument()
     expect(screen.getByText('현재 내용 발행됨')).toBeInTheDocument()
+    const hero = screen.getByRole('region', { name: '마지막으로 쓰던 글' })
+    expect(within(hero).getByRole('heading', { name: '최근 글 1' })).toBeInTheDocument()
+    expect(within(hero).getByRole('link', { name: '이어 쓰기' })).toHaveAttribute('href', `/posts/${many[0].id}/edit`)
+    const drafts = screen.getByRole('region', { name: '작성 중인 다른 글' })
+    expect(within(drafts).getAllByRole('listitem')).toHaveLength(1)
     const recent = screen.getByRole('region', { name: '최근 수정한 글' })
     expect(within(recent).getAllByRole('listitem')).toHaveLength(5)
-    expect(screen.getByRole('region', { name: '이어서 작성하기' })).toBeInTheDocument()
+    expect(within(recent).queryByText('최근 글 1')).not.toBeInTheDocument()
   })
 
   it('A03-R05 empty dashboard has a first-post action; error has retry', async () => {
@@ -424,6 +478,6 @@ describe('A01-R03 header search', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/posts'))
     expect(router.state.location.search).toBe('?q=%EB%A6%AC%EC%95%A1%ED%8A%B8')
     await waitFor(() => expect(api.last('GET /posts')?.url).toContain('q=%EB%A6%AC%EC%95%A1%ED%8A%B8'))
-    expect(document.getElementById('a03-q')).toHaveValue('리액트')
+    expect(screen.getByRole('searchbox', { name: '제목·본문·태그 검색' })).toHaveValue('리액트')
   })
 })

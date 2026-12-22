@@ -17,7 +17,7 @@ describe('A08 registration', () => {
   it('A08-R03 registers /graph with a menu entry and a right panel', () => {
     const route = modules.flatMap((m) => m.routes).find((r) => r.id === 'a08.graph')
     expect(route?.path).toBe('/graph')
-    expect(route?.menu).toMatchObject({ group: 'learning', label: '지식 그래프', order: 50, icon: 'graph' })
+    expect(route?.menu).toMatchObject({ group: 'main', label: '지식 그래프', order: 30, icon: 'graph' })
     expect(route?.rightPanel?.defaultOpen).toBe(true)
   })
 })
@@ -149,7 +149,7 @@ describe('A08 graph page', () => {
     installFakeApi(base({ 'GET /graph': { body: graph() } }))
     renderApp({ path: '/graph' })
     expect(await screen.findByRole('heading', { name: '글 2개' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '목록으로 보기' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '목록' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByTestId('a08-canvas')).not.toBeInTheDocument()
   })
 })
@@ -164,7 +164,7 @@ describe('A08 right panel', () => {
     expect(within(panel).getByRole('heading', { name: '리액트 기초' })).toBeInTheDocument()
     // Opens the editor when A02 is registered, otherwise the post detail page (A03 usePostPath).
     expect(within(panel).getByRole('link', { name: '글 열기' }).getAttribute('href')).toMatch(new RegExp(`^/posts/${ids.a}(/edit)?$`))
-    expect(within(panel).getByRole('link', { name: '이 글 중심으로 보기' }).getAttribute('href')).toContain(`post_id=${ids.a}`)
+    expect(within(panel).getByRole('link', { name: '이 글 중심으로' }).getAttribute('href')).toContain(`post_id=${ids.a}`)
     const list = await within(panel).findByRole('list', { name: '이 글의 관계 목록' })
     expect(within(list).getByText('선행 지식')).toBeInTheDocument()
     expect(within(list).getByText('상태 관리')).toBeInTheDocument()
@@ -179,7 +179,9 @@ describe('A08 right panel', () => {
     renderApp({ path: '/graph?view=list' })
     await user.click(await pickNode('리액트 기초'))
     const panel = await screen.findByRole('complementary', { name: '노드 상세' })
-    await user.type(await within(panel).findByLabelText('연결할 글 검색'), '타입')
+    // The form opens from the button when the post already has relations.
+    await user.click(await within(panel).findByRole('button', { name: '관계 추가' }))
+    await user.type(within(panel).getByLabelText('연결할 글 검색'), '타입')
     await user.click(within(panel).getByRole('button', { name: '검색' }))
     await user.click(await within(panel).findByRole('button', { name: '선택 타입스크립트' }))
     await user.selectOptions(within(panel).getByLabelText('관계 종류'), 'TOOL')
@@ -203,7 +205,9 @@ describe('A08 right panel', () => {
     renderApp({ path: '/graph?view=list' })
     await user.click(await pickNode('리액트 기초'))
     const panel = await screen.findByRole('complementary', { name: '노드 상세' })
-    await user.type(await within(panel).findByLabelText('연결할 글 검색'), '타')
+    // The form opens from the button when the post already has relations.
+    await user.click(await within(panel).findByRole('button', { name: '관계 추가' }))
+    await user.type(within(panel).getByLabelText('연결할 글 검색'), '타')
     await user.click(within(panel).getByRole('button', { name: '검색' }))
     await user.click(await within(panel).findByRole('button', { name: '선택 타입스크립트' }))
     await user.click(within(panel).getByRole('button', { name: '관계 추가' }))

@@ -26,107 +26,16 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  --ws-header-h: 56px;
+  /* No header at any width: wide screens have the sidebar, phones the tabs at the bottom (see the 768px block). */
+  --ws-header-h: 0px;
+  --ws-tabs-h: 0px;
   --ws-sidebar-w: 248px;
 }
 
-.ws-header {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--ws-header-h);
-  padding: 0 12px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.ws-brand {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
-  font-weight: 700;
-  font-size: 1.05rem;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-
-/* Header search (A01-R03): a field on wide screens, an icon that opens a row under the header on phones. */
-.ws-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 1 320px;
-  min-width: 0;
-  margin-left: 16px;
-  padding: 0 10px;
-  min-height: 40px;
-  border: 1px solid var(--control-border, var(--border));
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text-muted);
-}
-
-.ws-search:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
-}
-
-.ws-search input {
-  flex: 1;
-  min-width: 0;
-  min-height: 38px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  outline: none;
-}
-
-.ws-search-toggle {
+.ws-tabs,
+.ws-menu-title,
+.ws-link-hint {
   display: none;
-}
-
-/* Header actions never wrap mid-word (Korean labels split per syllable otherwise). */
-.ws-header-end > .btn,
-.ws-header-end > .ws-count {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.ws-header-end {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.ws-account {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  max-width: 220px;
-  line-height: 1.3;
-}
-
-.ws-account-email {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.ws-account-role {
-  color: var(--text-muted);
-  font-size: 0.8rem;
 }
 
 .ws-body {
@@ -136,35 +45,154 @@
   align-items: stretch;
 }
 
-/* Sidebar */
+/* Sidebar: brand, 새 글, search, menu, recent posts (scrolls), account */
 .ws-sidebar {
   flex: 0 0 var(--ws-sidebar-w);
   width: var(--ws-sidebar-w);
-  padding: 12px 8px;
-  /* Softer than the header so the menu reads as a quiet side rail. */
-  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
-  border-right: 1px solid var(--border);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 8px;
+  background: var(--bg);
+  border-right: 1px solid var(--border-soft);
   position: sticky;
-  top: var(--ws-header-h);
+  top: 0;
   align-self: flex-start;
-  /* Full height so the menu surface reaches the bottom of the viewport. */
-  height: calc(100vh - var(--ws-header-h));
-  max-height: calc(100vh - var(--ws-header-h));
+  height: 100vh;
 }
 
-.ws-group + .ws-group {
+.ws-brand-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  padding-left: 12px;
+}
+
+.ws-brand {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.ws-side-btn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ws-side-btn:hover,
+.ws-logout:hover,
+.ws-group-title:hover {
+  background: var(--muted-bg);
+}
+
+.ws-drawer-close,
+.ws-rail-search {
+  display: none;
+}
+
+.ws-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ws-nav-scroll {
+  flex: 1;
+  min-height: 0;
+  /* Room for focus rings inside the scroll box. */
+  margin: 0 -4px;
+  padding: 0 4px 8px;
+  overflow-y: auto;
+}
+
+.ws-group--personal,
+.ws-group--recent,
+.ws-group--admin {
   margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* Post search (A01-R03) */
+.ws-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 44px;
+  margin: 8px 0 10px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.ws-search:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ws-search input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.ws-search input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.ws-kbd {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 .ws-group-title {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   width: 100%;
-  min-height: 44px;
-  padding: 0 8px;
+  min-height: 40px;
+  padding: 0 12px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
@@ -187,11 +215,12 @@
 .ws-link {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: 10px;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
   color: var(--text);
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -208,16 +237,21 @@
 /* "새 글": the one primary action in the menu, drawn as a filled button */
 .ws-link.ws-link-cta,
 .ws-link.ws-link-cta.active {
-  margin: 4px 0;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 10px;
   background: var(--primary);
   color: var(--primary-text);
   font-weight: 700;
-  justify-content: flex-start;
 }
 
 .ws-link.ws-link-cta:hover {
-  background: var(--primary);
   filter: brightness(1.1);
+}
+
+.ws-link.ws-link-cta.active {
+  box-shadow: 0 0 0 3px var(--info-ring);
 }
 
 .ws-link.ws-link-cta:focus-visible {
@@ -225,28 +259,51 @@
   outline-offset: 2px;
 }
 
-/* Recent posts under the quick links */
-.ws-recent {
-  margin-top: 12px;
+.ws-link-cta .ws-link-label {
+  flex: 0 1 auto;
+}
+
+/* Recent posts */
+.ws-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .ws-recent-title {
   margin: 0;
-  padding: 8px 10px 4px;
+  padding: 0 12px;
   color: var(--text-muted);
   font-size: 0.85rem;
   font-weight: 700;
+  line-height: 40px;
+}
+
+.ws-recent-all {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.ws-recent-all:hover {
+  text-decoration: underline;
 }
 
 .ws-recent-empty {
   margin: 0;
-  padding: 4px 10px 8px;
+  padding: 4px 12px 8px;
   color: var(--text-muted);
   font-size: 0.9rem;
 }
 
 .ws-recent-link {
-  font-size: 0.92rem;
+  min-height: 38px;
+  font-size: 0.9rem;
+  font-weight: 400;
 }
 
 .ws-link-label {
@@ -263,14 +320,14 @@
 
 .ws-count {
   flex: none;
-  min-width: 24px;
-  padding: 0 8px;
+  min-width: 22px;
+  padding: 0 7px;
   border-radius: 999px;
-  background: var(--err-bg);
-  color: var(--err-text);
-  font-size: 0.8rem;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.78rem;
   font-weight: 700;
-  line-height: 24px;
+  line-height: 22px;
   text-align: center;
 }
 
@@ -279,13 +336,104 @@
   color: var(--text-muted);
 }
 
+/* Account */
+.ws-me {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 0 0 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ws-account {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.ws-account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+
+.ws-account-role {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.ws-logout {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ws-logout .icon {
+  display: none;
+}
+
+/* Section tabs above the page (MODULE_CONTRACTS 11.4). They wrap instead of scrolling so every tab stays visible. */
+.ws-section-tabs {
+  /* Same column as .page so the tabs sit right above the page title. */
+  max-width: var(--page-w);
+  margin: 0 auto 22px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ws-section-tabs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ws-section-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ws-section-tab:hover {
+  color: var(--text);
+  background: var(--muted-bg);
+}
+
+.ws-section-tab.is-current {
+  color: var(--nav-active-text);
+  border-bottom-color: var(--primary);
+  font-weight: 700;
+}
+
 /* Main + panel */
 .ws-main {
-  --ws-main-pad-y: 24px;
-  --ws-main-pad-x: 24px;
+  --ws-main-pad-y: 28px;
+  --ws-main-pad-x: clamp(24px, 3vw, 44px);
+  --page-w: 1104px;
   flex: 1;
   min-width: 0;
   padding: var(--ws-main-pad-y) var(--ws-main-pad-x);
+  background: var(--surface);
 }
 
 .ws-main:focus {
@@ -308,7 +456,7 @@
   position: sticky;
   top: var(--ws-header-h);
   align-self: flex-start;
-  max-height: calc(100vh - var(--ws-header-h));
+  height: calc(100dvh - var(--ws-header-h));
 }
 
 .ws-panel-bar {
@@ -335,23 +483,17 @@
   overflow: auto;
 }
 
-.ws-backdrop {
-  display: none;
-}
-
-.ws-drawer-btn {
-  display: none;
-}
-
 /* Pages */
 .page {
-  max-width: 960px;
+  max-width: var(--page-w);
   margin: 0 auto;
 }
 
 .page-title {
   margin: 0 0 8px;
-  font-size: 1.5rem;
+  font-size: 1.625rem;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
 }
 
 .page-lead {
@@ -413,13 +555,32 @@
 /* Desktop: collapsed sidebar shows icons only */
 @media (min-width: 769px) {
   .ws--collapsed .ws-sidebar {
-    flex-basis: 64px;
-    width: 64px;
+    flex-basis: 68px;
+    width: 68px;
   }
 
+  .ws--collapsed .ws-brand-row {
+    padding-left: 0;
+  }
+
+  .ws--collapsed .ws-rail-search {
+    display: inline-grid;
+    margin: 8px 0;
+  }
+
+  .ws--collapsed .ws-me {
+    padding-left: 0;
+  }
+
+  .ws--collapsed .ws-logout .icon {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  .ws--collapsed .ws-brand,
+  .ws--collapsed .ws-search,
+  .ws--collapsed .ws-account,
   .ws--collapsed .ws-link-label,
-  .ws--collapsed .ws-group-label,
-  .ws--collapsed .ws-chevron,
   .ws--collapsed .ws-count {
     display: none;
   }
@@ -430,8 +591,17 @@
   }
 
   .ws--collapsed .ws-group-title,
-  .ws--collapsed .ws-recent {
+  .ws--collapsed .ws-group--recent {
     display: none;
+  }
+
+  /* The visible text is gone, the name stays for screen readers. */
+  .ws--collapsed .ws-logout-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
 
   .ws--collapsed .ws-menu[hidden] {
@@ -453,32 +623,117 @@
   }
 }
 
-/* Mobile: menu is a drawer */
+/* Phones: tabs at the bottom, and the whole menu is a screen of its own */
 @media (max-width: 768px) {
-  .ws-drawer-btn {
-    display: inline-flex;
+  .ws {
+    --ws-tabs-h: calc(64px + env(safe-area-inset-bottom));
   }
 
-  .ws-collapse-btn,
-  .ws-account {
-    display: none;
+  .ws--own-bar {
+    --ws-tabs-h: 0px;
+  }
+
+  .ws-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 45;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    height: var(--ws-tabs-h);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border-soft);
+    background: var(--surface);
+  }
+
+  .ws-tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .ws-tab.is-current {
+    color: var(--nav-active-text);
+    font-weight: 700;
+  }
+
+  .ws-tab.is-current::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 44px;
+    height: 3px;
+    background: var(--primary);
+  }
+
+  .ws-tab:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .ws-tab .ws-count {
+    position: absolute;
+    top: 5px;
+    left: calc(50% + 6px);
+  }
+
+  .ws-panel {
+    bottom: var(--ws-tabs-h);
+    height: auto;
   }
 
   .ws-main {
     --ws-main-pad-y: 16px;
-    --ws-main-pad-x: 12px;
+    --ws-main-pad-x: 16px;
+    padding-bottom: calc(var(--ws-main-pad-y) + var(--ws-tabs-h));
+  }
+
+  .ws-brand-row {
+    padding-left: 4px;
+  }
+
+  .ws-brand {
+    display: none;
+  }
+
+  .ws-menu-title {
+    display: block;
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 700;
+  }
+
+  .ws-collapse-btn {
+    display: none;
+  }
+
+  .ws-drawer-close {
+    display: inline-grid;
   }
 
   .ws-sidebar {
     position: fixed;
-    top: var(--ws-header-h);
-    left: 0;
-    bottom: 0;
+    inset: 0;
     z-index: 60;
-    width: min(300px, 85vw);
-    height: calc(100dvh - var(--ws-header-h));
-    max-height: none;
-    transform: translateX(-100%);
+    width: 100%;
+    padding: 12px 16px 8px;
+    border-right: 0;
+    background: var(--surface);
+    height: 100dvh;
+    transform: translateY(24px);
     visibility: hidden;
     transition: transform 0.2s ease, visibility 0.2s;
   }
@@ -488,70 +743,47 @@
     visibility: visible;
   }
 
-  .ws-backdrop {
+  /* Fingers, not a mouse: every row is at least 44px. */
+  .ws-link,
+  .ws-recent-link,
+  .ws-recent-all,
+  .ws-group-title {
+    min-height: 44px;
+  }
+
+  .ws-link:not(.ws-link-cta, .ws-recent-link) {
+    min-height: 56px;
+    border-radius: 0;
+    border-top: 1px solid var(--border-soft);
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .ws-link-hint {
     display: block;
-    position: fixed;
-    inset: var(--ws-header-h) 0 0 0;
-    z-index: 55;
-    border: 0;
-    background: rgb(10 12 18 / 55%);
-  }
-
-  .ws-header {
-    gap: 4px;
-    padding: 0 8px;
-  }
-
-  .ws-brand {
-    flex: 1 1 auto;
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.95rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 400;
   }
 
-  .ws-header-end {
-    flex-shrink: 0;
-    gap: 4px;
+  .ws-group--personal {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 
-  .ws-header-end > .btn {
-    padding-inline: 10px;
-  }
-
-  .ws-search-toggle {
-    display: inline-flex;
-    flex-shrink: 0;
-  }
-
-  .ws-search {
+  .ws-kbd {
     display: none;
   }
 
-  .ws-search.ws-search--open {
-    display: flex;
-    position: fixed;
-    top: var(--ws-header-h);
-    left: 0;
-    right: 0;
-    z-index: 70;
-    margin: 0;
-    min-height: 56px;
-    border-radius: 0;
-    border-width: 0 0 1px;
-    background: var(--surface);
-    padding: 6px 12px;
+  .ws-search {
+    height: 46px;
   }
 
-  /* E2E-D5: at 390px "알림 N" + 설정 + 로그아웃 overflowed. Keep only the count (the link keeps its aria-label). */
-  .ws-notify-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+  .ws-search input {
+    height: 44px;
   }
 }
 
@@ -559,13 +791,4 @@
   .ws-sidebar {
     transition: none;
   }
-}
-
-/* Header unread-notification link (A11 notifications screen). */
-.ws-notify-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  white-space: nowrap;
 }

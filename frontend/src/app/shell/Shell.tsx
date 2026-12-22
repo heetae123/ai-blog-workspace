@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, Outlet, useBlocker, useLocation, useMatches, useNavigate } from 'react-router'
+import { Outlet, useBlocker, useLocation, useMatches, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCsrf, postLogout } from '../../shared/api/auth'
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
 import { useBadgeCounts, usePreferences } from '../../shared/api/queries'
 import { Banner } from '../../shared/ui/StateViews'
+import { useMediaQuery } from '../../shared/ui/useMediaQuery'
 import { buildMenu } from '../registry/registry'
 import type { NavigationGuard, WorkspaceContext } from '../registry/types'
 import type { RouteHandle } from '../router/createAppRouter'
+import { BottomTabs } from './BottomTabs'
 import { useAuth, useRegistry, WorkspaceCtx } from './contexts'
-import { MenuIcon } from './icons'
-import { HeaderSearch } from './HeaderSearch'
+import { cleanPath, currentMenuPath } from './currentMenu'
 import { LeaveDialog } from './LeaveDialog'
 import { RightPanel } from './RightPanel'
+import { SectionTabs } from './SectionTabs'
 import { Sidebar } from './Sidebar'
 import { clampPanelWidth, loadUiState, PANEL_DEFAULT, saveUiState, type UiState } from './uiState'
 
-const ROLE_LABEL = { ADMIN: '관리자', USER: '일반 사용자' } as const
 
 type PendingAction = { run: () => void | Promise<void> }
 
@@ -151,6 +152,7 @@ export function Shell() {
 
   // ---- menu, badges ----
   const sections = useMemo(() => buildMenu(registry, account.role), [registry, account.role])
+  const menuItems = useMemo(() => sections.flatMap((s) => s.items), [sections])
   const badges = useBadgeCounts(true)
   // Preferences "작업 알림 받기" off: notifications are still stored, only the header/menu count is hidden (contract 20.6).
   const notifyOn = usePreferences().data?.notifications !== false
@@ -162,14 +164,46 @@ export function Shell() {
   const [drawerAt, setDrawerAt] = useState<string | null>(null)
   const drawerOpen = drawerAt === location.pathname
   const setDrawerOpen = useCallback((open: boolean) => setDrawerAt(open ? location.pathname : null), [location.pathname])
+  // Opening moves focus into the drawer (it covers the page); closing by hand gives it back to the button that opened it.
+  const openMenu = useCallback(() => {
+    setDrawerOpen(true)
+    afterPaint(() => document.querySelector<HTMLElement>('.ws-drawer-close')?.focus())
+  }, [setDrawerOpen])
+  const closeMenu = useCallback(() => {
+    setDrawerOpen(false)
+    afterPaint(() => document.querySelector<HTMLElement>('[data-menu-opener]')?.focus())
+  }, [setDrawerOpen])
   useEffect(() => {
     if (!drawerOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false)
+      if (e.key === 'Escape') closeMenu()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [drawerOpen, setDrawerOpen])
+  }, [drawerOpen, closeMenu])
+
+  // ---- post search (A01-R03) ----
+  // The one search field lives in the sidebar: show it first (drawer on phones, expanded menu on wide screens), then focus it.
+  const isPhone = useMediaQuery('(max-width: 768px)')
+  const openSearch = useCallback(() => {
+    if (isPhone) setDrawerOpen(true)
+    else updateUi((s) => (s.sidebarCollapsed ? { ...s, sidebarCollapsed: false } : s))
+    afterPaint(() => {
+      const input = document.querySelector<HTMLInputElement>('#ws-search input')
+      input?.focus()
+      input?.select()
+    })
+  }, [isPhone, setDrawerOpen, updateUi])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        openSearch()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [openSearch])
 
   // ---- right panel ----
   const routeId = currentRouteId(matches)
@@ -187,8 +221,10 @@ export function Shell() {
     (open: boolean) => {
       if (!routeId) return
       updateUi((s) => ({ ...s, panels: { ...s.panels, [routeId]: { width: s.panels[routeId]?.width ?? PANEL_DEFAULT, open } } }))
+      // Over the page (narrow screens) the panel takes focus, and closing gives it back to the button that opens it.
+      if (panelOverlay) afterPaint(() => document.querySelector<HTMLElement>(open ? '.ws-panel-close' : '[data-panel-opener]')?.focus())
     },
-    [routeId, updateUi],
+    [routeId, updateUi, panelOverlay],
   )
   const setPanelWidth = useCallback(
     (width: number) => {
@@ -205,6 +241,7 @@ export function Shell() {
   const workspace = useMemo<WorkspaceContext>(
     () => ({
       setNavigationGuard,
+      openMenu,
       rightPanel: {
         available: panelReg !== undefined,
         open: panelState?.open ?? false,
@@ -212,11 +249,9 @@ export function Shell() {
         setPayload,
       },
     }),
-    [setNavigationGuard, panelReg, panelState?.open, setPanelOpen, setPayload],
+    [setNavigationGuard, openMenu, panelReg, panelState?.open, setPanelOpen, setPayload],
   )
 
-  const settingsRoute = registry.routeById.get('a10.account')
-  const notificationsRoute = registry.routeById.get('a11.notifications')
   const postsRoute = registry.routeById.get('a03.posts')
   const leaving = pendingAction !== null || blocker.state === 'blocked'
 
@@ -237,76 +272,28 @@ export function Shell() {
 
   return (
     <WorkspaceCtx.Provider value={workspace}>
-      <div className={`ws${ui.sidebarCollapsed ? ' ws--collapsed' : ''}${drawerOpen ? ' ws--drawer-open' : ''}`}>
+      <div className={`ws${ui.sidebarCollapsed ? ' ws--collapsed' : ''}${drawerOpen ? ' ws--drawer-open' : ''}${route?.ownBar ? ' ws--own-bar' : ''}`}>
         <a className="skip-link" href="#main">
           본문으로 건너뛰기
         </a>
-        <header className="ws-header">
-          <button
-            type="button"
-            className="btn btn-quiet btn-icon ws-drawer-btn"
-            aria-label={drawerOpen ? '메뉴 닫기' : '메뉴 열기'}
-            aria-expanded={drawerOpen}
-            aria-controls={sidebarId}
-            onClick={() => setDrawerOpen(!drawerOpen)}
-          >
-            <MenuIcon />
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet btn-icon ws-collapse-btn"
-            aria-label={ui.sidebarCollapsed ? '메뉴 펼치기' : '메뉴 접기'}
-            aria-expanded={!ui.sidebarCollapsed}
-            aria-controls={sidebarId}
-            onClick={() => updateUi((s) => ({ ...s, sidebarCollapsed: !s.sidebarCollapsed }))}
-          >
-            <MenuIcon />
-          </button>
-          <Link className="ws-brand" to="/">
-            AI Blog Workspace
-          </Link>
-          {postsRoute && <HeaderSearch path={postsRoute.path} />}
-          <div className="ws-header-end">
-            {unread !== undefined && unread > 0 &&
-              (notificationsRoute ? (
-                <Link
-                  className="btn btn-quiet ws-notify-link"
-                  to={notificationsRoute.path}
-                  aria-label={`읽지 않은 알림 ${unread}개, 알림 보기`}
-                >
-                  <span className="ws-notify-label">알림</span> <span className="ws-count">{unread > 99 ? '99+' : unread}</span>
-                </Link>
-              ) : (
-                <span className="ws-count ws-count-header" aria-label={`읽지 않은 알림 ${unread}개`}>
-                  알림 {unread > 99 ? '99+' : unread}
-                </span>
-              ))}
-            {settingsRoute && (
-              <Link className="btn btn-quiet" to={settingsRoute.path}>
-                설정
-              </Link>
-            )}
-            <span className="ws-account" title={account.email}>
-              <span className="ws-account-email">{account.email}</span>
-              <span className="ws-account-role">{ROLE_LABEL[account.role]}</span>
-            </span>
-            <button type="button" className="btn btn-quiet" onClick={() => runGuarded(logout)}>
-              로그아웃
-            </button>
-          </div>
-        </header>
         <div className="ws-body">
           <Sidebar
             id={sidebarId}
             sections={sections}
             badges={menuBadges}
+            account={account}
+            postsPath={postsRoute?.path ?? null}
             collapsed={ui.sidebarCollapsed}
+            drawerOpen={drawerOpen}
             collapsedGroups={ui.collapsedGroups}
-            activeRouteId={routeId}
             onToggleGroup={(g, nextCollapsed) => updateUi((s) => ({ ...s, collapsedGroups: { ...s.collapsedGroups, [g]: nextCollapsed } }))}
+            onToggleCollapsed={() => updateUi((s) => ({ ...s, sidebarCollapsed: !s.sidebarCollapsed }))}
+            onCloseDrawer={closeMenu}
+            onNavigate={() => setDrawerOpen(false)}
+            onOpenSearch={openSearch}
+            onLogout={() => runGuarded(logout)}
           />
-          {drawerOpen && <button type="button" className="ws-backdrop" aria-label="메뉴 닫기" tabIndex={-1} onClick={() => setDrawerOpen(false)} />}
-          <main id="main" className="ws-main" tabIndex={-1}>
+          <main id="main" className="ws-main" tabIndex={-1} inert={drawerOpen}>
             {notice && (
               <Banner kind="error" onDismiss={() => setNotice(null)}>
                 {notice}
@@ -314,11 +301,12 @@ export function Shell() {
             )}
             {panelReg && panelState && !panelState.open && !panelReg.openFromPage && (
               <div className="ws-panel-open-row">
-                <button type="button" className="btn btn-quiet" onClick={() => setPanelOpen(true)}>
+                <button type="button" className="btn btn-quiet" data-panel-opener onClick={() => setPanelOpen(true)}>
                   {panelReg.title} 열기
                 </button>
               </div>
             )}
+            <SectionTabs pathname={location.pathname} />
             <Outlet />
           </main>
           {panelReg && panelState?.open && routeId && (
@@ -332,24 +320,24 @@ export function Shell() {
             />
           )}
         </div>
+        {/* A page with its own bar (the editor) has the menu button there instead: its composer owns the bottom. */}
+        {!route?.ownBar && (
+          <BottomTabs
+            items={menuItems}
+            current={currentMenuPath(menuItems.map((i) => i.path), cleanPath(location.pathname))}
+            unread={unread}
+            menuOpen={drawerOpen}
+            menuId={sidebarId}
+            onOpenMenu={openMenu}
+          />
+        )}
         {leaving && guardView && <LeaveDialog guard={guardView} onLeave={finishLeave} onStay={stay} />}
       </div>
     </WorkspaceCtx.Provider>
   )
 }
 
-/** Whether a CSS media query matches now; follows changes. False where matchMedia is missing (tests). */
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() =>
-    typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false,
-  )
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined
-    const mql = window.matchMedia(query)
-    const onChange = () => setMatches(mql.matches)
-    onChange()
-    mql.addEventListener('change', onChange)
-    return () => mql.removeEventListener('change', onChange)
-  }, [query])
-  return matches
+/** Runs after React has committed and the browser has painted (a closed drawer cannot take focus before that). */
+function afterPaint(fn: () => void): void {
+  requestAnimationFrame(() => requestAnimationFrame(fn))
 }

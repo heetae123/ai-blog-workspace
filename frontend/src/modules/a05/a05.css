@@ -19,28 +19,78 @@
   margin-bottom: 12px;
 }
 
-.a05-counts {
+.a05-lead {
+  margin-bottom: 0;
+}
+
+.a05-cols {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  gap: 12px;
-  margin: 0 0 12px;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 28px 44px;
 }
 
-.a05-count {
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+.a05-sync-title {
+  margin: 0;
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
 }
 
-.a05-count dt {
-  color: var(--text-muted);
-  font-size: 0.9rem;
+.a05-sync-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 2px 0 16px;
 }
 
-.a05-count dd {
-  margin: 4px 0 0;
-  font-size: 1.6rem;
+/* How many posts are in which state; the numbers below say the same in words. */
+.a05-bar {
+  display: flex;
+  gap: 3px;
+  height: 22px;
+  margin-bottom: 20px;
+}
+
+.a05-bar i {
+  min-width: 6px;
+  border-radius: 4px;
+  background: var(--control-border);
+}
+
+.a05-bar .is-synced {
+  background: var(--ok-text);
+}
+
+.a05-bar .is-syncing {
+  background: var(--primary);
+}
+
+.a05-bar .is-failed {
+  background: var(--err-text);
+}
+
+.a05-bar .is-review_required {
+  background: var(--star);
+}
+
+.a05-counts {
+  max-width: 640px;
+  margin-bottom: 20px;
+}
+
+.a05-counts > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.a05-counts dd {
+  font-size: 1.1rem;
   font-weight: 700;
+}
+
+@media (max-width: 1024px) {
+  .a05-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .a05-list {

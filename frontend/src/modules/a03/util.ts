@@ -1,6 +1,8 @@
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
-import type { Category, Post, Tag, Warning } from './api'
+import type { Post, Tag, Warning } from './api'
+
+export { categoryLabel, EDITING_LABEL, postTitle, publishLabel } from '../../shared/posts'
 
 /** Korean text per A03 error code (MODULE_CONTRACTS section 8). Raw codes are never shown. */
 const MESSAGES: Record<string, string> = {
@@ -42,33 +44,12 @@ export function newKey(): string {
 
 export const MAX_IMPORT_BYTES = 1024 * 1024
 
-export function postTitle(post: Pick<Post, 'title'>): string {
-  return post.title.trim() === '' ? '제목 없음' : post.title
-}
-
-export const EDITING_LABEL: Record<Post['editing_state'], string> = { DRAFT: '작성 중', ACTIVE: '작성 완료' }
-
 /** Drive sync state of one post, from the two revision fields the list and home share (13.9). */
-export function syncLabel(post: Pick<Post, 'revision' | 'synced_revision'>): { text: string; kind: 'ok' | 'warn' | 'muted' } {
-  if (post.revision === 0 && post.synced_revision === null) return { text: '빈 글 (저장할 내용 없음)', kind: 'muted' }
-  if (post.synced_revision === null) return { text: 'Drive에 아직 저장되지 않음', kind: 'warn' }
-  if (post.synced_revision < post.revision) return { text: 'Drive 저장 대기 중 (최근 변경 있음)', kind: 'warn' }
-  return { text: 'Drive에 저장됨', kind: 'ok' }
-}
-
-export function publishLabel(post: Pick<Post, 'revision' | 'published_revision'>): { text: string; kind: 'ok' | 'warn' | 'muted' } {
-  if (post.published_revision === null) return { text: '발행 안 됨', kind: 'muted' }
-  if (post.published_revision === post.revision) return { text: '현재 내용 발행됨', kind: 'ok' }
-  return { text: '이전 수정본만 발행됨 (수정 후 다시 발행 필요)', kind: 'warn' }
-}
-
-/** "대분류 › 소분류" for display; empty id is "분류 없음". */
-export function categoryLabel(id: string | null, categories: readonly Category[]): string {
-  if (!id) return '분류 없음'
-  const c = categories.find((x) => x.id === id)
-  if (!c) return '분류 없음'
-  const parent = c.parent_id ? categories.find((x) => x.id === c.parent_id) : undefined
-  return parent ? `${parent.name} › ${c.name}` : c.name
+export function syncLabel(post: Pick<Post, 'revision' | 'synced_revision'>): { text: string; short: string; kind: 'ok' | 'warn' | 'muted' } {
+  if (post.revision === 0 && post.synced_revision === null) return { text: '빈 글 (저장할 내용 없음)', short: '빈 글', kind: 'muted' }
+  if (post.synced_revision === null) return { text: 'Drive에 아직 저장되지 않음', short: '저장 전', kind: 'warn' }
+  if (post.synced_revision < post.revision) return { text: 'Drive 저장 대기 중 (최근 변경 있음)', short: '저장 대기', kind: 'warn' }
+  return { text: 'Drive에 저장됨', short: '저장됨', kind: 'ok' }
 }
 
 export function tagNames(ids: readonly string[], tags: readonly Tag[]): string[] {

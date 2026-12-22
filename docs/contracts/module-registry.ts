@@ -6,17 +6,17 @@ import type { ComponentType } from "react";
 
 export type Role = "ADMIN" | "USER";
 export type ModuleId = "a01" | "a02" | "a03" | "a05" | "a06" | "a07" | "a08" | "a09" | "a10" | "a11";
-// "quick" is the top quick-access block (home, new post, recent work); the rest are collapsible groups.
-export type MenuGroup = "quick" | "learning" | "assets" | "publish" | "storage" | "system";
+// "create" = the one primary button (new post); "main" and "personal" are plain lists; "admin" is collapsible (MODULE_CONTRACTS 11.4).
+export type MenuGroup = "create" | "main" | "personal" | "admin";
 // A01 maps each key to one icon component; a collapsed sidebar shows the icon with the label as tooltip/aria-label.
 export type IconKey =
   | "home" | "new-post" | "recent" | "posts" | "drafts" | "category" | "tag" | "graph"
   | "reference" | "asset" | "github" | "history" | "drive" | "sync"
-  | "account" | "jobs" | "logs" | "users" | "health" | "backup" | "settings";
+  | "account" | "jobs" | "logs" | "users" | "health" | "backup" | "settings" | "bell";
 // Badge/notification counts are fetched by A01 only, from these fixed sources:
 // jobs.* = GET /jobs/summary (active | failed | review_required), notifications.unread = GET /notifications unread_count.
 export type BadgeSource = "jobs.active" | "jobs.failed" | "jobs.review" | "notifications.unread";
-// "workspace" = header + sidebar + main (+ right panel). "bare" = no shell (login, OAuth result).
+// "workspace" = sidebar + main (+ right panel); phones get a slim header with the menu button. "bare" = no shell (login, OAuth result).
 export type RouteLayout = "workspace" | "bare";
 // "authenticated" needs GET /auth/me 200 and one of `roles`; "anonymous" is shown only when logged out (login).
 export type RouteAccess = "authenticated" | "anonymous";
@@ -50,6 +50,7 @@ export interface RouteRegistration {
   roles: readonly [Role, ...Role[]]; // never empty; ignored when access is "anonymous"
   menu?: MenuEntry; // only on layout "workspace" and paths without parameters
   rightPanel?: RightPanelRegistration; // only on layout "workspace"
+  ownBar?: boolean; // true = the page draws its own top bar with a menu button (WorkspaceContext.openMenu), so A01 hides its phone header there
   enabled: boolean; // false = not routed and not listed (no placeholder menu for missing features)
 }
 export interface ModuleRegistration {
@@ -68,6 +69,7 @@ export interface NavigationGuard {
 // Given to every workspace page by A01 (React context; hook name `useWorkspace`).
 export interface WorkspaceContext {
   setNavigationGuard: (guard: NavigationGuard | null) => void;
+  openMenu: () => void; // opens the menu drawer on phones (used by pages with `ownBar`)
   rightPanel: {
     available: boolean; // the current route registered a panel
     open: boolean;

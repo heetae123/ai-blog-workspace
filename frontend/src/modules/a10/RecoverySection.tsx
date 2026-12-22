@@ -3,6 +3,7 @@ import { useAuth } from '../../app/shell/contexts'
 import { getRecoveryAdmin } from '../../shared/recoveryAdmin'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, LoadingState } from '../../shared/ui/StateViews'
+import { SettingsSection } from './SettingsSection'
 
 /** "복구 기록 지우기" (MODULE_CONTRACTS 16.5): the editor keeps unsaved text in this browser; here the user can wipe it. */
 export function RecoverySection() {
@@ -45,20 +46,19 @@ export function RecoverySection() {
   }
 
   return (
-    <section className="card section" aria-labelledby="recovery-title">
-      <h2 id="recovery-title" className="card-title">
-        복구 기록
-      </h2>
-      <p className="text">편집기는 저장하지 못한 글을 이 브라우저에 임시로 보관합니다. 보관된 내용은 암호화되지 않으므로 공용 PC에서는 지워 주세요.</p>
-      {count === null && <LoadingState />}
-      {count === 'unavailable' && <p className="text hint">이 브라우저에서는 복구 기록을 확인할 수 없습니다.</p>}
-      {typeof count === 'number' && <p className="text" data-testid="recovery-count">{count === 0 ? '보관된 복구 기록이 없습니다.' : `보관된 복구 기록 ${count}개`}</p>}
-      {result && <Banner kind={result.kind}>{result.text}</Banner>}
-      <div className="actions">
+    <SettingsSection id="recovery-title" title="복구 기록" lead="저장하지 못한 글을 이 브라우저에 임시로 보관합니다.">
+      <div className="a10-recovery">
+        <div>
+          {count === null && <LoadingState />}
+          {count === 'unavailable' && <p>이 브라우저에서는 복구 기록을 확인할 수 없습니다.</p>}
+          {typeof count === 'number' && <p data-testid="recovery-count">{count === 0 ? '보관된 복구 기록이 없습니다.' : `보관된 복구 기록 ${count}개`}</p>}
+          <p className="hint">암호화되지 않으니 공용 PC에서는 지워 주세요.</p>
+        </div>
         <button type="button" className="btn btn-quiet" disabled={busy || typeof count !== 'number' || count === 0} onClick={() => setConfirming(true)}>
           복구 기록 지우기
         </button>
       </div>
+      {result && <Banner kind={result.kind}>{result.text}</Banner>}
       {confirming && (
         <ConfirmDialog
           title="복구 기록을 지울까요?"
@@ -71,6 +71,6 @@ export function RecoverySection() {
           <p className="text">이 브라우저에 보관된 저장되지 않은 글 {typeof count === 'number' ? `${count}개` : ''}가 사라집니다. 되돌릴 수 없습니다.</p>
         </ConfirmDialog>
       )}
-    </section>
+    </SettingsSection>
   )
 }

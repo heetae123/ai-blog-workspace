@@ -181,10 +181,11 @@ describe('A05 Drive status panel', () => {
   it('A05-R04 sync overview shows counts and the overall state', async () => {
     installFakeApi(loggedInApi({ 'GET /storage/drive/status': { body: status({ state: 'REVIEW_REQUIRED' }) } }))
     renderApp({ path: '/storage/sync' })
-    await screen.findByText('전체 글')
-    expect(screen.getByText('확인 필요', { selector: '.badge' })).toBeInTheDocument()
-    expect(screen.getByText('10')).toBeInTheDocument()
-    expect(screen.getByText(/실패했거나 확인이 필요한 글/)).toBeInTheDocument()
+    await screen.findByRole('heading', { name: /^글 \d+개 중 7개가 Drive에 저장되어 있습니다$/ })
+    expect(screen.getAllByText('확인 필요')).toHaveLength(2)
+    // 3 posts are not stored: one being stored, one failed, one to check, so none is just waiting.
+    expect(screen.getByText('저장 전').closest('dt')?.nextSibling).toHaveTextContent(/^0개$/)
+    expect(screen.getByRole('heading', { name: /저장하지 못한 글은 작업 목록에서/ })).toBeInTheDocument()
   })
 })
 
@@ -203,7 +204,7 @@ describe('A05 versions', () => {
     renderApp({ path: `/posts/${PID}/versions` })
     await screen.findByRole('heading', { name: '수정본 5' })
     expect(screen.getAllByText('중요')).toHaveLength(2)
-    expect(screen.getByText('발행')).toBeInTheDocument()
+    expect(screen.getByText('발행', { selector: '.badge' })).toBeInTheDocument()
     expect(screen.getByText('현재 수정본')).toBeInTheDocument()
     expect(screen.getByText('메모: 발행 직전')).toBeInTheDocument()
     expect(screen.getAllByText(/2\.0KB/).length).toBe(2)
@@ -347,7 +348,7 @@ describe('A05 post Drive state and remote comparison', () => {
   it('A05-R01 per-post state is shown in Korean with revisions', async () => {
     installFakeApi(loggedInApi({ [`GET /posts/${PID}`]: { body: post() }, 'GET /storage/drive/status': { body: review } }))
     renderApp({ path: `/posts/${PID}/drive` })
-    await screen.findByText('확인 필요', { selector: '.badge' })
+    await screen.findByText('확인 필요', { selector: '.st span' })
     expect(screen.getByText(/덮어쓰기 전에 확인이 필요합니다/)).toBeInTheDocument()
     expect(screen.getByText('Drive에 저장된 수정본').nextSibling).toHaveTextContent('4')
   })

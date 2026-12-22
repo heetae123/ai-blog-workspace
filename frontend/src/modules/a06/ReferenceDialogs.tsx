@@ -45,7 +45,7 @@ export function ReferenceCreateDialog({ onClose, onSaved }: { onClose: () => voi
   const urlProblem = type === 'URL' ? validateUrl(url) : null
   const driveId = type === 'DRIVE_FILE' ? extractDriveFileId(drive) : null
   const driveProblem = type === 'DRIVE_FILE' && driveId === null ? 'Drive 공유 링크나 파일 ID를 붙여 넣어 주세요.' : null
-  const assetProblem = type === 'FILE' && assetId === '' ? '자료로 쓸 자산을 골라 주세요.' : null
+  const assetProblem = type === 'FILE' && assetId === '' ? '자료로 쓸 파일을 골라 주세요.' : null
   const picked = assetItems.find((a) => a.id === assetId)
   const effectiveTitle = title.trim() !== '' ? title.trim() : picked ? assetTitle(picked) : ''
   const titleProblem = effectiveTitle === '' ? '제목을 입력해 주세요.' : null
@@ -110,7 +110,7 @@ export function ReferenceCreateDialog({ onClose, onSaved }: { onClose: () => voi
         )}
         {type === 'FILE' && (
           <div className="field">
-            <label htmlFor="a06-ref-asset">자산 보관함의 파일</label>
+            <label htmlFor="a06-ref-asset">올려 둔 파일</label>
             <select id="a06-ref-asset" value={assetId} onChange={(e) => setAssetId(e.target.value)}>
               <option value="">선택하세요</option>
               {assetItems.map((a) => (
@@ -121,11 +121,11 @@ export function ReferenceCreateDialog({ onClose, onSaved }: { onClose: () => voi
             </select>
             {assets.hasNextPage && (
               <button type="button" className="btn btn-quiet" onClick={() => void assets.fetchNextPage()}>
-                자산 더 불러오기
+                파일 더 불러오기
               </button>
             )}
-            {assets.isError && <p className="field-error">자산 목록을 불러오지 못했습니다.</p>}
-            {assets.data && assetItems.length === 0 && <p className="hint">보관함이 비어 있습니다. 먼저 자산 보관함에서 파일을 올려 주세요.</p>}
+            {assets.isError && <p className="field-error">파일 목록을 불러오지 못했습니다.</p>}
+            {assets.data && assetItems.length === 0 && <p className="hint">보관함이 비어 있습니다. 먼저 이미지·파일에서 파일을 올려 주세요.</p>}
             {touched && assetProblem && <p className="field-error">{assetProblem}</p>}
           </div>
         )}
@@ -275,7 +275,7 @@ export function ReferenceDeleteDialog({ reference, onClose, onDeleted }: { refer
         { label: busy ? '삭제 중…' : '삭제', kind: 'danger', onClick: () => void confirm(), disabled: busy },
       ]}
     >
-      <p className="text a06-wrap">‘{reference.title}’을(를) 삭제합니다.{reference.type === 'FILE' ? ' 가리키던 자산은 보관함에 그대로 남습니다.' : ''}</p>
+      <p className="text a06-wrap">‘{reference.title}’을(를) 삭제합니다.{reference.type === 'FILE' ? ' 가리키던 파일은 보관함에 그대로 남습니다.' : ''}</p>
       {reference.post_count > 0 && !inUse && <p className="text">글 {reference.post_count}개에 연결되어 있어 삭제되지 않을 수 있습니다. 먼저 글에서 연결을 해제해 주세요.</p>}
       {inUse && (
         <p className="field-error" role="alert">

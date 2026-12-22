@@ -364,6 +364,42 @@ describe('A07 preview and publish', () => {
   })
 })
 
+describe('UX-13 choosing the post on the publish screen', () => {
+  it('lists posts with their state, opens the publish screen of one, and searches', async () => {
+    const user = userEvent.setup()
+    const empty = post({ id: '00000000-0000-4000-8000-000000000003', title: '', revision: 0 })
+    const again = post({ id: '00000000-0000-4000-8000-000000000002', title: '고친 글', published_revision: 3, editing_state: 'ACTIVE' })
+    const api = installFakeApi(
+      loggedInApi({
+        'GET /publish/settings': { body: settings() },
+        'GET /publish/summary': summaryFail,
+        'GET /posts': ({ url }) => ({ body: { items: url.includes('q=') ? [] : [post(), again, empty], next_cursor: null } }),
+      }),
+    )
+    renderApp({ path: '/publish/github' })
+    expect(await screen.findByRole('link', { name: '발행하기, 발행할 글' })).toHaveAttribute('href', `/publish/github?post_id=${PID}`)
+    expect(screen.getByRole('link', { name: '다시 발행, 고친 글' })).toBeInTheDocument()
+    expect(screen.getByText('저장된 내용이 없어 발행할 수 없습니다')).toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox', { name: '발행할 글 검색' }), '없는 말{Enter}')
+    expect(await screen.findByText(/‘없는 말’에 맞는 글이 없습니다/)).toBeInTheDocument()
+    expect(decodeURIComponent(api.last('GET /posts')?.url ?? '')).toContain('q=없는+말')
+    await user.click(screen.getByRole('button', { name: '검색 지우기' }))
+    expect(await screen.findByRole('link', { name: '발행하기, 발행할 글' })).toBeInTheDocument()
+  })
+
+  it('the steps say where the user is, and the repository can be changed from the post', async () => {
+    const user = userEvent.setup()
+    installFakeApi(postApi())
+    renderApp({ path: POST_PATH })
+    const steps = await screen.findByRole('list', { name: '발행 순서' })
+    expect(within(steps).getAllByRole('listitem')[2]).toHaveAttribute('aria-current', 'step')
+    expect(within(steps).getByText('me/blog, main 브랜치')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '발행 대상 저장' })).toBeNull()
+    await user.click(within(steps).getByRole('button', { name: '저장소 바꾸기' }))
+    expect(screen.getByRole('button', { name: '발행 대상 저장' })).toBeInTheDocument()
+  })
+})
+
 describe('A07 status panel', () => {
   const variants: [S['PublishStatus']['state'], string, Partial<S['PublishStatus']>][] = [
     ['NOT_PUBLISHED', '발행 전', {}],
@@ -550,14 +586,14 @@ describe('A07 history and summary', () => {
     )
     renderApp({ path: '/publish/history', modules: withJobs })
     await screen.findByText('기록 1', { exact: false })
-    expect(screen.getByText('실패', { selector: '.badge' })).toBeInTheDocument()
+    expect(screen.getByText('실패', { selector: '.st span' })).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/\b(PR_CLOSED|FAILED|PUBLISHED|UNPUBLISH)\b|A07_/)
     await user.click(screen.getByRole('button', { name: '더 보기' }))
     await screen.findByText('기록 3', { exact: false })
-    expect(screen.getByText('PR 닫힘(반영 안 됨)', { selector: '.badge' })).toBeInTheDocument()
+    expect(screen.getByText('PR 닫힘(반영 안 됨)', { selector: '.st span' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
     expect(api.count('GET /publish/history')).toBe(2)
-    expect(screen.getAllByRole('link', { name: '이 글의 발행 화면' })[0]).toHaveAttribute('href', `/publish/github?post_id=${PID}`)
+    expect(screen.getAllByRole('link', { name: /^이 글의 발행 화면/ })[0]).toHaveAttribute('href', `/publish/github?post_id=${PID}`)
   })
 
   it('A07-R06 load failure has retry and exit; empty history has a next step', async () => {
@@ -588,7 +624,7 @@ describe('A07 history and summary', () => {
       }),
     )
     renderApp({ path: '/publish/github' })
-    const card = await screen.findByRole('region', { name: 'GitHub 발행 현황' })
+    const card = await screen.findByRole('region', { name: 'GitHub 발행 현황', hidden: true })
     await within(card).findByText('기록 1', { exact: false })
     expect(within(card).getByText('최신 상태로 발행됨').nextSibling?.textContent).toBe('4')
     expect(within(card).getByRole('link', { name: '발행 이력 전체 보기' })).toHaveAttribute('href', '/publish/history')

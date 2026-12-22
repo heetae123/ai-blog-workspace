@@ -4,7 +4,8 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { ApiError } from '../../shared/api/client'
 import { useMe } from '../../shared/api/queries'
 import { messageForCode } from '../../shared/api/messages'
-import { formatDateTime } from '../../shared/format'
+import { formatDateTime, formatDayTime, formatShortDate } from '../../shared/format'
+import { Status } from '../../shared/ui/Status'
 import { Banner, EmptyState, LoadingState } from '../../shared/ui/StateViews'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { getUsers, patchUser, type AccountItem, type UserPatch } from './api'
@@ -65,7 +66,7 @@ export default function UsersPage() {
   return (
     <div className="page a11-page">
       <h1 className="page-title">사용자 관리</h1>
-      <p className="text page-lead">권한과 활성 상태를 바꿀 수 있습니다. 마지막 관리자는 바꿀 수 없고, 계정을 만들거나 지우는 기능은 없습니다.</p>
+      <p className="page-lead">권한과 활성 상태를 바꿀 수 있습니다. 마지막 관리자는 바꿀 수 없습니다.</p>
       {result && (
         <Banner kind={result.kind} onDismiss={() => setResult(null)}>
           {result.text}
@@ -76,55 +77,62 @@ export default function UsersPage() {
       {q.data && items.length === 0 && <EmptyState title="등록된 사용자가 없습니다." />}
       {owner && <p className="a11-section hint">{selected ? '작업 소유자를 목록 맨 위에 표시했습니다.' : q.hasNextPage?'더 보기를 눌러 작업 소유자를 찾을 수 있습니다.':q.data?'작업 소유자를 찾지 못했습니다.':''}</p>}
       {items.length > 0 && (
-        <ul className="a11-list" aria-label="사용자 목록">
-          {(selected ? [selected,...items.filter(u=>u.id!==owner)] : items).map((u) => {
-            const self = u.id === selfId
-            return (
-              <li key={u.id} className="card a11-item">
-                <h2 className="a11-item-title">{u.email} {owner===u.id && <span className="badge badge-warn">작업 소유자</span>}</h2>
-                <div className="a11-meta">
-                  <span className={`badge ${u.role === 'ADMIN' ? 'badge-warn' : 'badge-muted'}`}>{ROLE_LABEL[u.role]}</span>
-                  <span className={`badge ${u.active ? 'badge-ok' : 'badge-error'}`}>{u.active ? '사용 중' : '비활성'}</span>
-                  {self && <span className="badge badge-muted">나</span>}
-                </div>
-                <dl className="rows">
-                  <div className="row">
-                    <dt>가입일</dt>
-                    <dd>{formatDateTime(u.created_at)}</dd>
-                  </div>
-                  <div className="row">
-                    <dt>마지막 로그인</dt>
-                    <dd>{formatDateTime(u.last_login_at)}</dd>
-                  </div>
-                </dl>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn"
-                    aria-label={`${u.email} ${u.role === 'ADMIN' ? '일반 사용자로 변경' : '관리자로 변경'}`}
-                    onClick={() => setPending({ user: u, patch: { role: u.role === 'ADMIN' ? 'USER' : 'ADMIN' } })}
-                  >
-                    {u.role === 'ADMIN' ? '일반 사용자로 변경' : '관리자로 변경'}
-                  </button>
-                  {!(self && u.active) && (
+        <div className="a11-table a11-users">
+          <div className="a11-tr a11-th" aria-hidden="true">
+            <span>이메일</span>
+            <span>권한</span>
+            <span>상태</span>
+            <span>가입일</span>
+            <span>마지막 로그인</span>
+          </div>
+          <ul aria-label="사용자 목록">
+            {(selected ? [selected, ...items.filter((u) => u.id !== owner)] : items).map((u) => {
+              const self = u.id === selfId
+              return (
+                <li key={u.id} className="a11-tr">
+                  <h2 className="a11-main">
+                    <span>{u.email}</span> {self && <small>(나)</small>} {owner === u.id && <span className="badge badge-warn">작업 소유자</span>}
+                  </h2>
+                  <span>
+                    <span className="a11-k">권한</span> {ROLE_LABEL[u.role]}
+                  </span>
+                  <Status kind={u.active ? 'ok' : 'muted'}>{u.active ? '사용 중' : '비활성'}</Status>
+                  <span title={formatDateTime(u.created_at)}>
+                    <span className="a11-k">가입일</span> {formatShortDate(u.created_at)}
+                  </span>
+                  <span title={formatDateTime(u.last_login_at)}>
+                    <span className="a11-k">마지막 로그인</span> {formatDayTime(u.last_login_at)}
+                  </span>
+                  <div className="actions">
                     <button
                       type="button"
-                      className={`btn${u.active ? ' btn-danger' : ''}`}
-                      aria-label={`${u.email} ${u.active ? '비활성화' : '활성화'}`}
-                      onClick={() => setPending({ user: u, patch: { active: !u.active } })}
+                      className="btn btn-quiet"
+                      aria-label={`${u.email} ${u.role === 'ADMIN' ? '일반 사용자로 변경' : '관리자로 변경'}`}
+                      onClick={() => setPending({ user: u, patch: { role: u.role === 'ADMIN' ? 'USER' : 'ADMIN' } })}
                     >
-                      {u.active ? '비활성화' : '활성화'}
+                      {u.role === 'ADMIN' ? '일반 사용자로 변경' : '관리자로 변경'}
                     </button>
-                  )}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+                    {!(self && u.active) && (
+                      <button
+                        type="button"
+                        className={`btn btn-link${u.active ? ' is-muted' : ''}`}
+                        aria-label={`${u.email} ${u.active ? '비활성화' : '활성화'}`}
+                        onClick={() => setPending({ user: u, patch: { active: !u.active } })}
+                      >
+                        {u.active ? '비활성화' : '활성화'}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <p className="hint">바꾸기 전에 한 번 더 확인합니다. 계정을 만들거나 지우는 기능은 없습니다.</p>
+        </div>
       )}
       {q.hasNextPage && (
         <div className="actions">
-          <button type="button" className="btn" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+          <button type="button" className="btn btn-quiet" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
             더 보기
           </button>
         </div>

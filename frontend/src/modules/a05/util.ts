@@ -1,5 +1,6 @@
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
+import type { StatusKind } from '../../shared/ui/Status'
 import type { DriveRemoteDocument, DriveStatus, Version } from './api'
 
 const MESSAGES: Record<string, string> = {
@@ -45,11 +46,11 @@ export const CONNECTION_LABEL: Record<DriveStatus['connection_status'], string> 
   ERROR: '일시적인 오류',
   NOT_CONNECTED: '연결 안 됨',
 }
-export const CONNECTION_BADGE: Record<DriveStatus['connection_status'], string> = {
-  CONNECTED: 'badge-ok',
-  REAUTH_REQUIRED: 'badge-warn',
-  ERROR: 'badge-error',
-  NOT_CONNECTED: 'badge-muted',
+export const CONNECTION_KIND: Record<DriveStatus['connection_status'], StatusKind> = {
+  CONNECTED: 'ok',
+  REAUTH_REQUIRED: 'warn',
+  ERROR: 'error',
+  NOT_CONNECTED: 'muted',
 }
 
 export const SYNC_LABEL: Record<DriveStatus['state'], string> = {
@@ -59,12 +60,12 @@ export const SYNC_LABEL: Record<DriveStatus['state'], string> = {
   FAILED: '저장 실패',
   REVIEW_REQUIRED: '확인 필요',
 }
-export const SYNC_BADGE: Record<DriveStatus['state'], string> = {
-  SYNCED: 'badge-ok',
-  SYNCING: 'badge-muted',
-  NOT_SYNCED: 'badge-muted',
-  FAILED: 'badge-error',
-  REVIEW_REQUIRED: 'badge-warn',
+export const SYNC_KIND: Record<DriveStatus['state'], StatusKind> = {
+  SYNCED: 'ok',
+  SYNCING: 'run',
+  NOT_SYNCED: 'muted',
+  FAILED: 'error',
+  REVIEW_REQUIRED: 'warn',
 }
 
 export const FOLDER_LABEL: Record<DriveStatus['folder']['state'], string> = {
@@ -74,6 +75,8 @@ export const FOLDER_LABEL: Record<DriveStatus['folder']['state'], string> = {
   TRASHED: 'Drive 휴지통에 있음',
   ACCOUNT_MISMATCH: '다른 계정에서 만든 폴더',
 }
+
+export const FOLDER_KIND: Record<DriveStatus['folder']['state'], StatusKind> = { NOT_CREATED: 'muted', OK: 'ok', MISSING: 'error', TRASHED: 'error', ACCOUNT_MISMATCH: 'warn' }
 
 export const REMOTE_LABEL: Record<DriveRemoteDocument['state'], string> = {
   NOT_CREATED: '아직 Drive에 올린 적 없음',

@@ -7,39 +7,44 @@
   overflow-wrap: anywhere;
 }
 
-.a11-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 12px;
+/* Notifications: kind, words, actions */
+.a11-lead {
+  margin-bottom: 0;
 }
 
-.a11-head .card-title {
-  margin: 0;
-}
-
-.a11-list {
+.a11-notes {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0;
   padding: 0;
+}
+
+.a11-note {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
-  gap: 12px;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
-.a11-list-single {
-  grid-template-columns: minmax(0, 1fr);
+.a11-note.is-unread {
+  margin-bottom: 2px;
+  border-bottom: 0;
+  border-radius: 12px;
+  background: var(--info-bg);
 }
 
-.a11-item {
-  min-width: 0;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+.a11-note > .st {
+  margin-top: 2px;
 }
 
-.a11-item-unread {
-  border-left: 4px solid var(--accent, #2563eb);
+.a11-note .a11-message {
+  margin-bottom: 4px;
+  color: var(--text-muted);
+}
+
+.a11-note.is-unread .a11-message {
+  color: var(--text);
 }
 
 .a11-item-title {
@@ -47,14 +52,6 @@
   font-size: 1rem;
   word-break: keep-all;
   overflow-wrap: anywhere;
-}
-
-.a11-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  align-items: center;
-  margin-bottom: 8px;
 }
 
 .a11-message {
@@ -85,10 +82,6 @@
   box-sizing: border-box;
 }
 
-.a11-filters .actions {
-  grid-column: 1 / -1;
-}
-
 .a11-page .btn,
 .a11-link {
   min-height: 44px;
@@ -100,146 +93,390 @@
   align-items: center;
 }
 
-.a11-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
-  gap: 8px;
-  margin: 0 0 12px;
-}
-
-.a11-stat {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-
-.a11-stat dt {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  word-break: keep-all;
-}
-
-.a11-stat dd {
-  margin: 0;
-  font-size: 1.2rem;
-  font-weight: 600;
-}
-
-.a11-details {
-  margin: 8px 0;
-}
-
-.a11-details .row dd {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 480px) {
-  .a11-list {
+@media (max-width: 768px) {
+  .a11-note {
     grid-template-columns: minmax(0, 1fr);
+    padding: 14px 0;
+  }
+
+  .a11-note.is-unread {
+    padding: 14px 16px;
+  }
+
+  .a11-note-actions {
+    margin-top: 6px;
+  }
+
+  .a11-note-actions .btn:not(.btn-link) {
+    min-width: 96px;
   }
 }
 
+/* ---- Lists of records (logs, users, backups): one line each, stacked when narrow ---- */
+
+.a11-page {
+  container-type: inline-size;
+}
+
 .a11-raw {
-  margin: -4px 0 8px;
-  font-size: 0.75rem;
-  opacity: 0.8;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
 
-/* ---- 시스템 로그: 조건은 3개만 먼저, 기록은 촘촘한 목록 ---- */
-
-.a11-filter-form {
-  padding: 12px 16px;
-}
-
-.a11-filters-main {
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-}
-
-.a11-more-filters {
-  margin: 12px 0 0;
-}
-
-.a11-more-filters .a11-filters {
-  margin-top: 8px;
-}
-
-.a11-filter-actions {
+.a11-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin-top: 12px;
+  gap: 10px;
 }
 
-.a11-filter-actions .field-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin-right: auto;
+.a11-toolbar .a11-module {
+  flex: 1 1 200px;
 }
 
-.a11-loglist {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 1px solid var(--border);
+.a11-module input {
+  padding-right: 8px;
+}
+
+.a11-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.a11-logform .a11-filters {
+  margin-top: 14px;
+}
+
+.a11-logform .a11-filters[hidden] {
+  display: none;
+}
+
+.a11-logform .field input {
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.a11-hide {
+  display: flex;
+  gap: 0;
+}
+
+.a11-hide input {
+  margin-left: 0;
+}
+
+.a11-filter-toggle {
+  display: none;
+}
+
+.a11-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--control-border);
+  color: var(--text-muted);
+  font-size: 0.93rem;
+}
+
+.a11-breakdown h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.a11-loglist,
+.a11-table > ul {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.a11-log,
+.a11-tr {
+  display: grid;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 67px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-soft);
+  word-break: keep-all;
 }
 
 .a11-log {
+  grid-template-columns: 76px minmax(0, 1fr) auto 150px 104px;
+}
+
+.a11-users .a11-tr {
+  grid-template-columns: minmax(0, 1fr) 100px 90px 90px 140px 250px;
+}
+
+.a11-backups .a11-tr {
+  grid-template-columns: 84px minmax(0, 1fr) 90px 230px 130px 68px;
+}
+
+.a11-log.is-open,
+.a11-tr.is-open {
+  margin: 0 -14px;
   padding: 10px 14px;
-  border-top: 1px solid var(--border);
-  border-left: 3px solid transparent;
-  min-width: 0;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  border-bottom-color: transparent;
+  border-radius: 12px;
+  background: var(--bg);
 }
 
-.a11-log:first-child {
-  border-top: 0;
-}
-
-.a11-log-warning {
-  border-left-color: #b45309;
-}
-
-.a11-log-error,
-.a11-log-critical {
-  border-left-color: #b91c1c;
-}
-
-.a11-log-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  margin-bottom: 4px;
-  font-size: 0.85rem;
+.a11-tr.a11-th {
+  min-height: 36px;
+  padding: 0;
+  border-bottom-color: var(--control-border);
   color: var(--text-muted);
-}
-
-.a11-log-time {
-  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
 }
 
 .a11-log .a11-message {
   margin: 0;
-  font-size: 0.95rem;
 }
 
-.a11-log .a11-raw {
-  margin: 2px 0 0;
+.a11-log.is-open .a11-message {
+  font-weight: 700;
 }
 
-.a11-log .a11-log-toggle {
-  margin-top: 2px;
-  padding: 0 4px;
-  border-color: transparent;
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.a11-log-meta {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-align: right;
+}
+
+.a11-log-toggle,
+.a11-row-toggle {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.a11-main,
+.a11-main h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.a11-main p {
+  margin: 0;
+  color: var(--warn-text);
+  font-size: 0.9rem;
+}
+
+.a11-main small {
+  color: var(--text-muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.a11-tr .actions {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.a11-tr .actions .btn {
+  padding-inline: 14px;
+  white-space: nowrap;
+}
+
+/* The column's name: read out always, seen only when the rows are stacked. */
+.a11-k {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.a11-facts {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 4px 24px;
+  margin: 4px 0;
+}
+
+.a11-log .a11-facts {
+  grid-column: 2 / -1;
+}
+
+.a11-facts > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.a11-facts dt {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.a11-facts dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.a11-facts .btn {
+  justify-content: flex-start;
+  max-width: 100%;
+  margin-left: -8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.a11-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+}
+
+.a11-strip > div {
+  padding: 16px 22px;
+}
+
+.a11-strip > div + div {
+  border-left: 1px solid var(--border-soft);
+}
+
+.a11-strip dt {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.a11-strip dd {
+  margin: 0;
+}
+
+.a11-strip dt + dd {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.a11-rate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+@container (max-width: 62rem) {
+  .a11-table .a11-tr.a11-th {
+    display: none;
+  }
+
+  .a11-table .a11-tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+  }
+
+  .a11-users .a11-main,
+  .a11-users .actions {
+    flex: 0 0 100%;
+  }
+
+  .a11-users .actions {
+    margin-top: 6px;
+  }
+
+  .a11-backups .a11-main {
+    flex: 1 1 60%;
+  }
+
+  .a11-backups .a11-row-toggle {
+    margin-left: auto;
+  }
+
+  .a11-k {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--text-muted);
+  }
+
+  .a11-facts {
+    flex: 0 0 100%;
+  }
+
+  .a11-log {
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+  }
+
+  .a11-log-main {
+    grid-column: 2;
+  }
+
+  .a11-log-meta {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .a11-log-toggle {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+
+@container (max-width: 34rem) {
+  .a11-filter-toggle {
+    display: flex;
+    margin-bottom: 8px;
+  }
+
+  .a11-fold {
+    display: none;
+  }
+
+  .a11-toolbar .pick {
+    flex: 1 1 100%;
+  }
+
+  .a11-toolbar .pick select {
+    max-width: none;
+  }
+
+  .a11-toolbar .btn {
+    flex: 1 1 auto;
+  }
+
+  .a11-log {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .a11-log > :not(.st):not(.a11-log-toggle) {
+    grid-column: 1 / -1;
+  }
+
+  .a11-log-toggle {
+    grid-column: 2;
+  }
+
+  .a11-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .a11-strip > div {
+    padding: 12px 16px;
+  }
+
+  .a11-strip > div + div {
+    border-top: 1px solid var(--border-soft);
+    border-left: 0;
+  }
 }

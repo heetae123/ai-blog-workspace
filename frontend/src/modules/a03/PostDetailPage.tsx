@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Icon } from '../../app/shell/icons'
 import { ApiError } from '../../shared/api/client'
-import { formatDateTime } from '../../shared/format'
+import { formatDateTime, formatDayTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
+import { Glyph } from '../../shared/ui/Glyph'
+import { Status } from '../../shared/ui/Status'
 import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { duplicatePost, getPost, patchPost, restorePost, trashPost, type Post, type PostPatchBody } from './api'
 import { ConflictNotice } from './ConflictNotice'
 import { a03Keys, useCategories, useHasRoute, usePostPath, useTags } from './hooks'
-import { a03Error, categoryLabel, EDITING_LABEL, isApiCode, isNotFound, newKey, postTitle, publishLabel, syncLabel, tagNames } from './util'
+import { EditingStatus, SyncStatus } from './PostRow'
+import { a03Error, categoryLabel, isApiCode, isNotFound, newKey, postTitle, publishLabel, tagNames } from './util'
 import './a03.css'
 
 type Notice = { kind: 'success' | 'error'; text: string }
@@ -88,8 +92,8 @@ export default function PostDetailPage() {
     )
   }
 
-  const sync = syncLabel(post)
   const publish = publishLabel(post)
+  const now = whereItStands(post)
   const cats = categories.data ?? []
   const names = tagNames(post.tag_ids, tags.data ?? [])
 
@@ -110,27 +114,33 @@ export default function PostDetailPage() {
 
   const doDelete = async () => {
     setConfirmDelete(false)
-    await act(() => trashPost(post.id), '글을 휴지통으로 옮겼습니다. 아래 버튼으로 복원할 수 있습니다.')
+    await act(() => trashPost(post.id), '글을 휴지통으로 옮겼습니다. ‘휴지통에서 복원’을 누르면 되돌릴 수 있습니다.')
   }
 
   return (
     <div className="page">
-      <p className="hint">
-        <Link to="/posts">← 게시글 목록</Link>
-      </p>
-      <h1 className="page-title a03-title">{postTitle(post)}</h1>
-      <div className="a03-badges a03-badges-top">
-        <span className={`badge ${post.editing_state === 'DRAFT' ? 'badge-warn' : 'badge-ok'}`}>{EDITING_LABEL[post.editing_state]}</span>
-        {post.favorite && <span className="badge badge-warn">즐겨찾기</span>}
+      <Link className="btn btn-link is-plain a03-back" to="/posts">
+        <Glyph name="back" />
+        게시글 목록
+      </Link>
+      <div className="a03-detail-head">
+        <h1 className="page-title a03-title">{postTitle(post)}</h1>
         {post.archived && <span className="badge badge-muted">보관됨</span>}
-        {post.trashed && <span className="badge badge-error">휴지통</span>}
+        {!post.trashed && (
+          <button
+            type="button"
+            className={`a03-star${post.favorite ? ' is-on' : ''}`}
+            aria-pressed={post.favorite}
+            aria-label="즐겨찾기"
+            title={post.favorite ? '즐겨찾기 해제' : '즐겨찾기에 추가'}
+            disabled={busy}
+            onClick={() => void flag({ favorite: !post.favorite }, post.favorite ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 추가했습니다.')}
+          >
+            <Glyph name="star" size={22} />
+          </button>
+        )}
       </div>
 
-      {post.trashed && (
-        <Banner kind="info">
-          이 글은 휴지통에 있습니다{post.trashed_at ? ` (${formatDateTime(post.trashed_at)}에 이동)` : ''}. 복원하기 전에는 수정할 수 없습니다.
-        </Banner>
-      )}
       {notice && (
         <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
           {notice.text}
@@ -138,125 +148,153 @@ export default function PostDetailPage() {
       )}
       {conflict && <ConflictNotice currentRevision={conflict.current} onReload={() => void reload()} />}
 
-      <div className="actions a03-toolbar">
-        {hasEditor && !post.trashed && (
-          <Link className="btn" to={postPath(post.id)}>
-            글 편집하기
-          </Link>
-        )}
-        {post.trashed ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => restorePost(post.id), '글을 복원했습니다.')}>
-            휴지통에서 복원
-          </button>
-        ) : (
-          <>
-            <button type="button" className="btn btn-quiet" aria-pressed={post.favorite} disabled={busy} onClick={() => void flag({ favorite: !post.favorite }, post.favorite ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 추가했습니다.')}>
-              {post.favorite ? '즐겨찾기 해제' : '즐겨찾기'}
+      <section className="callout a03-now" aria-labelledby="a03-now-title">
+        <div>
+          <h2 id="a03-now-title" className="callout-title">
+            {now.title}
+          </h2>
+          <p>{now.text}</p>
+        </div>
+        <div className="actions">
+          {post.trashed && (
+            <button type="button" className="btn" disabled={busy} onClick={() => void act(() => restorePost(post.id), '글을 복원했습니다.')}>
+              휴지통에서 복원
             </button>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void flag({ archived: !post.archived }, post.archived ? '보관을 해제했습니다.' : '보관했습니다. 기본 목록에서 숨겨집니다.')}>
-              {post.archived ? '보관 해제' : '보관하기'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              disabled={busy}
-              onClick={() => void flag({ editing_state: post.editing_state === 'DRAFT' ? 'ACTIVE' : 'DRAFT' }, post.editing_state === 'DRAFT' ? '작성 완료로 표시했습니다.' : '작성 중으로 되돌렸습니다.')}
-            >
-              {post.editing_state === 'DRAFT' ? '작성 완료로 표시' : '작성 중으로 되돌리기'}
-            </button>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void duplicate()}>
-              복제하기
-            </button>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setConfirmDelete(true)}>
-              휴지통으로 이동
-            </button>
-          </>
-        )}
-        {hasVersions && (
-          <Link className="btn btn-quiet" to={`/posts/${post.id}/versions`}>
-            버전 기록
-          </Link>
-        )}
-        {hasDrive && (
-          <Link className="btn btn-quiet" to={`/posts/${post.id}/drive`}>
-            Drive 저장 상태
-          </Link>
-        )}
-        {hasReferences && (
-          <Link className="btn btn-quiet" to={`/posts/${post.id}/references`}>
-            참고 자료
-          </Link>
-        )}
-        {hasPublish && (
-          <Link className="btn btn-quiet" to={`/publish/github?post_id=${post.id}`}>
-            발행
-          </Link>
-        )}
-      </div>
-
-      <section className="card a03-section" aria-labelledby="a03-meta-title">
-        <h2 id="a03-meta-title" className="card-title">
-          글 정보
-        </h2>
-        <dl className="rows">
-          <div className="row">
-            <dt>슬러그</dt>
-            <dd>{post.slug}</dd>
-          </div>
-          <div className="row">
-            <dt>분류</dt>
-            <dd>{categoryLabel(post.category_id, cats)}</dd>
-          </div>
-          <div className="row">
-            <dt>태그</dt>
-            <dd>{names.length > 0 ? names.join(', ') : '태그 없음'}</dd>
-          </div>
-          <div className="row">
-            <dt>수정본 번호</dt>
-            <dd>{post.revision}</dd>
-          </div>
-          <div className="row">
-            <dt>Drive 저장</dt>
-            <dd>
-              <span className={`badge badge-${sync.kind}`}>{sync.text}</span>
-            </dd>
-          </div>
-          <div className="row">
-            <dt>발행 상태</dt>
-            <dd>
-              <span className={`badge badge-${publish.kind}`}>{publish.text}</span>
-            </dd>
-          </div>
-          <div className="row">
-            <dt>만든 시각</dt>
-            <dd>{formatDateTime(post.created_at)}</dd>
-          </div>
-          <div className="row">
-            <dt>마지막 수정</dt>
-            <dd>{formatDateTime(post.updated_at)}</dd>
-          </div>
-        </dl>
-        {!post.trashed && !editing && (
-          <div className="actions a03-section-actions">
-            <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>
-              글 정보 수정
-            </button>
-          </div>
-        )}
+          )}
+          {hasEditor && !post.trashed && (
+            <Link className={now.next === 'edit' ? 'btn' : 'btn btn-quiet'} to={postPath(post.id)}>
+              편집
+            </Link>
+          )}
+          {hasPublish && (
+            <Link className={now.next === 'publish' ? 'btn' : 'btn btn-quiet'} to={`/publish/github?post_id=${post.id}`}>
+              발행
+            </Link>
+          )}
+        </div>
       </section>
 
-      {editing && !post.trashed && (
-        <MetaForm
-          post={post}
-          onCancel={() => setEditing(false)}
-          onSaved={async () => {
-            setEditing(false)
-            await refresh()
-            setNotice({ kind: 'success', text: '글 정보를 저장했습니다.' })
-          }}
-          onConflict={(current) => setConflict({ current })}
-        />
-      )}
+      <div className="a03-detail">
+        {editing && !post.trashed ? (
+          <MetaForm
+            post={post}
+            onCancel={() => setEditing(false)}
+            onSaved={async () => {
+              setEditing(false)
+              await refresh()
+              setNotice({ kind: 'success', text: '글 정보를 저장했습니다.' })
+            }}
+            onConflict={(current) => setConflict({ current })}
+          />
+        ) : (
+          <section aria-labelledby="a03-meta-title">
+            <h2 id="a03-meta-title" className="section-title">
+              글 정보
+            </h2>
+            <dl className="lines">
+              <div>
+                <dt>분류</dt>
+                <dd>{categoryLabel(post.category_id, cats)}</dd>
+              </div>
+              <div>
+                <dt>태그</dt>
+                <dd>{names.length > 0 ? names.join(', ') : '태그 없음'}</dd>
+              </div>
+              <div>
+                <dt>작성 상태</dt>
+                <dd>
+                  <EditingStatus post={post} />
+                </dd>
+                {!post.trashed && (
+                  <dd>
+                    <button
+                      type="button"
+                      className="btn btn-link"
+                      disabled={busy}
+                      onClick={() => void flag({ editing_state: post.editing_state === 'DRAFT' ? 'ACTIVE' : 'DRAFT' }, post.editing_state === 'DRAFT' ? '작성 완료로 표시했습니다.' : '작성 중으로 되돌렸습니다.')}
+                    >
+                      {post.editing_state === 'DRAFT' ? '작성 완료로 표시' : '작성 중으로 되돌리기'}
+                    </button>
+                  </dd>
+                )}
+              </div>
+              <div>
+                <dt>Drive 저장</dt>
+                <dd>
+                  <SyncStatus post={post} full />
+                </dd>
+                {hasDrive && (
+                  <dd>
+                    <Link className="btn btn-link" to={`/posts/${post.id}/drive`}>
+                      Drive 저장 상태
+                    </Link>
+                  </dd>
+                )}
+              </div>
+              <div>
+                <dt>발행 상태</dt>
+                <dd>
+                  <Status kind={publish.kind}>{publish.text}</Status>
+                </dd>
+              </div>
+              <div>
+                <dt>만든 시각</dt>
+                <dd>{formatDateTime(post.created_at)}</dd>
+              </div>
+              <div>
+                <dt>마지막 수정</dt>
+                <dd>{formatDateTime(post.updated_at)}</dd>
+              </div>
+            </dl>
+            <details className="a03-more">
+              <summary>
+                주소 이름과 수정 횟수 보기
+                <Glyph name="chevron-down" />
+              </summary>
+              <dl className="lines">
+                <div>
+                  <dt>주소 이름 (슬러그)</dt>
+                  <dd className="a03-title">{post.slug}</dd>
+                </div>
+                <div>
+                  <dt>수정본 번호</dt>
+                  <dd>{post.revision}</dd>
+                </div>
+              </dl>
+            </details>
+            {!post.trashed && (
+              <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>
+                글 정보 수정
+              </button>
+            )}
+          </section>
+        )}
+
+        {(!post.trashed || hasVersions || hasReferences) && (
+          <section aria-labelledby="a03-do-title">
+            <h2 id="a03-do-title" className="section-title">
+              이 글로 할 수 있는 일
+            </h2>
+            <ul className="a03-do">
+              {hasVersions && <Do icon={<Icon name="history" />} title="버전 기록" hint="예전 내용을 보고 되돌립니다" to={`/posts/${post.id}/versions`} />}
+              {hasReferences && <Do icon={<Icon name="reference" />} title="참고 자료" hint="이 글에 연결한 자료를 봅니다" to={`/posts/${post.id}/references`} />}
+              {!post.trashed && (
+                <>
+                  <Do icon={<Icon name="posts" />} title="복제하기" hint="같은 내용의 새 글을 만듭니다" disabled={busy} onClick={() => void duplicate()} />
+                  <Do
+                    icon={<Icon name="category" />}
+                    title={post.archived ? '보관 해제' : '보관하기'}
+                    hint={post.archived ? '기본 목록에 다시 보입니다' : '기본 목록에서 숨깁니다'}
+                    disabled={busy}
+                    onClick={() => void flag({ archived: !post.archived }, post.archived ? '보관을 해제했습니다.' : '보관했습니다. 기본 목록에서 숨겨집니다.')}
+                  />
+                  <Do icon={<Glyph name="trash" size={20} />} title="휴지통으로 이동" hint="언제든 복원할 수 있습니다" disabled={busy} onClick={() => setConfirmDelete(true)} />
+                </>
+              )}
+            </ul>
+          </section>
+        )}
+      </div>
 
       {confirmDelete && (
         <ConfirmDialog
@@ -271,6 +309,50 @@ export default function PostDetailPage() {
         </ConfirmDialog>
       )}
     </div>
+  )
+}
+
+/** What the post needs next, in words, and which button leads there. */
+function whereItStands(post: Post): { title: string; text: string; next: 'edit' | 'publish' | null } {
+  if (post.trashed) {
+    return { title: '이 글은 휴지통에 있습니다', text: `${post.trashed_at ? `${formatDayTime(post.trashed_at)}에 옮겼습니다. ` : ''}복원하기 전에는 수정할 수 없습니다.`, next: null }
+  }
+  if (post.published_revision !== null && post.published_revision !== post.revision) {
+    return { title: '발행한 뒤 내용을 고쳤습니다', text: 'GitHub에는 고치기 전 내용이 있습니다. 다시 발행하면 지금 내용으로 바뀝니다.', next: 'publish' }
+  }
+  if (post.published_revision !== null) return { title: '지금 내용이 발행되어 있습니다', text: '내용을 고치면 다시 발행해야 GitHub에도 반영됩니다.', next: 'edit' }
+  if (post.editing_state === 'DRAFT') return { title: '아직 쓰고 있는 글입니다', text: '다 쓰면 GitHub로 발행할 수 있습니다.', next: 'edit' }
+  return { title: '아직 발행하지 않은 글입니다', text: '발행하면 GitHub 저장소에 올라갑니다.', next: 'publish' }
+}
+
+type DoProps = { icon: ReactNode; title: string; hint: string } & ({ to: string } | { onClick: () => void; disabled: boolean })
+
+/** One thing to do with the post: the title is the name, the hint its description. */
+function Do(props: DoProps) {
+  const hintId = useId()
+  const inside = (
+    <>
+      {props.icon}
+      <span>
+        <strong>{props.title}</strong>
+        <span id={hintId} className="hint">
+          {props.hint}
+        </span>
+      </span>
+    </>
+  )
+  return (
+    <li>
+      {'to' in props ? (
+        <Link to={props.to} aria-label={props.title} aria-describedby={hintId}>
+          {inside}
+        </Link>
+      ) : (
+        <button type="button" aria-label={props.title} aria-describedby={hintId} disabled={props.disabled} onClick={props.onClick}>
+          {inside}
+        </button>
+      )}
+    </li>
   )
 }
 
@@ -328,16 +410,16 @@ function MetaForm({
   }
 
   return (
-    <form className="card form a03-section a03-meta-form" onSubmit={(e) => void submit(e)} aria-label="글 정보 수정">
+    <form className="card form a03-meta-form" onSubmit={(e) => void submit(e)} aria-label="글 정보 수정">
       <h2 className="card-title">글 정보 수정</h2>
       <div className="field">
         <label htmlFor="a03-m-title">제목</label>
         <input id="a03-m-title" ref={firstRef} type="text" maxLength={250} value={title} onChange={(e) => setTitle(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="a03-m-slug">슬러그 (글의 고유 주소 이름)</label>
+        <label htmlFor="a03-m-slug">주소 이름 (슬러그)</label>
         <input id="a03-m-slug" type="text" maxLength={80} value={slug} onChange={(e) => setSlug(e.target.value)} />
-        <p className="hint">제목을 바꿔도 슬러그는 자동으로 바뀌지 않습니다.</p>
+        <p className="hint">제목을 바꿔도 주소 이름은 그대로 있습니다.</p>
       </div>
       <div className="field">
         <label htmlFor="a03-m-cat">분류</label>
@@ -372,7 +454,7 @@ function MetaForm({
           </div>
         )}
       </fieldset>
-      <p className="hint">제목·슬러그·분류·태그를 바꾸면 수정본 번호가 하나 올라갑니다.</p>
+      <p className="hint">제목·주소 이름·분류·태그를 바꾸면 수정본 번호가 하나 올라갑니다.</p>
       {error && (
         <p className="field-error" role="alert">
           {error}
