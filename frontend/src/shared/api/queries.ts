@@ -13,6 +13,7 @@ export const queryKeys = {
   // Under the A03 root so every A03 post mutation (which invalidates ['a03']) refreshes the sidebar list too.
   recentPosts: ['a03', 'posts', 'recent'] as const,
   dashboard: ['a03', 'dashboard'] as const,
+  categories: ['a03', 'categories'] as const,
 }
 
 export function isAuthRequired(err: unknown): boolean {
@@ -91,6 +92,26 @@ export function useDashboard() {
   return useQuery({
     queryKey: queryKeys.dashboard,
     queryFn: async ({ signal }) => (await apiFetch<components['schemas']['Dashboard']>('/dashboard', { signal })).data,
+  })
+}
+
+type CategoryPage = components['schemas']['CategoryPage']
+
+/** Every category (cursor pages of 100, at most 30 pages). */
+export function useCategories() {
+  return useQuery({
+    queryKey: queryKeys.categories,
+    queryFn: async ({ signal }) => {
+      const items: CategoryPage['items'] = []
+      let cursor: string | null = null
+      for (let i = 0; i < 30; i += 1) {
+        const page: CategoryPage = (await apiFetch<CategoryPage>(`/categories?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { signal })).data
+        items.push(...page.items)
+        cursor = page.next_cursor
+        if (!cursor) break
+      }
+      return items
+    },
   })
 }
 

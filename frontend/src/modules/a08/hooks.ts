@@ -1,21 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useRegistry } from '../../app/shell/contexts'
-import { getGraph, listCategories, listPostRelations, type GraphParams } from './api'
+import { getGraph, listPostRelations, type GraphParams } from './api'
+
+export { useCategories } from '../../shared/api/queries'
 
 export const a08Keys = {
   root: ['a08'] as const,
   graph: (params: GraphParams) => ['a08', 'graph', params] as const,
-  categories: ['a08', 'categories'] as const,
   relations: (postId: string) => ['a08', 'relations', postId] as const,
 }
 
 export function useGraph(params: GraphParams, enabled: boolean) {
   return useQuery({ queryKey: a08Keys.graph(params), queryFn: ({ signal }) => getGraph(params, signal), enabled })
-}
-
-export function useCategories() {
-  return useQuery({ queryKey: a08Keys.categories, queryFn: ({ signal }) => listCategories(signal) })
 }
 
 /** Editor route when A02 registered it, otherwise the post detail page (registry lookup only, no module import). */

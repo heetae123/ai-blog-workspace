@@ -6,7 +6,7 @@ import { createPreview, getPostHead, submitPublish, type PublishPreview, type Pu
 import { a07Keys, useHasRoute, usePublishStatus } from './hooks'
 import { PreviewView } from './PreviewView'
 import { StatusPanel } from './StatusPanel'
-import { a07Error, isCode, isNotFound, newKey } from './util'
+import { a07Error, isCode, isNotFound, newKey, savedAs } from './util'
 
 interface Draft {
   preview: PublishPreview
@@ -38,13 +38,11 @@ export function PostPublish({ postId, settings }: { postId: string; settings: Pu
       const kept = status.data
       return (
         <>
-          <section className="card a07-section" aria-labelledby="a07-post-title">
-            <h2 id="a07-post-title" className="card-title">
+          <section className="a07-post" aria-labelledby="a07-post-title">
+            <h2 id="a07-post-title" className="a07-over">
               삭제된 글의 발행물
             </h2>
-            <p className="text a07-wrap">
-              <strong>{kept.title.trim() === '' ? '제목 없음' : kept.title}</strong>
-            </p>
+            <p className="a07-post-title">{kept.title.trim() === '' ? '제목 없음' : kept.title}</p>
             <p className="hint">글은 영구 삭제되어 새로 발행할 수 없습니다. 아래에서 저장소에 남은 발행물을 확인하고 철회할 수 있습니다.</p>
             <div className="actions a07-actions">
               <Link className="btn btn-quiet" to="/publish/history">
@@ -122,37 +120,38 @@ export function PostPublish({ postId, settings }: { postId: string; settings: Pu
   const canBuild = connected && active !== null && !trashed && !building && !publishing
 
   return (
-    <>
-      <section className="card a07-section" aria-labelledby="a07-post-title">
-        <h2 id="a07-post-title" className="card-title">
+    <div className={`a07-work${draft ? ' has-preview' : ''}`}>
+      <section className="a07-post" aria-labelledby="a07-post-title">
+        <h2 id="a07-post-title" className="a07-over">
           발행할 글
         </h2>
-        <p className="text a07-wrap">
-          <strong>{title}</strong> · 현재 수정본 {p.revision}
-        </p>
+        <p className="a07-post-title">{title}</p>
+        <p className="hint">지금 내용: {savedAs(p.revision)}</p>
         {trashed && <p className="field-error">휴지통에 있는 글은 발행할 수 없습니다. 글을 먼저 복원해 주세요.</p>}
         {p.revision < 1 && <p className="field-error">저장된 내용이 없는 글은 발행할 수 없습니다.</p>}
-        {active === null && <p className="text">발행 대상이 아직 없습니다. 아래 ‘발행 대상 설정’에서 저장소를 먼저 저장해 주세요.</p>}
-        {active && <p className="hint a07-wrap">발행 대상: {active.owner}/{active.repo}@{active.branch}</p>}
+        {active === null && <p className="text">발행 대상이 아직 없습니다. 위에서 저장소를 먼저 저장해 주세요.</p>}
         {publishing && <p className="hint">발행 또는 철회 작업이 진행 중이라 새 미리보기를 만들 수 없습니다.</p>}
+        {!draft && canBuild && <p className="text">미리보기에서 올라갈 파일과 경고를 확인한 다음, 승인한 내용만 그대로 올라갑니다.</p>}
         {notice && (
           <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
             {notice.text} {notice.jobId && hasJob && <Link to={`/jobs/${notice.jobId}`}>작업 진행 보기</Link>}
           </Banner>
         )}
-        <div className="actions a07-actions">
-          <button type="button" className="btn" disabled={!canBuild || p.revision < 1} onClick={() => void build()}>
-            {building ? '미리보기를 만드는 중…' : draft ? '미리보기 다시 만들기' : '발행 미리보기 만들기'}
-          </button>
+        <div className="actions a07-post-actions">
           <Link className="btn btn-quiet" to={`/posts/${postId}`}>
             글로 돌아가기
           </Link>
+          <button type="button" className={draft ? 'btn btn-quiet' : 'btn'} disabled={!canBuild || p.revision < 1} onClick={() => void build()}>
+            {building ? '미리보기를 만드는 중…' : draft ? '미리보기 다시 만들기' : '발행 미리보기 만들기'}
+          </button>
         </div>
       </section>
       {draft && <PreviewView key={draft.preview.id} preview={draft.preview} busy={submitting} onPublish={() => void publish()} onDiscard={() => setDraft(null)} />}
-      {status.isPending && <LoadingState />}
-      {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
-      {status.data && <StatusPanel status={status.data} canWrite={connected} />}
-    </>
+      <div className="a07-state">
+        {status.isPending && <LoadingState />}
+        {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
+        {status.data && <StatusPanel status={status.data} canWrite={connected} />}
+      </div>
+    </div>
   )
 }

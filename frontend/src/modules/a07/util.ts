@@ -1,5 +1,6 @@
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
+import type { StatusKind } from '../../shared/ui/Status'
 import type { PublishEvent, PublishPreview, PublishStatus, PublishSummary } from './api'
 
 type Conn = PublishSummary['connection_status']
@@ -77,6 +78,9 @@ export function formatSize(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`
 }
 
+/** A revision number in words: which save of the post it was. */
+export const savedAs = (revision: number | null) => (revision === null ? '없음' : `${revision}번째 저장`)
+
 export const shortSha = (sha: string | null) => (sha ? sha.slice(0, 7) : '없음')
 
 export const CONNECTION_LABEL: Record<Conn, string> = {
@@ -85,12 +89,14 @@ export const CONNECTION_LABEL: Record<Conn, string> = {
   ERROR: '일시적인 오류',
   NOT_CONNECTED: '연결 안 됨',
 }
-export const CONNECTION_BADGE: Record<Conn, string> = {
-  CONNECTED: 'badge-ok',
-  REAUTH_REQUIRED: 'badge-warn',
-  ERROR: 'badge-error',
-  NOT_CONNECTED: 'badge-muted',
+export const CONNECTION_KIND: Record<Conn, StatusKind> = {
+  CONNECTED: 'ok',
+  REAUTH_REQUIRED: 'warn',
+  ERROR: 'error',
+  NOT_CONNECTED: 'muted',
 }
+
+export const MODE_SHORT = { DIRECT: '바로 반영', PR: '검토 후 반영' } as const
 
 export const MODE_LABEL = { DIRECT: '바로 반영(브랜치에 직접 커밋)', PR: '검토 후 반영(Pull Request)' } as const
 
@@ -104,15 +110,15 @@ export const STATE_LABEL: Record<PublishStatus['state'], string> = {
   REVIEW_REQUIRED: '확인 필요',
   UNPUBLISHED: '철회됨',
 }
-export const STATE_BADGE: Record<PublishStatus['state'], string> = {
-  NOT_PUBLISHED: 'badge-muted',
-  PUBLISHING: 'badge-muted',
-  PR_OPEN: 'badge-warn',
-  PR_CLOSED: 'badge-warn',
-  PUBLISHED: 'badge-ok',
-  FAILED: 'badge-error',
-  REVIEW_REQUIRED: 'badge-warn',
-  UNPUBLISHED: 'badge-muted',
+export const STATE_KIND: Record<PublishStatus['state'], StatusKind> = {
+  NOT_PUBLISHED: 'muted',
+  PUBLISHING: 'run',
+  PR_OPEN: 'warn',
+  PR_CLOSED: 'warn',
+  PUBLISHED: 'ok',
+  FAILED: 'error',
+  REVIEW_REQUIRED: 'warn',
+  UNPUBLISHED: 'muted',
 }
 
 export const STATE_HELP: Record<PublishStatus['state'], string> = {
@@ -144,16 +150,16 @@ export const OUTCOME_LABEL: Record<PublishEvent['outcome'], string> = {
   EXTERNAL_REMOVED: 'GitHub에서 직접 삭제됨',
   EXTERNAL_MODIFIED: 'GitHub에서 직접 수정됨',
 }
-export const OUTCOME_BADGE: Record<PublishEvent['outcome'], string> = {
-  PUBLISHED: 'badge-ok',
-  PR_OPENED: 'badge-warn',
-  PR_MERGED: 'badge-ok',
-  PR_CLOSED: 'badge-warn',
-  UNPUBLISHED: 'badge-muted',
-  FAILED: 'badge-error',
-  CANCELLED: 'badge-muted',
-  EXTERNAL_REMOVED: 'badge-warn',
-  EXTERNAL_MODIFIED: 'badge-warn',
+export const OUTCOME_KIND: Record<PublishEvent['outcome'], StatusKind> = {
+  PUBLISHED: 'ok',
+  PR_OPENED: 'warn',
+  PR_MERGED: 'ok',
+  PR_CLOSED: 'warn',
+  UNPUBLISHED: 'muted',
+  FAILED: 'error',
+  CANCELLED: 'muted',
+  EXTERNAL_REMOVED: 'warn',
+  EXTERNAL_MODIFIED: 'warn',
 }
 export const OPERATION_LABEL: Record<PublishEvent['operation'], string> = { PUBLISH: '발행', UNPUBLISH: '철회' }
 

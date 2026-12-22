@@ -1,9 +1,12 @@
-import { Link, useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { ConnectionNotice } from './ConnectionNotice'
 import { useSettings } from './hooks'
 import { PostPublish } from './PostPublish'
+import { PublishPicker } from './PublishPicker'
 import { SettingsPanel } from './SettingsPanel'
+import { Steps } from './Steps'
 import { PublishSummaryCard } from './SummaryCard'
 import './a07.css'
 
@@ -14,13 +17,12 @@ export default function GithubPage() {
   const raw = params.get('post_id')
   const postId = raw && UUID_RE.test(raw) ? raw : null
   const settings = useSettings()
+  const { hash } = useLocation()
+  const [changing, setChanging] = useState(false)
 
   return (
     <div className="page">
       <h1 className="page-title">GitHub 발행</h1>
-      <p className="text page-lead">
-        글을 내 GitHub 저장소에 Markdown 파일로 올립니다. 발행 전에 미리보기로 올라갈 파일과 경고를 확인하고, 승인한 내용만 그대로 올라갑니다.
-      </p>
       {raw && !postId && (
         <ErrorState
           message="글 주소가 올바르지 않습니다."
@@ -45,13 +47,31 @@ export default function GithubPage() {
       )}
       {settings.data && (
         <>
+          <Steps
+            settings={settings.data}
+            last={postId ? '지금 할 단계' : '발행할 글을 골라 주세요'}
+            repoAction={
+              postId && settings.data.active ? (
+                <button type="button" className="btn btn-link" aria-expanded={changing} aria-label={changing ? '저장소 설정 닫기' : '저장소 바꾸기'} onClick={() => setChanging(!changing)}>
+                  {changing ? '닫기' : '바꾸기'}
+                </button>
+              ) : undefined
+            }
+          />
           <ConnectionNotice status={settings.data.connection_status} />
-          {postId ? <PostPublish postId={postId} settings={settings.data} /> : <PublishSummaryCard />}
-          <SettingsPanel settings={settings.data} />
-          {!postId && (
-            <p className="hint">
-              글을 발행하려면 <Link to="/posts">게시글 목록</Link>에서 글을 열어 ‘발행’을 선택하세요.
-            </p>
+          {postId ? (
+            <>
+              {(changing || settings.data.active === null) && <SettingsPanel settings={settings.data} />}
+              <PostPublish key={postId} postId={postId} settings={settings.data} />
+            </>
+          ) : (
+            <>
+              <div className={`a07-cols${settings.data.active ? ' is-set' : ''}`}>
+                <SettingsPanel settings={settings.data} />
+                <PublishPicker />
+              </div>
+              <PublishSummaryCard open={hash === '#status'} />
+            </>
           )}
         </>
       )}

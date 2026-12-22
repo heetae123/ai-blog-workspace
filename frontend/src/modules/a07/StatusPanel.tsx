@@ -3,10 +3,12 @@ import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDateTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner } from '../../shared/ui/StateViews'
+import { Status } from '../../shared/ui/Status'
 import { getRemote, refreshStatus, submitUnpublish, type PublishRemoteFile, type PublishStatus } from './api'
 import { a07Keys, useHasRoute } from './hooks'
-import { a07Error, formatSize, isCode, newKey, REMOTE_STATE_LABEL, safeHttpsUrl, shortSha, STATE_BADGE, STATE_HELP, STATE_LABEL } from './util'
+import { a07Error, formatSize, isCode, newKey, REMOTE_STATE_LABEL, safeHttpsUrl, savedAs, shortSha, STATE_KIND, STATE_HELP, STATE_LABEL } from './util'
 
 const TEN_MIN = 10 * 60 * 1000
 
@@ -97,20 +99,57 @@ export function StatusPanel({ status: s, canWrite }: Props) {
   const showRemoteWarn = s.remote_state === 'MODIFIED' || s.remote_state === 'MISSING'
 
   return (
-    <section className="card a07-section" aria-labelledby="a07-status-title">
-      <h2 id="a07-status-title" className="card-title">
-        발행 상태 <span className={`badge ${STATE_BADGE[s.state]}`}>{STATE_LABEL[s.state]}</span>
-      </h2>
+    <section className="a07-status" aria-labelledby="a07-status-title">
+      <div className="a07-status-line">
+        <h2 id="a07-status-title" className="a07-h2">
+          발행 상태 <Status kind={STATE_KIND[s.state]}>{STATE_LABEL[s.state]}</Status>
+        </h2>
+        <div className="actions">
+          <button type="button" className="btn btn-link" disabled={busy || !canRefresh} onClick={() => void refresh()}>
+            {busy ? '확인하는 중…' : '상태 새로고침'}
+          </button>
+          {s.path !== null && s.destination_id && (
+            <button type="button" className="btn btn-link" disabled={remoteBusy} onClick={() => void loadRemote()}>
+              {remoteBusy ? '불러오는 중…' : 'GitHub의 현재 파일 보기'}
+            </button>
+          )}
+          <Link className="btn btn-link" to="/publish/github#status">
+            전체 발행 현황
+          </Link>
+          {canUnpublish && (
+            <button type="button" className="btn btn-quiet a07-withdraw" disabled={busy} onClick={() => setConfirming(true)}>
+              발행 철회
+            </button>
+          )}
+        </div>
+      </div>
       <p className="text">{STATE_HELP[s.state]}</p>
       {s.outdated && s.state !== 'NOT_PUBLISHED' && (
         <p className="text">
-          <span className="badge badge-warn">발행 후 수정됨</span> 글을 발행한 뒤 다시 수정했습니다. 최신 내용을 올리려면 다시 발행해 주세요.
+          <Status kind="warn">발행 후 수정됨</Status> 글을 발행한 뒤 다시 수정했습니다. 최신 내용을 올리려면 다시 발행해 주세요.
         </p>
       )}
       {!s.post_exists && <p className="hint">이 글은 영구 삭제되었습니다. 발행 기록만 남아 있으며, 저장소의 파일은 철회할 때만 지워집니다.</p>}
       {showRemoteWarn && (
         <p className="text" role="status">
-          <span className="badge badge-warn">{REMOTE_STATE_LABEL[s.remote_state]}</span> 저장소의 파일이 이 서비스가 올린 내용과 다릅니다. 다음 발행 때 확인을 요청합니다.
+          <Status kind="warn">{REMOTE_STATE_LABEL[s.remote_state]}</Status> 저장소의 파일이 이 서비스가 올린 내용과 다릅니다. 다음 발행 때 확인을 요청합니다.
+        </p>
+      )}
+      {(s.pr_number !== null || (s.job_id && hasJob)) && (
+        <p className="a07-links">
+          {s.pr_number !== null && (
+            <span>
+              Pull Request{' '}
+              {prLink ? (
+                <a href={prLink} target="_blank" rel="noreferrer noopener">
+                  #{s.pr_number} 열기 (새 창)
+                </a>
+              ) : (
+                `#${s.pr_number}`
+              )}
+            </span>
+          )}
+          {s.job_id && hasJob && <Link to={`/jobs/${s.job_id}`}>마지막 작업 보기</Link>}
         </p>
       )}
       {notice && (
@@ -118,18 +157,18 @@ export function StatusPanel({ status: s, canWrite }: Props) {
           {notice.text} {notice.jobId && hasJob && <Link to={`/jobs/${notice.jobId}`}>작업 진행 보기</Link>}
         </Banner>
       )}
-      <dl className="rows a07-rows">
-        <div className="row">
-          <dt>저장소에 올라간 수정본</dt>
-          <dd>{s.published_revision === null ? '없음' : s.published_revision}</dd>
-        </div>
-        <div className="row">
-          <dt>마지막으로 요청한 수정본</dt>
-          <dd>{s.revision === null ? '없음' : s.revision}</dd>
-        </div>
-        <div className="row">
+      <details className="a07-fold">
+        <summary>
+          <span className="a07-fold-name">발행 상태 자세히</span>
+          <Glyph name="chevron-down" />
+        </summary>
+        <dl className="a07-facts">
+          <dt>저장소에 올라간 내용</dt>
+          <dd>{savedAs(s.published_revision)}</dd>
+          <dt>마지막으로 요청한 내용</dt>
+          <dd>{savedAs(s.revision)}</dd>
           <dt>파일 경로</dt>
-          <dd className="a07-wrap">
+          <dd>
             {s.path === null ? '아직 없음' : fileLink ? (
               <a href={fileLink} target="_blank" rel="noreferrer noopener">
                 {s.path}
@@ -138,60 +177,20 @@ export function StatusPanel({ status: s, canWrite }: Props) {
               s.path
             )}
           </dd>
-        </div>
-        <div className="row">
-          <dt>커밋</dt>
+          <dt>변경 기록(커밋)</dt>
           <dd>{shortSha(s.commit_sha)}</dd>
-        </div>
-        {s.pr_number !== null && (
-          <div className="row">
-            <dt>Pull Request</dt>
-            <dd>
-              {prLink ? (
-                <a href={prLink} target="_blank" rel="noreferrer noopener">
-                  #{s.pr_number} 열기 (새 창)
-                </a>
-              ) : (
-                `#${s.pr_number}`
-              )}
-            </dd>
-          </div>
-        )}
-        <div className="row">
           <dt>저장소 파일 확인</dt>
           <dd>{REMOTE_STATE_LABEL[s.remote_state]}</dd>
-        </div>
-        <div className="row">
           <dt>마지막 GitHub 확인</dt>
           <dd>{formatDateTime(s.last_checked_at)}</dd>
-        </div>
-        {s.other_destination_ids.length > 0 && (
-          <div className="row">
-            <dt>다른 저장소의 발행물</dt>
-            <dd>{s.other_destination_ids.length}곳에 남아 있음</dd>
-          </div>
-        )}
-      </dl>
-      {s.job_id && hasJob && (
-        <p className="hint">
-          <Link to={`/jobs/${s.job_id}`}>마지막 작업 보기</Link>
-        </p>
-      )}
-      <div className="actions a07-actions">
-        <button type="button" className="btn btn-quiet" disabled={busy || !canRefresh} onClick={() => void refresh()}>
-          {busy ? '확인하는 중…' : '상태 새로고침'}
-        </button>
-        {s.path !== null && s.destination_id && (
-          <button type="button" className="btn btn-quiet" disabled={remoteBusy} onClick={() => void loadRemote()}>
-            {remoteBusy ? '불러오는 중…' : 'GitHub의 현재 파일 보기'}
-          </button>
-        )}
-        {canUnpublish && (
-          <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirming(true)}>
-            발행 철회
-          </button>
-        )}
-      </div>
+          {s.other_destination_ids.length > 0 && (
+            <>
+              <dt>다른 저장소의 발행물</dt>
+              <dd>{s.other_destination_ids.length}곳에 남아 있음</dd>
+            </>
+          )}
+        </dl>
+      </details>
       {remoteError && (
         <p className="field-error" role="alert">
           {remoteError}

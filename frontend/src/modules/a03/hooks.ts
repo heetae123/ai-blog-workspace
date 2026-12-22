@@ -1,16 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { useRegistry } from '../../app/shell/contexts'
-import { listCategories, listTags, type Post } from './api'
+import { listTags, type Post } from './api'
+import { queryKeys } from '../../shared/api/queries'
+
+export { useCategories } from '../../shared/api/queries'
 
 export const a03Keys = {
   root: ['a03'] as const,
-  categories: ['a03', 'categories'] as const,
+  categories: queryKeys.categories,
   tags: ['a03', 'tags'] as const,
-}
-
-export function useCategories() {
-  return useQuery({ queryKey: a03Keys.categories, queryFn: ({ signal }) => listCategories(signal) })
 }
 
 export function useTags() {

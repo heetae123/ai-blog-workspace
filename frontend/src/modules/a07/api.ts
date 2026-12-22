@@ -62,6 +62,14 @@ export async function getRemote(postId: string, destinationId?: string, signal?:
   return (await apiFetch<PublishRemoteFile>(`/publish/remote?${sp.toString()}`, { signal, timeoutMs: SLOW_TIMEOUT_MS })).data
 }
 
+/** Posts to choose from on the publish screen, newest change first. */
+export async function listPosts(opts: { q?: string; cursor?: string }, signal?: AbortSignal): Promise<S['PostPage']> {
+  const sp = new URLSearchParams({ limit: '6' })
+  if (opts.q) sp.set('q', opts.q)
+  if (opts.cursor) sp.set('cursor', opts.cursor)
+  return (await apiFetch<S['PostPage']>(`/posts?${sp.toString()}`, { signal })).data
+}
+
 export async function getPostHead(id: string, signal?: AbortSignal): Promise<Post> {
   return (await apiFetch<Post>(`/posts/${enc(id)}`, { signal })).data
 }

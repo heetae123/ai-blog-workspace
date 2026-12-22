@@ -88,7 +88,6 @@ async function fetchAll<T>(path: string, signal?: AbortSignal): Promise<T[]> {
   return items
 }
 
-export const listCategories = (signal?: AbortSignal) => fetchAll<Category>('/categories', signal)
 export const listTags = (signal?: AbortSignal) => fetchAll<Tag>('/tags', signal)
 
 export async function createCategory(body: { name: string; parent_id?: string | null }): Promise<Category> {
