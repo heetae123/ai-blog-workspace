@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/core'
 import { blockCount } from './blocks'
 import { useAuth } from '../../app/shell/contexts'
@@ -58,4 +58,24 @@ export function useBlockCount(editor: Editor | null): number {
     [editor],
   )
   return useSyncExternalStore(subscribe, () => (editor ? blockCount(editor) : 0))
+}
+
+/** wide = labelled buttons beside the block, mid = icon buttons, compact = phone layout (sheets). */
+export type WidthMode = 'wide' | 'mid' | 'compact'
+
+/** Layout by the width the editor really has (menu and right panel take their share), not by the window. */
+export function useWidthMode(el: HTMLElement | null): WidthMode {
+  const [mode, setMode] = useState<WidthMode>('wide')
+  useLayoutEffect(() => {
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const apply = () => {
+      const w = el.clientWidth
+      if (w > 0) setMode(w >= 1006 ? 'wide' : w >= 720 ? 'mid' : 'compact')
+    }
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return mode
 }

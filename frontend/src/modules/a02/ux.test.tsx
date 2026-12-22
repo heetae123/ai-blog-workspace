@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorBody, loggedInApi, renderApp, SIDEBAR_RECENT_KEY } from '../../test/harness'
@@ -66,9 +66,7 @@ describe('A02 editor UX phase 1', () => {
     const reason = screen.getByText('본문을 쓰고 저장하면 발행할 수 있습니다.')
     expect(publish.getAttribute('aria-describedby')).toBe(reason.id)
     expect(screen.queryByLabelText('분류')).toBeNull()
-    // The hint lives in the 분류·태그 panel, opened from the ⋯ menu.
-    await clickMenuItem(userEvent.setup(), '분류·태그')
-    expect(screen.getByText('저장하면 분류와 태그를 정할 수 있습니다.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: '태그 추가' })).toBeNull()
   })
 
   it('pressing the disabled 발행 says why in the message banner', async () => {
@@ -113,7 +111,7 @@ describe('A02 editor UX phase 1', () => {
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByLabelText('제목')
-    await clickMenuItem(user, '분류·태그')
+    // Under the title, without opening anything.
     const select = await screen.findByLabelText('분류')
     await waitFor(() => expect(select).not.toBeDisabled())
     expect(screen.getByRole('option', { name: '분류 없음' })).toBeInTheDocument()
@@ -131,7 +129,7 @@ describe('A02 editor UX phase 1', () => {
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByLabelText('제목')
-    await clickMenuItem(user, '분류·태그')
+    await user.click(screen.getByRole('button', { name: '태그 추가' }))
     const box = await screen.findByRole('checkbox', { name: '여행' })
     await user.click(box)
     await waitFor(() => expect(d.api.count(`PATCH /posts/${POST_ID}`)).toBeGreaterThanOrEqual(1))
@@ -148,7 +146,7 @@ describe('A02 editor UX phase 1', () => {
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByLabelText('제목')
-    await clickMenuItem(user, '분류·태그')
+    await user.click(screen.getByRole('button', { name: '태그 추가' }))
     await screen.findByRole('checkbox', { name: '여행' })
     await user.type(screen.getByLabelText('새 태그'), '맛집')
     await user.click(screen.getByRole('button', { name: '새 태그 만들기' }))
@@ -196,7 +194,7 @@ describe('편집 화면 상단 바의 ⋯ 메뉴', () => {
     await openMoreMenu(user)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const names = screen.getAllByRole('menuitem').map((el) => el.textContent)
-    expect(names).toEqual(['Markdown 원문', '분류·태그', '글 정보', '중요 버전으로 지정', 'Markdown 내보내기', '지금 저장', '글 상세 보기'])
+    expect(names).toEqual(['Markdown 원문', '중요 버전으로 지정', 'Markdown 내보내기', '지금 저장', '글 상세 보기'])
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).toBeNull()
     expect(button).toHaveAttribute('aria-expanded', 'false')
@@ -224,15 +222,27 @@ describe('편집 화면 상단 바의 ⋯ 메뉴', () => {
     expect(screen.getByRole('button', { name: '편집으로' })).toBeInTheDocument()
   })
 
-  it('"글 정보" opens the shell panel (closed at first, no generic open row)', async () => {
+  it('the 글 정보 button opens and closes the shell panel (closed at first, no generic open row)', async () => {
     api()
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
     await screen.findByLabelText('제목')
     expect(screen.queryByRole('button', { name: '글 정보 열기' })).toBeNull()
     expect(screen.queryByRole('complementary')).toBeNull()
-    await clickMenuItem(user, '글 정보')
-    expect(await screen.findByRole('complementary')).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: '글 정보' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await user.click(button)
+    const panel = await screen.findByRole('complementary')
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    // What the ⋯ menu does is offered here by name too.
+    await user.click(await within(panel).findByRole('button', { name: 'Markdown 원문 보기' }))
+    expect(await screen.findByLabelText('Markdown 원문')).toBeInTheDocument()
+    await user.click(await within(panel).findByRole('button', { name: '블록 편집으로 돌아가기' }))
+    await user.click(within(panel).getByRole('button', { name: '중요 버전으로 지정' }))
+    expect(screen.getByRole('dialog', { name: '중요 버전으로 지정' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(button)
+    expect(screen.queryByRole('complementary')).toBeNull()
   })
 
   it('a locked post keeps the old unavailable rules (aria-disabled, focusable, inert)', async () => {
@@ -292,16 +302,25 @@ describe('편집 화면 상단 바의 ⋯ 메뉴', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/posts/${POST_ID}`))
   })
 
-  it('the 분류·태그 item shows its open state and moves focus into the panel', async () => {
-    api()
+  it('chosen tags show under the title and can be taken off there; Esc closes the tag list', async () => {
+    const d = api({ [`GET /posts/${POST_ID}`]: { body: postFixture({ tag_ids: [TAG_A] }) }, [`PATCH /posts/${POST_ID}`]: { body: postFixture({ tag_ids: [] }) } })
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const user = userEvent.setup()
-    await screen.findByLabelText('제목')
-    await clickMenuItem(user, '분류·태그')
-    await openMoreMenu(user)
-    expect(screen.getByRole('menuitem', { name: '분류·태그 닫기' })).toBeInTheDocument()
+    const add = await screen.findByRole('button', { name: '태그 추가' })
+    await user.click(add)
+    await user.click(await screen.findByLabelText('새 태그'))
     await user.keyboard('{Escape}')
-    await waitFor(() => expect(document.querySelector('.a02-metapanel')!.contains(document.activeElement) || document.activeElement === screen.getByRole('button', { name: '더 보기' })).toBe(true))
+    expect(screen.queryByLabelText('새 태그')).toBeNull()
+    expect(add).toHaveFocus()
+    await user.click(await screen.findByRole('button', { name: '여행 태그 빼기' }))
+    await waitFor(() => expect(d.api.last(`PATCH /posts/${POST_ID}`)?.body).toEqual({ tag_ids: [] }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '여행 태그 빼기' })).toBeNull())
+  })
+
+  it('a category is shown with its parents', async () => {
+    api({ 'GET /categories': { body: { items: [cat(CAT_A, 'RAG 연구'), { ...cat(TAG_A, '임베딩'), parent_id: CAT_A }], next_cursor: null } } })
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    expect(await screen.findByRole('option', { name: 'RAG 연구 › 임베딩' })).toBeInTheDocument()
   })
 
   it('the view pill: 미리보기 in blocks and Markdown, 편집으로 goes back to the mode it came from', async () => {
@@ -335,48 +354,46 @@ describe('사이드바 최근 글과 저장', () => {
 })
 
 describe('빈 새 글 화면', () => {
-  it('shows the heading, puts the caret in the composer and offers quick buttons', async () => {
+  it('asks what to write, puts the caret in the composer and offers other ways to start', async () => {
     installDraftApi(loggedInApi())
     renderApp({ path: '/posts/new' })
     const box = await screen.findByRole('combobox', { name: '블록 입력' })
     expect(screen.getByTestId('a02-empty-guide')).toHaveTextContent('무엇을 쓸까요?')
+    expect(screen.getByTestId('a02-empty-guide')).toHaveTextContent('한 문단씩 쓰고 Enter를 누르세요.')
     await waitFor(() => expect(box).toHaveFocus())
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '/h2 소제목' }))
-    await waitFor(() => expect(box).toHaveValue('/h2 '))
-    // The composer takes focus on the next animation frame (focusEnd), so wait for it.
-    await waitFor(() => expect(box).toHaveFocus())
+    const starts = within(screen.getByRole('group', { name: '다른 방법으로 시작' }))
+    expect(starts.getByRole('link', { name: 'Markdown 파일 가져오기' })).toHaveAttribute('href', '/posts/import')
+    expect(starts.getByRole('link', { name: '쓰던 글 보기' })).toHaveAttribute('href', '/posts/drafts')
   })
 
-  it('the quick buttons put /py and /수식 in the input; 이미지 opens the file picker; a typed draft is kept', async () => {
+  it('파일 opens the file picker', async () => {
     installDraftApi(loggedInApi())
     renderApp({ path: '/posts/new' })
-    const box = await screen.findByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '/py 코드' }))
-    await waitFor(() => expect(box).toHaveValue('/py '))
-    await user.clear(box)
-    await user.click(screen.getByRole('button', { name: '/수식 수식' }))
-    await waitFor(() => expect(box).toHaveValue('/수식 '))
-    const input = screen.getByTestId('a02-file-input')
-    const click = vi.spyOn(input, 'click')
-    await user.click(screen.getByRole('button', { name: '이미지' }))
+    await screen.findByRole('combobox', { name: '블록 입력' })
+    const click = vi.spyOn(screen.getByTestId('a02-file-input'), 'click')
+    await userEvent.setup().click(screen.getByRole('button', { name: '파일 첨부' }))
     expect(click).toHaveBeenCalled()
-    // A draft that is already typed is not overwritten.
-    await user.clear(box)
-    await user.type(box, '쓰던 글')
-    await user.click(screen.getByRole('button', { name: '/h2 소제목' }))
-    expect(box).toHaveValue('쓰던 글')
   })
 
-  it('the quick buttons go away with the first block, and the composer is the same element', async () => {
+  it('the guide goes away with the first block, and the composer is the same element', async () => {
     installDraftApi(loggedInApi())
     renderApp({ path: '/posts/new' })
     const box = await screen.findByRole('combobox', { name: '블록 입력' })
     const user = userEvent.setup()
     await user.type(box, '첫 블록{Enter}')
     await waitFor(() => expect(screen.queryByTestId('a02-empty-guide')).toBeNull())
-    expect(screen.queryByRole('button', { name: '/h2 소제목' })).toBeNull()
+    expect(screen.queryByRole('group', { name: '다른 방법으로 시작' })).toBeNull()
     expect(screen.getByRole('combobox', { name: '블록 입력' })).toBe(box)
+  })
+
+  it('Enter in the title goes on to the composer and never writes a line break', async () => {
+    api()
+    renderApp({ path: `/posts/${POST_ID}/edit` })
+    const title = await screen.findByLabelText('제목')
+    const user = userEvent.setup()
+    await user.click(title)
+    await user.keyboard('{Enter}')
+    expect(title).toHaveValue('첫 글')
+    expect(screen.getByRole('combobox', { name: '블록 입력' })).toHaveFocus()
   })
 })

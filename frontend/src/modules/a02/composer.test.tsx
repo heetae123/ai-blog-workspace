@@ -3,7 +3,6 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loggedInApi, renderApp } from '../../test/harness'
-import { COMPOSER_HINT } from './labels'
 import { MemoryRecoveryStore, setRecoveryStoreOverride } from './recovery'
 import { ASSET_ID, clickMenuItem, installDraftApi, POST_ID, postFixture, snapshotFixture } from './testkit'
 
@@ -56,8 +55,9 @@ describe('chat-style composer', () => {
     api()
     const { box } = await open()
     expect(blocks()).toEqual(['안녕'])
-    expect(screen.getAllByTestId('a02-block-number').map((n) => n.textContent)).toEqual(['#1'])
-    expect(screen.getByText(COMPOSER_HINT)).toBeInTheDocument()
+    expect(screen.getAllByTestId('a02-block-number').map((n) => n.textContent)).toEqual(['1'])
+    expect(screen.getByText(/명령 모두 보기/)).toBeInTheDocument()
+    expect(box).toHaveAttribute('placeholder', '여기에 쓰고 Enter를 누르면 2번 블록이 됩니다')
     expect(screen.getByRole('button', { name: '블록 추가' })).toBeInTheDocument()
     expect(box).toBeEnabled()
     // The stream itself cannot be typed into.
@@ -82,7 +82,7 @@ describe('chat-style composer', () => {
     expect(box).toHaveValue('')
     await saved(d, user)
     expect(lastPut(d)).toContain('새 문단입니다')
-    expect(screen.getAllByTestId('a02-block-number').map((n) => n.textContent)).toEqual(['#1', '#2'])
+    expect(screen.getAllByTestId('a02-block-number').map((n) => n.textContent)).toEqual(['1', '2'])
   })
 
   it('Markdown typed in the message becomes the matching block', async () => {
@@ -127,11 +127,11 @@ describe('chat-style composer', () => {
     await waitFor(() => expect(blocks()).toHaveLength(2))
     await user.type(box, '/수정 1{Enter}')
     expect(box).toHaveValue('안녕')
-    expect(screen.getByText('1번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+    expect(screen.getByText('1번 블록을 고치는 중')).toBeInTheDocument()
     await user.clear(box)
     await user.type(box, '고친 글{Enter}')
     await waitFor(() => expect(blocks()).toEqual(['고친 글', '둘째']))
-    expect(screen.queryByText(/수정 중/)).toBeNull()
+    expect(screen.queryByText(/고치는 중/)).toBeNull()
     await saved(d, user)
     expect(lastPut(d)).toContain('고친 글')
     expect(lastPut(d)).not.toContain('안녕')
@@ -144,7 +144,7 @@ describe('chat-style composer', () => {
     expect(box).toHaveValue('안녕')
     await user.keyboard('{Escape}')
     expect(box).toHaveValue('')
-    expect(screen.queryByText(/수정 중/)).toBeNull()
+    expect(screen.queryByText(/고치는 중/)).toBeNull()
     expect(blocks()).toEqual(['안녕'])
   })
 
@@ -155,7 +155,7 @@ describe('chat-style composer', () => {
     await waitFor(() => expect(blocks()).toHaveLength(2))
     await user.type(box, '{ArrowUp}')
     expect(box).toHaveValue('마지막')
-    expect(screen.getByText('2번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+    expect(screen.getByText('2번 블록을 고치는 중')).toBeInTheDocument()
   })
 
   it('/삭제 N deletes the block and offers undo', async () => {
@@ -166,7 +166,7 @@ describe('chat-style composer', () => {
     await user.type(box, '/삭제 2{Enter}')
     await waitFor(() => expect(blocks()).toEqual(['안녕']))
     expect(screen.getByText(/2번 블록을 삭제했습니다/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '되돌리기(Ctrl+Z)' }))
+    await user.click(screen.getByRole('button', { name: '되돌리기' }))
     await waitFor(() => expect(blocks()).toEqual(['안녕', '지울 글']))
   })
 
@@ -198,7 +198,7 @@ describe('chat-style composer', () => {
     await send(user, 'B')
     await waitFor(() => expect(blocks()).toHaveLength(2))
     await user.type(box, '/뒤에 1{Enter}')
-    expect(screen.getByText('1번 블록 뒤에 추가 · Esc 취소')).toBeInTheDocument()
+    expect(screen.getByText('1번 블록 뒤에 추가')).toBeInTheDocument()
     await user.type(box, '끼움{Enter}')
     await waitFor(() => expect(blocks()).toEqual(['안녕', '끼움', 'B']))
     expect(screen.queryByText(/뒤에 추가/)).toBeNull()
@@ -271,9 +271,9 @@ describe('chat-style composer', () => {
     const list = await screen.findByRole('listbox', { name: '명령' })
     expect(within(list).getAllByRole('option').length).toBeGreaterThanOrEqual(10)
     await user.type(box, '수')
-    expect(within(screen.getByRole('listbox', { name: '명령' })).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('/수정'), expect.stringContaining('/수식')])
+    expect(within(screen.getByRole('listbox', { name: '명령' })).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('/수식'), expect.stringContaining('/수정')])
     await user.keyboard('{ArrowDown}{Enter}')
-    expect(box).toHaveValue('/수식 ')
+    expect(box).toHaveValue('/수정 ')
     expect(screen.queryByRole('listbox')).toBeNull()
     await user.clear(box)
     await user.type(box, '/')
@@ -379,16 +379,16 @@ describe('chat-style composer', () => {
     await user.type(box, '{ArrowUp}')
     await user.keyboard('{Escape}')
     expect(box).toHaveValue('')
-    expect(screen.queryByText(/수정 중/)).toBeNull()
+    expect(screen.queryByText(/고치는 중/)).toBeNull()
     await user.type(box, '{ArrowUp}')
     await user.type(box, ' 고침')
     await user.keyboard('{Escape}')
     expect(box).toHaveValue('안녕 고침')
     expect(screen.getByText(/고친 내용이 있습니다/)).toBeInTheDocument()
-    expect(screen.getByText(/수정 중/)).toBeInTheDocument()
+    expect(screen.getByText(/고치는 중/)).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(box).toHaveValue('')
-    expect(screen.queryByText(/수정 중/)).toBeNull()
+    expect(screen.queryByText(/고치는 중/)).toBeNull()
   })
 
   it('the edit target follows the block: deleting an earlier block re-maps N', async () => {
@@ -398,11 +398,11 @@ describe('chat-style composer', () => {
     await send(user, 'C')
     await waitFor(() => expect(blocks()).toEqual(['안녕', 'B', 'C']))
     await user.type(box, '/수정 3{Enter}')
-    expect(screen.getByText('3번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+    expect(screen.getByText('3번 블록을 고치는 중')).toBeInTheDocument()
     await user.type(box, '{Alt>}{ArrowUp}{ArrowUp}{ArrowUp}{/Alt}')
     await user.click(await screen.findByRole('button', { name: '1번 블록 삭제' }))
     await waitFor(() => expect(blocks()).toEqual(['B', 'C']))
-    expect(screen.getByText('2번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+    expect(screen.getByText('2번 블록을 고치는 중')).toBeInTheDocument()
     expect(box).toHaveValue('C')
     await user.clear(box)
     await user.type(box, 'C2{Enter}')
@@ -419,7 +419,7 @@ describe('chat-style composer', () => {
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
     await user.click(await screen.findByRole('button', { name: '2번 블록 삭제' }))
     await waitFor(() => expect(blocks()).toEqual(['안녕']))
-    expect(screen.queryByText(/수정 중/)).toBeNull()
+    expect(screen.queryByText(/고치는 중/)).toBeNull()
     expect(box).toHaveValue('B 고침')
     expect(screen.getByText(/취소했습니다/)).toBeInTheDocument()
   })
@@ -474,7 +474,7 @@ describe('chat-style composer', () => {
     renderApp({ path: `/posts/${POST_ID}/edit` })
     const again = await screen.findByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
     expect(again).toHaveValue('안녕 더')
-    expect(await screen.findByText('1번 블록 수정 중 · Esc 취소')).toBeInTheDocument()
+    expect(await screen.findByText('1번 블록을 고치는 중')).toBeInTheDocument()
   })
 
   it('an unsent draft marks the screen as having unsaved changes (beforeunload)', async () => {
@@ -493,13 +493,13 @@ describe('chat-style composer', () => {
     api()
     const { box, user } = await open()
     await user.type(box, '{ArrowUp}')
-    expect(screen.getByText(/수정 중/)).toBeInTheDocument()
+    expect(screen.getByText(/고치는 중/)).toBeInTheDocument()
     await clickMenuItem(user, 'Markdown 원문')
     await user.type(await screen.findByLabelText('Markdown 원문'), ' 추가')
     await clickMenuItem(user, '블록 편집으로')
     await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })).toBeInTheDocument())
     const after = screen.getByRole<HTMLTextAreaElement>('combobox', { name: '블록 입력' })
-    await waitFor(() => expect(screen.queryByText(/수정 중/)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(/고치는 중/)).toBeNull())
     expect(after).toHaveValue('안녕')
     expect(screen.getByTestId('a02-notice').textContent).toMatch(/취소했습니다/)
   })
@@ -530,6 +530,135 @@ describe('chat-style composer', () => {
     expect(screen.getByText('x.svg')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'x.svg 첨부 취소' }))
     expect(screen.queryByText('x.svg')).toBeNull()
+  })
+
+  it('the tools under the input work like the commands and keep what was typed', async () => {
+    api()
+    const { box, user } = await open()
+    const tools = within(screen.getByRole('group', { name: '새 블록 넣기' }))
+    expect(tools.getAllByRole('button').map((b) => b.textContent)).toEqual(['소제목', '코드', '수식', '표', '도식'])
+    await user.type(box, '무엇을 비교했나')
+    await user.click(tools.getByRole('button', { name: '소제목' }))
+    expect(box).toHaveValue('/h2 무엇을 비교했나')
+    // Another tool replaces the command, not the text.
+    await user.click(tools.getByRole('button', { name: '코드' }))
+    expect(box).toHaveValue('/py 무엇을 비교했나')
+    await user.click(tools.getByRole('button', { name: '표' }))
+    expect(box.value).toMatch(/^무엇을 비교했나\n\n\| 제목 1/)
+    await user.clear(box)
+    // A path is text, not a command: nothing of it is dropped.
+    await user.type(box, '/etc/hosts 설명')
+    await user.click(tools.getByRole('button', { name: '소제목' }))
+    expect(box).toHaveValue('/h2 /etc/hosts 설명')
+  })
+
+  it('moves a block from its ⋯ menu, offers undo, and disables the impossible direction', async () => {
+    const d = api()
+    const { box, user } = await open()
+    await send(user, 'B')
+    await waitFor(() => expect(blocks()).toEqual(['안녕', 'B']))
+    await user.type(box, '{Alt>}{ArrowUp}{/Alt}')
+    await user.click(await screen.findByRole('button', { name: '2번 블록 옮기기·끼워 넣기' }))
+    expect(screen.getByRole('menuitem', { name: '아래로 옮기기' })).toHaveAttribute('aria-disabled', 'true')
+    await user.click(screen.getByRole('menuitem', { name: '위로 옮기기' }))
+    await waitFor(() => expect(blocks()).toEqual(['B', '안녕']))
+    expect(screen.getByText('2번 블록을 1번 자리로 옮겼습니다.')).toBeInTheDocument()
+    // The buttons stay with the block that moved.
+    expect(screen.getByRole('button', { name: '1번 블록 수정' })).toBeInTheDocument()
+    await saved(d, user)
+    await user.click(screen.getByRole('button', { name: '되돌리기' }))
+    await waitFor(() => expect(blocks()).toEqual(['안녕', 'B']))
+  })
+
+  it('"이 뒤에 추가" puts the next message behind the block and keeps a draft; it refuses while a block is being edited', async () => {
+    api()
+    const { box, user } = await open()
+    await send(user, 'B')
+    await waitFor(() => expect(blocks()).toHaveLength(2))
+    await user.type(box, '쓰던 글')
+    await user.keyboard('{Alt>}{ArrowUp}{ArrowUp}{/Alt}')
+    await user.click(await screen.findByRole('button', { name: '1번 블록 옮기기·끼워 넣기' }))
+    await user.click(screen.getByRole('menuitem', { name: '이 뒤에 추가' }))
+    expect(screen.getByText('1번 블록 뒤에 추가')).toBeInTheDocument()
+    expect(box).toHaveValue('쓰던 글')
+    await user.type(box, '{Enter}')
+    await waitFor(() => expect(blocks()).toEqual(['안녕', '쓰던 글', 'B']))
+    await user.type(box, '/수정 1{Enter}')
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    await user.click(await screen.findByRole('button', { name: '3번 블록 옮기기·끼워 넣기' }))
+    await user.click(screen.getByRole('menuitem', { name: '이 뒤에 추가' }))
+    expect(screen.getByTestId('a02-notice')).toHaveTextContent('고치는 중인 블록이 있습니다')
+    expect(box).toHaveValue('안녕')
+  })
+
+  it('Esc in a block menu closes only the menu', async () => {
+    api()
+    const { box, user } = await open()
+    await user.type(box, '{Alt>}{ArrowUp}{/Alt}')
+    const more = await screen.findByRole('button', { name: '1번 블록 옮기기·끼워 넣기' })
+    await user.click(more)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(more).toHaveFocus()
+  })
+
+  it('"단축키 보기" lists the shortcuts in a dialog', async () => {
+    api()
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: '단축키 보기' }))
+    const dialog = screen.getByRole('dialog', { name: '단축키' })
+    expect(dialog).toHaveTextContent('Alt+↑')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  describe('phone layout', () => {
+    beforeEach(() => {
+      vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        disconnect() {}
+      })
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('넣기 opens a sheet with every block kind by name; picking one starts it', async () => {
+      api()
+      const { box, user } = await open()
+      expect(screen.queryByRole('group', { name: '새 블록 넣기' })).toBeNull()
+      await user.click(screen.getByRole('button', { name: '넣기' }))
+      const sheet = screen.getByRole('dialog', { name: '무엇을 넣을까요?' })
+      expect(within(sheet).getByRole('button', { name: '이미지·파일' })).toBeInTheDocument()
+      await user.click(within(sheet).getByRole('button', { name: /^소제목/ }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(box).toHaveValue('/h2 ')
+      await waitFor(() => expect(box).toHaveFocus())
+    })
+
+    it('a block number is a button that opens the actions of that block', async () => {
+      api()
+      const { box, user } = await open()
+      await send(user, 'B')
+      await waitFor(() => expect(blocks()).toHaveLength(2))
+      await user.click(screen.getByRole('button', { name: '2번 블록 고치기·옮기기·지우기' }))
+      const sheet = screen.getByRole('dialog', { name: '2번 블록' })
+      expect(within(sheet).getByRole('button', { name: '아래로 옮기기' })).toBeDisabled()
+      await user.click(within(sheet).getByRole('button', { name: '위로 옮기기' }))
+      await waitFor(() => expect(blocks()).toEqual(['B', '안녕']))
+      await user.click(screen.getByRole('button', { name: '1번 블록 고치기·옮기기·지우기' }))
+      await user.click(within(screen.getByRole('dialog', { name: '1번 블록' })).getByRole('button', { name: '수정' }))
+      expect(box).toHaveValue('B')
+      await waitFor(() => expect(box).toHaveFocus())
+    })
+
+    it('the bar shows the save state as a word and keeps 글 정보 in the ⋯ menu', async () => {
+      api()
+      const { user } = await open()
+      expect(screen.getByTestId('a02-save-status')).toHaveTextContent('저장됨')
+      expect(screen.queryByRole('button', { name: '글 정보' })).toBeNull()
+      await clickMenuItem(user, '글 정보')
+      expect(await screen.findByRole('complementary', { name: '글 정보' })).toBeInTheDocument()
+    })
   })
 
   it('a read-only post disables the composer with a reason', async () => {

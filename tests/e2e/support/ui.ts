@@ -30,10 +30,16 @@ export async function sendBlock(page: Page, text: string): Promise<void> {
   await expect(box).toHaveValue('')
 }
 
-/** Attaches a file through the "+" button's file chooser and sends it as a block. Waits until the upload has finished. */
+/** Attaches a file through the composer's file button (phones: 넣기 → 이미지·파일) and sends it as a block. Waits until the upload has finished. */
 export async function sendFile(page: Page, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: '파일 첨부' }).click()
+  const insert = page.getByRole('button', { name: '넣기', exact: true })
+  if (await insert.isVisible()) {
+    await insert.click()
+    await page.getByRole('button', { name: '이미지·파일', exact: true }).click()
+  } else {
+    await page.getByRole('button', { name: '파일 첨부' }).click()
+  }
   await (await chooser).setFiles(file)
   await expect(page.getByText(file.name, { exact: true })).toBeVisible()
   await expect(page.getByText('올리는 중…')).toHaveCount(0, { timeout: 30_000 })

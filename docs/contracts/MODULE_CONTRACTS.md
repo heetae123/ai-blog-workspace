@@ -445,6 +445,8 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 
 접근이 "로그인"인 경로의 역할 기본값은 ADMIN·USER다. 구현 단계 전의 경로는 등록하지 않으며 메뉴에도 나오지 않는다.
 
+**아래 표의 "메뉴" 열은 11.4(UX 2단계 메뉴 재구성)가 대체한다.** 경로·소유·접근은 그대로다.
+
 | 경로 | route id | 소유 | 단계 | 접근 | 메뉴(그룹/순서/아이콘) | 비고 |
 |---|---|---|---|---|---|---|
 | `/login` | `a10.login` | A10 | S1 | 비로그인, bare | 없음 | `?error=<code>` 표시 |
@@ -491,6 +493,51 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 - 화면 문구는 MVP-A에서 한국어뿐이다. `language=en`은 저장만 되고 번역은 없다(번역 범위는 사용자 결정 대기).
 - "환경 설정"의 소유: 화면 설정은 A01(`/settings`), 계정·외부 연결은 A10(`/settings/account`), 시스템 관리 화면은 A11(`/admin/*`).
 - **S3/S4 추가(A07):** 홈의 발행 상태는 `GET /publish/summary`(`PublishSummary`)로 읽는다. `GET /publish/status`는 `post_id`가 필수인 글 단위 조회로 정했다. "발행 이력" 화면(`a07.history`)의 조회는 `GET /publish/history`다(17.7).
+
+### 11.4 UX 2단계: 메뉴 재구성 (2026-12-12, 사용자 요청)
+
+상시 메뉴를 23개에서 9개로 줄인다(관리자 메뉴는 접힌 '관리' 하나). 메뉴에서 빠진 화면은 경로를 그대로 두고 **구역 탭**으로 연다.
+
+**메뉴 그룹**(`MenuGroup`): `create`(제목 없음, 주 버튼 모양) → `main`(제목 없음) → `personal`(제목 없음, 구분선) → `admin`('관리', 접을 수 있고 처음에는 접힘).
+
+| 그룹/순서 | 이름 | 경로 | route id | 아이콘 | 배지 |
+|---|---|---|---|---|---|
+| create/10 | 새 글 | `/posts/new` | `a02.new` | new-post | |
+| main/10 | 홈 | `/` | `a01.home` | home | |
+| main/20 | 글 | `/posts` | `a03.posts` | posts | |
+| main/30 | 지식 그래프 | `/graph` | `a08.graph` | graph | |
+| main/40 | 자료 | `/references` | `a06.references` | reference | |
+| main/50 | 발행 | `/publish/github` | `a07.github` | github | |
+| personal/10 | 알림·작업 | `/notifications` | `a11.notifications` | bell | `notifications.unread` |
+| personal/20 | 연결 | `/settings/connections` | `a10.connections` | drive | |
+| personal/30 | 설정 | `/settings/account` | `a10.account` | settings | |
+| admin/10 | 시스템 상태 | `/admin/health` | `a11.health` | health | |
+| admin/20 | 시스템 로그 | `/admin/logs` | `a11.logs` | logs | |
+| admin/30 | 사용자 관리 | `/admin/users` | `a11.users` | users | |
+| admin/40 | 백업 기록 | `/admin/backups` | `a11.backups` | backup | |
+
+메뉴가 없어진 경로: `/recent`(홈의 '이어 쓰기'가 대신함), `/posts/drafts`·`/categories`·`/tags`·`/posts/trash`(글 탭), `/assets`(자료 탭), `/publish/history`(발행 탭), `/jobs`(알림·작업 탭), `/storage/drive`·`/storage/sync`(연결 탭), `/system/health`('시스템 상태'로 합침. 경로는 남겨 링크가 깨지지 않게 한다), `/settings`(설정으로 이동).
+
+**구역 탭**: 셸(A01)이 본문 맨 위에 그린다. 현재 경로가 아래 탭 경로 중 하나와 **정확히 같을 때만** 보인다(글 상세·편집 같은 하위 화면에는 없다). 탭 목록의 SSOT는 `frontend/src/shared/sections.ts`다.
+
+| 구역(메뉴) | 탭(순서대로) |
+|---|---|
+| 글 | 전체 `/posts` · 작성 중 `/posts/drafts` · 분류 `/categories` · 태그 `/tags` · 휴지통 `/posts/trash` |
+| 자료 | 참고 자료 `/references` · 이미지·파일 `/assets` |
+| 발행 | 발행하기 `/publish/github` · 발행 이력 `/publish/history` |
+| 알림·작업 | 알림 `/notifications` · 작업 현황 `/jobs` |
+| 연결 | Google·GitHub 연결 `/settings/connections` · Drive 저장 `/storage/drive` · 저장 현황 `/storage/sync` |
+
+- 메뉴의 현재 위치는 하나다. 구역 탭 경로이거나 그 하위 경로(`/posts/7/edit`, `/jobs/12`)이면 그 구역의 메뉴가 현재 위치다. 탭은 `aria-current="page"`를 정확히 일치하는 탭 하나에만 준다.
+- A10의 '계정 / 외부 연결' 페이지 안 탭은 없앤다(구역 탭과 겹친다).
+
+**셸 배치** (2026-12-22, 사용자 승인 시안 `chat-editor-proposal`)
+
+- 769px 이상에는 상단 헤더가 없다. 왼쪽 메뉴가 화면 높이를 다 쓰며 위에서부터 서비스 이름·접기, 새 글, 글 검색, 메뉴, 최근 글, 관리, 계정·로그아웃 순서다. 가운데만 스크롤된다.
+- 글 검색은 메뉴에 하나만 있다. Ctrl+K(Cmd+K)는 접힌 메뉴를 펴거나 휴대폰 서랍을 연 뒤 검색 칸에 focus를 준다. 제출하면 `/posts?q=`로 간다.
+- 최근 글은 관리 그룹이 있는 계정에서 5개까지 보이고 접을 수 있다(관리 화면에서는 처음에 접힘). 다른 계정은 10개까지 보인다.
+- 768px 이하에는 얇은 헤더(메뉴 열기, 이름, 읽지 않은 알림, 글 검색 열기)가 있고 메뉴는 서랍이다. 서랍을 열면 focus가 안으로 가고, 닫으면 연 버튼으로 돌아온다.
+- route의 `ownBar: true`(A02 편집기)는 화면이 자기 상단 바를 그린다는 뜻이다. A01은 휴대폰 헤더를 그리지 않고, 화면이 `WorkspaceContext.openMenu()`를 부르는 메뉴 버튼을 둔다.
 
 ## 12. A10 인증 계약 (AUD-P1-02, AUD-P1-20, AUD-P2-29, 작성자 제안)
 
@@ -1200,7 +1247,7 @@ def enqueue_due_uploads(now: datetime | None = None) -> int: ...
 - 열기: `GET /posts/{id}`와 `GET /posts/{id}/document`(`recheck` 없음) → `validateDocument` → 편집기 적재. `source=VERIFIED_CACHE`면 `verified_at`과 "Drive 재확인" 버튼(`recheck=true`)을 보이고, `REMOTE_CHANGED`면 Drive 동기화 확인으로 안내한다(A02-R06).
 - 읽기 전용으로 여는 경우: 검증 실패 문서(9.1, 자동 저장 금지), 휴지통 글, 다른 탭이 편집 잠금을 가진 글(16.5). 503 `A03_DOCUMENT_UNAVAILABLE`은 `details.reason`별 안내와 다시 시도를 보인다.
 - 제목은 본문과 별개 입력이다. 변경 1초 뒤 `PATCH /posts/{id}`(`base_revision`)로 보내며 16.4의 같은 대기열을 탄다.
-- 우측 패널 payload: 목차(제목 노드 목록, 눌러 이동), 연결 자료(A06 목록·연결·해제), 저장 정보(revision, 저장 시각, 읽은 출처, Drive 상태), 발행 정보(A07 `PublishStatus`, 발행 화면 `/publish/github?post_id=<id>`로 이동). 발행 미리보기·승인 화면과 서버는 A07 소유다(17.4).
+- 우측 패널 payload: 목차(제목 노드 목록, 눌러 이동), 연결 자료(A06 목록·연결·해제), 저장 정보(revision, 저장 시각, 읽은 출처, Drive 상태), 발행 정보(A07 `PublishStatus`, 발행 화면 `/publish/github?post_id=<id>`로 이동), 이 글로 할 수 있는 일(중요 버전 지정, Markdown 원문·내보내기, 글 상세). 발행 미리보기·승인 화면과 서버는 A07 소유다(17.4).
 
 ### 16.2 기능별 구현 경로와 패키지 (AUD-P2-12)
 
@@ -1293,6 +1340,14 @@ Tiptap 유료 플랫폼 기능(변환 API·공동 편집·AI·Pro 확장)과 Tip
 - 미검증: Mermaid 12.x가 `script-src 'self'`(`unsafe-eval` 없음)에서 모든 도식을 그리는지. nginx CSP 아래의 E2E로 확인하고, 그리지 못하는 도식은 원문 표시로 둔다(`unsafe-eval`은 허용하지 않는다).
 - GitHub 보기 호환 경고: 미리보기 옆에 `convert(JSON → MARKDOWN, GITHUB_REPOSITORY_VIEW, asset_paths = 모든 asset_id에 자리 표시 경로)`의 경고 목록을 보인다. 실제 발행 미리보기는 A07 화면이다.
 - 외부 이미지(`src`가 http/https)가 있으면 "이미지를 표시하면 그 서버에 접속 기록이 남습니다" 안내를 보인다(9.4).
+
+### 16.7.1 채팅형 편집 화면의 배치 (2026-12-22, 사용자 승인 시안)
+
+- 상단 바: 저장 상태, 글 정보(패널 여닫기), 미리보기/편집으로, 발행, ⋯(Markdown 원문·중요 버전·내보내기·지금 저장·글 상세).
+- 본문 열(최대 760px): 제목(줄바꿈 없는 여러 줄 입력, Enter는 입력창으로) → 분류·태그(저장된 글에만, 바꾸면 바로 저장) → 번호가 붙은 블록 → 입력창(화면 아래 고정).
+- 블록 작업: 가리킨 블록 오른쪽의 수정·삭제·⋯(위로/아래로 옮기기, 이 뒤에 추가). `/수정`·`/삭제`·`/이동`·`/뒤에`와 같은 일을 한다. 고치는 블록은 테두리로, 끼워 넣을 자리는 선으로 표시한다. 삭제·이동 뒤에는 입력창 위에 "되돌리기"가 나온다.
+- 입력창 아래 줄: 파일, 소제목, 코드, 수식, 표, 도식. 이미 쓴 글은 지우지 않고 명령만 앞에 붙인다. 나머지 명령은 `/`, 단축키 목록은 "단축키 보기"에 있다.
+- 배치는 창이 아니라 편집기의 실제 폭으로 정한다: 1006px 이상은 글자 버튼, 720px 이상은 아이콘 버튼, 그보다 좁으면 휴대폰 배치(블록을 누르면 아래 시트, "넣기" 시트, 상태는 짧은 낱말. 문제가 있을 때만 바 아래에 문장 전체).
 
 ### 16.8 이미지·첨부 넣기와 단축키
 

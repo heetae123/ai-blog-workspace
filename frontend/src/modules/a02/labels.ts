@@ -89,6 +89,30 @@ export function driveNote(s: SessionState, drive: DriveView): string | null {
   }
 }
 
+/** The save state in one or two words for the phone bar; null when the full sentence has to be shown. */
+export function saveShort(s: SessionState): string | null {
+  if (s.readOnly) return '읽기 전용'
+  if (s.mdUnapplied) return null
+  switch (s.saver.status) {
+    case 'saving':
+      return '저장 중'
+    case 'dirty':
+      return '변경됨'
+    case 'clean':
+      if (!s.savedInSession && !s.postId) return '새 글'
+      return !s.savedInSession && (s.revision ?? 0) === 0 ? '빈 글' : '저장됨'
+    default:
+      return null
+  }
+}
+
+/** 'ok' = the copy is in Drive, 'warn' = the user has to look at it, 'muted' = nothing to do. */
+export function driveTone(drive: DriveView): 'ok' | 'warn' | 'muted' {
+  if (!drive?.connected) return 'muted'
+  if (drive.state === 'SYNCED') return 'ok'
+  return drive.state === 'FAILED' || drive.state === 'REVIEW_REQUIRED' ? 'warn' : 'muted'
+}
+
 export function saveTone(s: SessionState): 'ok' | 'warn' | 'error' | 'muted' {
   if (s.readOnly) return 'muted'
   if (s.mdUnapplied) return 'warn'
@@ -102,7 +126,7 @@ export function saveTone(s: SessionState): 'ok' | 'warn' | 'error' | 'muted' {
     case 'dirty':
       return 'warn'
     default:
-      return s.savedInSession ? 'ok' : 'muted'
+      return s.savedInSession || (s.postId !== null && (s.revision ?? 0) > 0) ? 'ok' : 'muted'
   }
 }
 
@@ -125,7 +149,23 @@ export const UPLOAD_ERRORS: Record<string, string> = {
   A06_LIMIT_EXCEEDED: '보관할 수 있는 자산 한도를 넘었습니다.',
 }
 
-export const COMPOSER_HINT = 'Enter 블록으로 추가 · Shift+Enter 줄바꿈 · / 명령 · ↑ 마지막 블록 수정 · Alt+↑ 블록 고르기 · Ctrl+V 이미지 붙여넣기'
+/** The "단축키 보기" dialog of the composer. */
+export const SHORTCUTS: { keys: string; what: string }[] = [
+  { keys: 'Enter', what: '쓴 글을 블록으로 추가' },
+  { keys: 'Shift+Enter', what: '줄바꿈' },
+  { keys: '/', what: '명령 모두 보기' },
+  { keys: '↑', what: '입력창이 비었을 때 마지막 블록 고치기' },
+  { keys: 'Alt+↑ / Alt+↓', what: '블록 고르기 (수정·삭제·옮기기)' },
+  { keys: 'Esc', what: '고치기 취소' },
+  { keys: 'Ctrl+V', what: '복사한 이미지 붙여넣기' },
+  { keys: 'Ctrl+Z', what: '입력창이 비었을 때 마지막 변경 되돌리기' },
+  { keys: 'Alt+2 / Alt+3', what: '소제목 / 작은 소제목' },
+  { keys: 'Alt+P / Alt+C', what: 'Python 코드 / 다른 언어 코드' },
+  { keys: 'Alt+M', what: '수식' },
+  { keys: 'Ctrl+S', what: '지금 저장' },
+  { keys: 'Ctrl+Alt+P', what: '미리보기' },
+  { keys: 'Ctrl+Alt+M', what: 'Markdown 원문' },
+]
 
 export function uploadErrorText(err: unknown): string {
   if (err instanceof ApiError) return UPLOAD_ERRORS[err.code] ?? err.message ?? errorMessage(err)

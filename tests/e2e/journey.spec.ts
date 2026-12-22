@@ -28,7 +28,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
     await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}\/edit/)
     await sendBlock(page, '여정의 첫 문단입니다.')
     await expect(stream(page)).toContainText('여정의 첫 문단입니다.')
-    await expect(page.getByTestId('a02-block-number').first()).toHaveText('#1')
+    await expect(page.getByTestId('a02-block-number').first()).toHaveText('1')
     postId = /posts\/([0-9a-f-]{36})\/edit/.exec(page.url())![1]
     await expect(page.getByRole('status').filter({ hasText: '저장' })).toBeVisible()
     // The draft really reached the server: reload shows the text.

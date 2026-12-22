@@ -203,7 +203,7 @@ describe('A05 versions', () => {
     renderApp({ path: `/posts/${PID}/versions` })
     await screen.findByRole('heading', { name: '수정본 5' })
     expect(screen.getAllByText('중요')).toHaveLength(2)
-    expect(screen.getByText('발행')).toBeInTheDocument()
+    expect(screen.getByText('발행', { selector: '.badge' })).toBeInTheDocument()
     expect(screen.getByText('현재 수정본')).toBeInTheDocument()
     expect(screen.getByText('메모: 발행 직전')).toBeInTheDocument()
     expect(screen.getAllByText(/2\.0KB/).length).toBe(2)

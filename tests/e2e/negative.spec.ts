@@ -79,10 +79,9 @@ test('USER는 /admin/* 에서 권한 없음 화면과 API 403', async ({ page },
   // The menu does not offer admin screens to a USER.
   await page.goto('/')
   if (info.project.name === 'mobile') await page.getByRole('button', { name: /메뉴/ }).first().click()
-  // The 시스템 group starts collapsed: open it first, otherwise the check below could never fail.
-  const system = page.getByRole('button', { name: /시스템/ })
-  if ((await system.getAttribute('aria-expanded')) === 'false') await system.click()
-  await expect(page.getByRole('link', { name: '계정 설정' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '설정', exact: true })).toBeVisible()
+  // The 관리 group (collapsed for an ADMIN, so its links would be hidden anyway) must not exist at all.
+  await expect(page.getByRole('button', { name: '관리', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '사용자 관리' })).toHaveCount(0)
 })
 

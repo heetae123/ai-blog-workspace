@@ -17,7 +17,7 @@ describe('A08 registration', () => {
   it('A08-R03 registers /graph with a menu entry and a right panel', () => {
     const route = modules.flatMap((m) => m.routes).find((r) => r.id === 'a08.graph')
     expect(route?.path).toBe('/graph')
-    expect(route?.menu).toMatchObject({ group: 'learning', label: '지식 그래프', order: 50, icon: 'graph' })
+    expect(route?.menu).toMatchObject({ group: 'main', label: '지식 그래프', order: 30, icon: 'graph' })
     expect(route?.rightPanel?.defaultOpen).toBe(true)
   })
 })

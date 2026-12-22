@@ -9,6 +9,7 @@
   --bg: #f4f5f7;
   --surface: #ffffff;
   --border: #c5cad3;
+  --border-soft: #dfe4ea; /* 구역을 나누는 선 */
   --control-border: #7b8394; /* 입력 컨트롤 테두리 (WCAG 1.4.11, 3:1 이상) */
   --text: #1a1d23;
   --text-muted: #464d5c;
@@ -24,6 +25,7 @@
   --err-bg: #fde0e0;
   --err-text: #8f1a1a;
   --info-bg: #e3ecff;
+  --info-ring: #cddcff;
   --info-text: #17348c;
   --muted-bg: #e8eaee;
   --muted-text: #343b49;
@@ -40,6 +42,7 @@
   --bg: #12151b;
   --surface: #1b1f27;
   --border: #4a5262;
+  --border-soft: #333b48;
   --control-border: #76808f;
   --text: #eceff4;
   --text-muted: #b6bdcb;
@@ -55,6 +58,7 @@
   --err-bg: #46181a;
   --err-text: #ffb4ae;
   --info-bg: #1b2a52;
+  --info-ring: #34508f;
   --info-text: #b9ccff;
   --muted-bg: #2a303c;
   --muted-text: #d3d8e2;
@@ -68,6 +72,7 @@
     --bg: #12151b;
     --surface: #1b1f27;
     --border: #4a5262;
+    --border-soft: #333b48;
     --control-border: #76808f;
     --text: #eceff4;
     --text-muted: #b6bdcb;
@@ -83,6 +88,7 @@
     --err-bg: #46181a;
     --err-text: #ffb4ae;
     --info-bg: #1b2a52;
+    --info-ring: #34508f;
     --info-text: #b9ccff;
     --muted-bg: #2a303c;
     --muted-text: #d3d8e2;
@@ -423,6 +429,87 @@ a {
 .dialog-actions {
   margin-top: 16px;
   justify-content: flex-end;
+}
+
+/* Bottom sheet (phones) */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(10 12 18 / 45%);
+}
+
+.sheet {
+  width: min(560px, 100%);
+  max-height: 85dvh;
+  overflow: auto;
+  padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.sheet-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet-row:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.sheet-row.is-danger {
+  color: var(--danger);
+}
+
+.sheet-row-end {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 400;
 }
 
 @media (max-width: 480px) {

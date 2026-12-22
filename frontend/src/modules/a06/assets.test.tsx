@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorBody, installFakeApi, loggedInApi, renderApp } from '../../test/harness'
+import { modules } from '../../app/registry/modules'
 import { asset, fileAsset, ids, page, reference } from './fixtures'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -333,11 +334,16 @@ describe('A06 asset detail', () => {
 })
 
 describe('A06 menu', () => {
-  it('registers library entries under the assets group', async () => {
+  it('registers 자료 in the main group; /assets has no menu entry and is the 자료 section tab', async () => {
+    const route = (id: string) => modules.flatMap((m) => m.routes).find((r) => r.id === id)
+    expect(route('a06.references')?.menu).toMatchObject({ group: 'main', label: '자료', order: 40 })
+    expect(route('a06.assets')?.menu).toBeUndefined()
     installFakeApi(loggedInApi({ 'GET /assets': page([]), 'GET /references': page([reference()]) }))
     renderApp({ path: '/assets' })
     await screen.findByText('아직 올린 자산이 없습니다.')
-    expect(screen.getAllByRole('link', { name: /참고 자료/ }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('link', { name: /자산 보관함/ }).length).toBeGreaterThan(0)
+    const tabs = screen.getByRole('navigation', { name: '자료 구역' })
+    expect(within(tabs).getByRole('link', { name: '이미지·파일' })).toHaveAttribute('aria-current', 'page')
+    expect(within(tabs).getByRole('link', { name: '참고 자료' })).toHaveAttribute('href', '/references')
+    expect(within(screen.getByRole('list', { name: '주 메뉴' })).getByRole('link', { name: '자료' })).toHaveAttribute('aria-current', 'true')
   })
 })

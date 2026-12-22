@@ -13,7 +13,7 @@ export const a01 = registerModule({
       layout: 'workspace',
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
-      menu: { group: 'quick', label: '홈', order: 10, icon: 'home' },
+      menu: { group: 'main', label: '홈', order: 10, icon: 'home' },
       enabled: true,
     },
     {
@@ -23,7 +23,6 @@ export const a01 = registerModule({
       layout: 'workspace',
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
-      menu: { group: 'quick', label: '최근 작업', order: 30, icon: 'recent' },
       enabled: true,
     },
     {
@@ -33,7 +32,6 @@ export const a01 = registerModule({
       layout: 'workspace',
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
-      menu: { group: 'system', label: '서버 상태', order: 50, icon: 'health' },
       enabled: true,
     },
     {

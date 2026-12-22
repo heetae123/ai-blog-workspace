@@ -19,7 +19,7 @@ export const a10 = registerModule({
       layout: 'workspace',
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
-      menu: { group: 'system', label: '계정 설정', order: 10, icon: 'account' },
+      menu: { group: 'personal', label: '설정', order: 30, icon: 'settings' },
       enabled: true,
     },
     {
@@ -29,6 +29,7 @@ export const a10 = registerModule({
       layout: 'workspace',
       access: 'authenticated',
       roles: ['ADMIN', 'USER'],
+      menu: { group: 'personal', label: '연결', order: 20, icon: 'drive' },
       enabled: true,
     },
   ],

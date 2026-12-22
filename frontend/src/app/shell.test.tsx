@@ -60,7 +60,7 @@ function Boom(): never {
   throw new Error('boom')
 }
 
-const menu = (group: 'quick' | 'learning' | 'system', order: number, label: string, icon: 'posts' | 'jobs' | 'graph' | 'drafts' = 'posts') => ({
+const menu = (group: 'create' | 'main' | 'personal' | 'admin', order: number, label: string, icon: 'posts' | 'jobs' | 'graph' | 'drafts' | 'new-post' | 'bell' | 'logs' = 'posts') => ({
   group,
   label,
   order,
@@ -73,14 +73,16 @@ const testModules: ModuleRegistration[] = [
   {
     id: 'a03',
     routes: [
-      testRoute('a03.posts', '/posts', '전체 게시글 화면', { menu: menu('learning', 10, '전체 게시글') }),
-      testRoute('a03.drafts', '/posts/drafts', '작성 중 화면', { menu: menu('learning', 20, '작성 중인 게시글', 'drafts') }),
+      testRoute('a03.posts', '/posts', '전체 게시글 화면', { menu: menu('main', 20, '전체 게시글') }),
+      // No menu entry: /posts/drafts is a tab of the 글 section (MODULE_CONTRACTS 11.4).
+      testRoute('a03.drafts', '/posts/drafts', '작성 중 화면'),
       testRoute('a03.broken', '/broken', '', { load: () => Promise.resolve({ default: Boom }) }),
     ],
   },
   {
     id: 'a02',
     routes: [
+      testRoute('a02.new', '/posts/new', '새 글 화면', { menu: menu('create', 10, '새 글', 'new-post') }),
       testRoute('a02.editor', '/posts/:postId/edit', '', {
         load: () => Promise.resolve({ default: EditorPage }),
         rightPanel: { title: '편집 정보', defaultOpen: true, load: () => Promise.resolve({ default: SidePanel }) },
@@ -89,11 +91,15 @@ const testModules: ModuleRegistration[] = [
   },
   {
     id: 'a09',
-    routes: [testRoute('a09.jobs', '/jobs', '작업 목록 화면', { menu: { ...menu('system', 20, '작업 모니터링', 'jobs'), badge: 'jobs.failed' } })],
+    // No menu entry and no badge any more: /jobs is a tab of the 알림·작업 section.
+    routes: [testRoute('a09.jobs', '/jobs', '작업 목록 화면'), testRoute('a09.job', '/jobs/:jobId', '작업 상세 화면')],
   },
   {
     id: 'a11',
-    routes: [testRoute('a11.logs', '/admin/logs', '시스템 로그 화면', { roles: ['ADMIN'], menu: menu('system', 30, '시스템 로그') })],
+    routes: [
+      testRoute('a11.notifications', '/notifications', '알림 화면', { menu: { ...menu('personal', 10, '알림·작업', 'bell'), badge: 'notifications.unread' } }),
+      testRoute('a11.logs', '/admin/logs', '시스템 로그 화면', { roles: ['ADMIN'], menu: menu('admin', 30, '시스템 로그', 'logs') }),
+    ],
   },
 ]
 
@@ -193,14 +199,20 @@ describe('A01 auth gate and routing', () => {
 })
 
 describe('A01 layout and menu', () => {
-  it('A01-R02 menu shows groups in order with ordered items, the active entry is marked, and the home screen lists them', async () => {
+  it('A01-R02 menu shows groups in order create → main → personal → admin with ordered items, the active entry is marked, and the home screen lists them', async () => {
     installFakeApi(loggedInApi())
     renderApp({ path: '/posts', modules: testModules })
     const nav = await screen.findByRole('navigation', { name: '주 메뉴' })
+    expect([...nav.querySelectorAll('.ws-group')].map((g) => g.className.replace('ws-group ws-group--', ''))).toEqual(['create', 'main', 'personal', 'recent', 'admin'])
     const text = nav.textContent ?? ''
-    expect(text.indexOf('홈')).toBeLessThan(text.indexOf('학습 관리'))
-    expect(text.indexOf('학습 관리')).toBeLessThan(text.indexOf('시스템'))
-    expect(text.indexOf('전체 게시글')).toBeLessThan(text.indexOf('작성 중인 게시글'))
+    const order = ['새 글', '홈', '전체 게시글', '알림·작업', '연결', '설정', '시스템 로그'].map((label) => text.indexOf(label))
+    expect(order.every((i) => i >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((x, y) => x - y))
+    // only 최근 글 and 관리 can be folded; the other groups are plain lists named by their group
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['', '최근 글', '관리'])
+    expect(within(nav).getByRole('list', { name: '만들기' })).toBeInTheDocument()
+    expect(within(nav).getByRole('list', { name: '주 메뉴' })).toBeInTheDocument()
+    expect(within(nav).getByRole('list', { name: '내 계정' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: '전체 게시글' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: '홈' })).not.toHaveAttribute('aria-current')
     // not-yet-built features have no entries
@@ -208,21 +220,45 @@ describe('A01 layout and menu', () => {
     await userEvent.click(within(nav).getByRole('link', { name: '홈' }))
     expect(await screen.findByRole('heading', { name: '작업 공간' })).toBeInTheDocument()
     const main = screen.getByRole('main')
-    expect(within(main).getByRole('link', { name: '작성 중인 게시글' })).toHaveAttribute('href', '/posts/drafts')
+    expect(within(main).getByRole('link', { name: '전체 게시글' })).toHaveAttribute('href', '/posts')
+    // section tab pages have no menu entry of their own, so the start screen does not list them
+    expect(within(main).queryByRole('link', { name: '작성 중' })).not.toBeInTheDocument()
   })
 
-  it('A01-R02 a group can be folded and the state is stored per account', async () => {
+  it('A01-R02 the admin group starts collapsed, can be opened, and the state is stored per account', async () => {
     installFakeApi(loggedInApi())
     const first = renderApp({ path: '/', modules: testModules })
-    const toggle = await screen.findByRole('button', { name: /학습 관리/ })
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await userEvent.click(toggle)
+    const toggle = await screen.findByRole('button', { name: /관리/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(within(nav()).queryByRole('link', { name: '전체 게시글' })).not.toBeInTheDocument()
-    expect(window.localStorage.getItem(`aibw.ui.v1.${account.id}`)).toContain('"learning":true')
+    expect(within(nav()).queryByRole('link', { name: '시스템 로그' })).not.toBeInTheDocument()
+    // the other groups are never folded
+    expect(within(nav()).getByRole('link', { name: '전체 게시글' })).toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav()).getByRole('link', { name: '시스템 로그' })).toBeInTheDocument()
+    expect(window.localStorage.getItem(`aibw.ui.v1.${account.id}`)).toContain('"admin":false')
     first.unmount()
     renderApp({ path: '/', modules: testModules })
-    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(await screen.findByRole('button', { name: /관리/ })).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(screen.getByRole('button', { name: /관리/ }))
+    expect(screen.getByRole('button', { name: /관리/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(window.localStorage.getItem(`aibw.ui.v1.${account.id}`)).toContain('"admin":true')
+  })
+
+  it('A01-R02 a collapsed admin group stays open while the current page is an admin page', async () => {
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/admin/logs', modules: testModules })
+    await screen.findByRole('heading', { name: '시스템 로그 화면' })
+    expect(screen.getByRole('button', { name: /관리/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav()).getByRole('link', { name: '시스템 로그' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('A01-R02 a role without admin routes has no admin group at all', async () => {
+    installFakeApi(loggedInApi({ 'GET /auth/me': { body: { ...account, role: 'USER' } } }))
+    renderApp({ path: '/', modules: testModules })
+    await screen.findByRole('heading', { name: '작업 공간' })
+    expect(within(nav()).queryByRole('button', { name: /관리/ })).not.toBeInTheDocument()
+    expect(within(nav()).queryByRole('link', { name: '시스템 로그' })).not.toBeInTheDocument()
   })
 
   it('A01-R01 the sidebar collapses to icons, keeps accessible names, and the choice is restored', async () => {
@@ -279,7 +315,7 @@ describe('A01 layout and menu', () => {
 })
 
 describe('A01 badges', () => {
-  it('A01-R03 jobs and notification counts appear when the endpoints answer', async () => {
+  it('A01-R03 the notification count appears on the 알림·작업 entry and in the header when the endpoint answers', async () => {
     installFakeApi(
       loggedInApi({
         'GET /jobs/summary': { body: { active: 1, failed: 3, review_required: 0, generated_at: '2026-12-12T00:00:00Z' } },
@@ -287,8 +323,10 @@ describe('A01 badges', () => {
       }),
     )
     renderApp({ path: '/', modules: testModules })
-    expect(await screen.findByRole('link', { name: '작업 모니터링 (3)' })).toBeInTheDocument()
-    expect(await screen.findByLabelText('읽지 않은 알림 5개')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '알림·작업, 읽지 않음 5건' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '읽지 않은 알림 5개, 알림 보기' })).toBeInTheDocument()
+    // the failed-jobs badge left the menu with the 작업 현황 entry
+    expect(within(nav()).queryByLabelText(/실패 \d+건/)).not.toBeInTheDocument()
   })
 
   it('A01-R03 the header unread count links to the notifications screen when it is registered', async () => {
@@ -311,17 +349,80 @@ describe('A01 badges', () => {
     expect(await screen.findByRole('link', { name: '읽지 않은 알림 2개, 알림 보기' })).toHaveAttribute('href', '/notifications')
   })
 
-  it('A01-R03 a 404 from /notifications and /jobs/summary shows nothing and no error banner', async () => {
+  it('A01-R03 a 404 from /notifications shows nothing and no error banner', async () => {
     const api = installFakeApi(loggedInApi()) // unmatched endpoints answer 404
     renderApp({ path: '/', modules: testModules })
     await screen.findByRole('heading', { name: '작업 공간' })
     await waitFor(() => expect(api.count('GET /notifications')).toBe(1))
-    await waitFor(() => expect(api.count('GET /jobs/summary')).toBe(1))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/읽지 않은 알림/)).not.toBeInTheDocument()
-    expect(within(nav()).getByRole('link', { name: '작업 모니터링' })).toBeInTheDocument()
+    expect(within(nav()).getByRole('link', { name: '알림·작업' })).toBeInTheDocument()
     // not logged out by a 404
     expect(screen.getByRole('heading', { name: '작업 공간' })).toBeInTheDocument()
+  })
+})
+
+describe('A01 route change accessibility', () => {
+  it('UX-01 only one menu entry is current, also on nested and unlisted paths', async () => {
+    installFakeApi(loggedInApi())
+    // A section tab page (no entry of its own) lights its section's entry: /posts/drafts → 글 (here "전체 게시글").
+    const first = renderApp({ path: '/posts/drafts', modules: testModules })
+    await screen.findByRole('heading', { name: '작성 중 화면' })
+    expect(nav().querySelectorAll('[aria-current]')).toHaveLength(1)
+    expect(within(nav()).getByRole('link', { name: '전체 게시글' })).toHaveAttribute('aria-current', 'true')
+    first.unmount()
+    // /jobs and a job below it → 알림·작업
+    const jobs = renderApp({ path: '/jobs/12', modules: testModules })
+    await screen.findByRole('heading', { name: '작업 상세 화면' })
+    expect(nav().querySelectorAll('[aria-current]')).toHaveLength(1)
+    expect(within(nav()).getByRole('link', { name: '알림·작업' })).toHaveAttribute('aria-current', 'true')
+    jobs.unmount()
+    renderApp({ path: '/posts/7/edit', modules: testModules })
+    await screen.findByRole('heading', { name: '편집기' })
+    expect(nav().querySelectorAll('[aria-current]')).toHaveLength(1)
+    expect(within(nav()).getByRole('link', { name: '전체 게시글' })).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('UX-03 the drawer takes focus when opened and gives it back to the toggle when closed in place', async () => {
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/', modules: testModules })
+    await userEvent.click(await screen.findByRole('button', { name: '메뉴 열기' }))
+    await waitFor(() => expect(document.querySelector('.ws-drawer-close')).toHaveFocus())
+    expect(screen.getByRole('main')).toHaveAttribute('inert')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: '메뉴 열기' })).toHaveFocus())
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert')
+
+    await userEvent.click(screen.getByRole('button', { name: '메뉴 열기' }))
+    await userEvent.click(document.querySelector('.ws-backdrop') as HTMLElement)
+    await waitFor(() => expect(screen.getByRole('button', { name: '메뉴 열기' })).toHaveFocus())
+  })
+
+  it('UX-03 the sidebar badge names say what is counted', async () => {
+    installFakeApi(loggedInApi({ 'GET /notifications': { body: { items: [], next_cursor: null, unread_count: 3 } } }))
+    renderApp({ path: '/', modules: testModules })
+    expect(await screen.findByRole('link', { name: '알림·작업, 읽지 않음 3건' })).toBeInTheDocument()
+  })
+
+  it('UX-04 the overlay panel takes focus when opened, closes with Escape and returns focus to the open button', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: query === '(max-width: 1024px)',
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    )
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/posts/7/edit', modules: testModules })
+    await userEvent.click(await screen.findByRole('button', { name: '편집 정보 열기' }))
+    const panel = await screen.findByRole('complementary', { name: '편집 정보' })
+    await waitFor(() => expect(within(panel).getByRole('button', { name: '닫기' })).toHaveFocus())
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('complementary', { name: '편집 정보' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: '편집 정보 열기' })).toHaveFocus())
   })
 })
 
@@ -504,7 +605,7 @@ describe('A01 unsaved-change guard', () => {
 })
 
 describe('A01 header and logout', () => {
-  it('A01-R03 the header shows the account and role, and logout returns to the login screen', async () => {
+  it('A01-R03 the sidebar shows the account and role, and logout returns to the login screen', async () => {
     const api = installFakeApi(loggedInApi({ 'POST /auth/logout': { status: 204 } }))
     renderApp({ path: '/', modules: testModules })
     expect(await screen.findByText('me@example.com')).toBeInTheDocument()
@@ -523,10 +624,10 @@ describe('A01 header and logout', () => {
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument()
   })
 
-  it('A01-R03 the settings link in the header opens the account settings', async () => {
+  it('A01-R03 the settings entry in the menu opens the account settings', async () => {
     installFakeApi(loggedInApi({ 'GET /auth/preferences': { body: { theme: 'system', language: 'ko', font_scale: 1, notifications: true } } }))
     renderApp({ path: '/', modules: testModules })
-    await userEvent.click(await screen.findByRole('link', { name: '설정' }))
+    await userEvent.click(within(await screen.findByRole('navigation', { name: '주 메뉴' })).getByRole('link', { name: '설정' }))
     expect(await screen.findByRole('heading', { name: '계정 정보' })).toBeInTheDocument()
   })
 })
@@ -565,29 +666,43 @@ describe('A01 S1 review fixes', () => {
 })
 
 
-describe('A01 sidebar: default-collapsed groups', () => {
-  it('starts every group but the current page\'s collapsed, and an explicit choice wins', async () => {
+describe('A01 sidebar: 최근 글 and 관리 share the space', () => {
+  it('an admin page folds 최근 글 and opens 관리; an explicit choice for 최근 글 wins', async () => {
     installFakeApi(loggedInApi())
-    const first = renderApp({ path: '/posts/drafts', modules: testModules, groupsOpen: false })
-    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /시스템/ })).toHaveAttribute('aria-expanded', 'false')
-    expect(within(nav()).queryByRole('link', { name: '작업 모니터링' })).not.toBeInTheDocument()
-    // Opening a collapsed group records the choice for the account.
-    await userEvent.click(screen.getByRole('button', { name: /시스템/ }))
-    expect(screen.getByRole('button', { name: /시스템/ })).toHaveAttribute('aria-expanded', 'true')
-    expect(window.localStorage.getItem(`aibw.ui.v1.${account.id}`)).toContain('"system":false')
-    // Closing the current group is an explicit choice too and is kept on the next visit.
-    await userEvent.click(screen.getByRole('button', { name: /학습 관리/ }))
+    const first = renderApp({ path: '/admin/logs', modules: testModules })
+    const recent = await screen.findByRole('button', { name: '최근 글' })
+    expect(recent).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: '관리' })).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(recent)
+    expect(recent).toHaveAttribute('aria-expanded', 'true')
+    expect(window.localStorage.getItem(`aibw.ui.v1.${account.id}`)).toContain('"recent":false')
     first.unmount()
-    renderApp({ path: '/posts/drafts', modules: testModules, groupsOpen: false })
-    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('button', { name: /시스템/ })).toHaveAttribute('aria-expanded', 'true')
+    renderApp({ path: '/admin/logs', modules: testModules })
+    expect(await screen.findByRole('button', { name: '최근 글' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('a page outside every menu group leaves all groups collapsed', async () => {
+  it('on other pages 최근 글 is open and 관리 is folded; a USER gets a plain, unfoldable list', async () => {
     installFakeApi(loggedInApi())
-    renderApp({ path: '/posts/7/edit', modules: testModules, groupsOpen: false })
-    expect(await screen.findByRole('button', { name: /학습 관리/ })).toHaveAttribute('aria-expanded', 'false')
+    const first = renderApp({ path: '/posts/7/edit', modules: testModules })
+    expect(await screen.findByRole('button', { name: '최근 글' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: '관리' })).toHaveAttribute('aria-expanded', 'false')
+    first.unmount()
+    installFakeApi(loggedInApi({ 'GET /auth/me': { body: { ...account, role: 'USER' } } }))
+    renderApp({ path: '/', modules: testModules })
+    expect(await screen.findByText('최근 글')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '최근 글' })).not.toBeInTheDocument()
+  })
+})
+
+describe('A01 sidebar: search', () => {
+  it('Ctrl+K expands a collapsed sidebar and focuses the search field', async () => {
+    installFakeApi(loggedInApi())
+    renderApp({ path: '/', modules: testModules })
+    await userEvent.click(await screen.findByRole('button', { name: '메뉴 접기' }))
+    expect(document.querySelector('.ws')).toHaveClass('ws--collapsed')
+    await userEvent.keyboard('{Control>}k{/Control}')
+    expect(document.querySelector('.ws')).not.toHaveClass('ws--collapsed')
+    await waitFor(() => expect(screen.getByRole('searchbox', { name: '글 검색' })).toHaveFocus())
   })
 })
 
@@ -644,16 +759,15 @@ describe('A01 right panel: openFromPage', () => {
 
 describe('A01 notification preference', () => {
   it('"작업 알림 받기" off hides the unread count in the header and menu (notifications are still stored)', async () => {
-    installFakeApi(
-      loggedInApi({
-        'GET /auth/preferences': { body: { theme: 'system', language: 'ko', font_scale: 1, notifications: false } },
-        'GET /notifications': { body: { items: [], next_cursor: null, unread_count: 4 } },
-        'GET /jobs/summary': { body: { active: 0, failed: 3, review_required: 0, generated_at: '2026-12-12T00:00:00Z' } },
-      }),
-    )
+    const reply = { 'GET /notifications': { body: { items: [], next_cursor: null, unread_count: 4 } } }
+    installFakeApi(loggedInApi(reply))
+    const first = renderApp({ path: '/', modules: testModules })
+    expect(await screen.findByLabelText(/읽지 않은 알림 4개/)).toBeInTheDocument()
+    first.unmount()
+    const api = installFakeApi(loggedInApi({ ...reply, 'GET /auth/preferences': { body: { theme: 'system', language: 'ko', font_scale: 1, notifications: false } } }))
     renderApp({ path: '/', modules: testModules })
-    // other counts still show, so the badges have loaded
-    expect(await screen.findByRole('link', { name: '작업 모니터링 (3)' })).toBeInTheDocument()
-    expect(screen.queryByLabelText(/읽지 않은 알림/)).not.toBeInTheDocument()
+    await waitFor(() => expect(api.count('GET /notifications')).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.queryByLabelText(/읽지 않은 알림/)).not.toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: /읽지 않음/ })).not.toBeInTheDocument()
   })
 })

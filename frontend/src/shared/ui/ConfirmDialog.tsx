@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 
 export interface DialogAction {
   label: string
@@ -15,43 +16,11 @@ interface Props {
   onCancel: () => void
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
-
 /** Modal dialog: focus moves in, Tab stays inside, Escape cancels, focus returns to the opener. */
 export function ConfirmDialog({ title, children, actions, onCancel }: Props) {
   const titleId = useId()
   const ref = useRef<HTMLDivElement>(null)
-  const cancelRef = useRef(onCancel)
-  useEffect(() => {
-    cancelRef.current = onCancel
-  })
-
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const root = ref.current
-    root?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
-    return () => opener?.focus()
-  }, [])
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation()
-      cancelRef.current()
-      return
-    }
-    if (e.key !== 'Tab' || !ref.current) return
-    const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE))
-    if (items.length === 0) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
+  const onKeyDown = useDialogFocus(ref, onCancel)
 
   return (
     <div className="dialog-backdrop">

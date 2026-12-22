@@ -76,11 +76,11 @@ describe('HealthPanel', () => {
 describe('App shell keeps /health reachable', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('A01-R03 the system menu opens the server status panel inside the shell', async () => {
+  it('A01-R03 /system/health stays reachable by path (no menu entry) and opens the server status panel inside the shell', async () => {
     installFakeApi(loggedInApi({ 'GET /health': { body: health } }))
-    renderApp()
-    await userEvent.click(await screen.findByRole('link', { name: '서버 상태' }))
+    renderApp({ path: '/system/health' })
     expect(await screen.findByText('정상')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '서버 상태' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'AI Blog Workspace' })).toBeInTheDocument()
   })
 })
