@@ -661,13 +661,12 @@
     font-size: 1.25rem;
   }
 
-  /* Fingers: the title is a 44px target without pushing the lines apart. */
+  /* Fingers: one line of the title is a 44px target; the padding is taken back so the lines keep their distance. */
   .a03-dash-title,
   .a03-hero-title a,
   .a03-row-title a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    margin: -8px 0;
+    display: block;
+    margin: -10px 0;
+    padding: 10px 0;
   }
 }
