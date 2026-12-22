@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { Glyph } from '../../shared/ui/Glyph'
 import { Status } from '../../shared/ui/Status'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { useSummary } from './hooks'
 import { CONNECTION_KIND, CONNECTION_LABEL, OUTCOME_KIND, OUTCOME_LABEL, OPERATION_LABEL } from './util'
 
@@ -58,7 +58,7 @@ export function PublishSummaryCard({ open }: { open: boolean }) {
                     <li key={e.id} className="a07-item">
                       <Status kind={OUTCOME_KIND[e.outcome]}>{OUTCOME_LABEL[e.outcome]}</Status>
                       <span className="text a07-wrap">
-                        {OPERATION_LABEL[e.operation]} · {e.title.trim() === '' ? '제목 없음' : e.title} · {formatDateTime(e.created_at)}
+                        {OPERATION_LABEL[e.operation]} · {e.title.trim() === '' ? '제목 없음' : e.title} · {formatDayTime(e.created_at)}
                       </span>
                     </li>
                   ))}

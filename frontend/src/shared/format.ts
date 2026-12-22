@@ -9,6 +9,16 @@ export function formatDateTime(value: string | null): string {
   return Number.isNaN(d.getTime()) ? '기록 없음' : dateFormat.format(d)
 }
 
+/** Day in words and the time (KST): "오늘 오후 3:20", "내일 오후 3:40", "12월 11일 오후 2:10", with the year when it is not this one. */
+export function formatDayTime(value: string | null, now: Date = new Date()): string {
+  if (!value) return '기록 없음'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '기록 없음'
+  const tomorrow = dayParts.format(d) === dayParts.format(new Date(now.getTime() + 86_400_000))
+  const text = tomorrow ? '내일' : formatShortDate(value, now)
+  return text.startsWith('오늘') || text.startsWith('어제') ? text : `${text} ${timeFormat.format(d)}`
+}
+
 /** Short form for lists (KST): "오늘 오후 3:20", "어제 오후 9:05", "12월 20일", and with the year when it is not this one. */
 export function formatShortDate(value: string | null, now: Date = new Date()): string {
   if (!value) return '기록 없음'

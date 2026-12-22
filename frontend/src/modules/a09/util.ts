@@ -1,6 +1,7 @@
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
 import { formatDateTime } from '../../shared/format'
+import type { StatusKind } from '../../shared/ui/Status'
 import type { Decision, Job, JobKind, JobState } from './api'
 
 export const STATE_LABEL: Record<JobState, string> = {
@@ -13,14 +14,14 @@ export const STATE_LABEL: Record<JobState, string> = {
   REVIEW_REQUIRED: '확인 필요',
 }
 
-export const STATE_BADGE: Record<JobState, string> = {
-  PENDING: 'badge-muted',
-  RUNNING: 'badge-muted',
-  RETRYING: 'badge-warn',
-  SUCCESS: 'badge-ok',
-  FAILED: 'badge-error',
-  CANCELLED: 'badge-muted',
-  REVIEW_REQUIRED: 'badge-warn',
+export const STATE_KIND: Record<JobState, StatusKind> = {
+  PENDING: 'muted',
+  RUNNING: 'run',
+  RETRYING: 'warn',
+  SUCCESS: 'ok',
+  FAILED: 'error',
+  CANCELLED: 'muted',
+  REVIEW_REQUIRED: 'warn',
 }
 
 export const STATE_ORDER: readonly JobState[] = ['PENDING', 'RUNNING', 'RETRYING', 'REVIEW_REQUIRED', 'FAILED', 'SUCCESS', 'CANCELLED']

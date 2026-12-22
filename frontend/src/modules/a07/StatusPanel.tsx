@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Glyph } from '../../shared/ui/Glyph'
 import { Banner } from '../../shared/ui/StateViews'
@@ -182,7 +182,7 @@ export function StatusPanel({ status: s, canWrite }: Props) {
           <dt>저장소 파일 확인</dt>
           <dd>{REMOTE_STATE_LABEL[s.remote_state]}</dd>
           <dt>마지막 GitHub 확인</dt>
-          <dd>{formatDateTime(s.last_checked_at)}</dd>
+          <dd>{formatDayTime(s.last_checked_at)}</dd>
           {s.other_destination_ids.length > 0 && (
             <>
               <dt>다른 저장소의 발행물</dt>
@@ -243,7 +243,7 @@ function RemoteView({ file, onClose }: { file: PublishRemoteFile; onClose: () =>
         </div>
         <div className="row">
           <dt>읽은 시각</dt>
-          <dd>{formatDateTime(file.fetched_at)}</dd>
+          <dd>{formatDayTime(file.fetched_at)}</dd>
         </div>
       </dl>
       {link && (

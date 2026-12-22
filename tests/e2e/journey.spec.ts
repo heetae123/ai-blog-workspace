@@ -58,7 +58,7 @@ test('핵심 여정: 로그인부터 철회까지', async ({ page }, info) => {
     try {
       await expect(async () => {
         await page.reload()
-        await expect(page.getByText('저장 완료').locator('xpath=following-sibling::dd[1]')).toHaveText('1', { timeout: 3_000 })
+        await expect(page.locator('dt', { hasText: '저장 완료' }).locator('xpath=following-sibling::dd[1]')).toHaveText('1개', { timeout: 3_000 })
       }).toPass({ timeout: 180_000, intervals: [5_000] })
     } catch (err) {
       const api = await Api.login(me)

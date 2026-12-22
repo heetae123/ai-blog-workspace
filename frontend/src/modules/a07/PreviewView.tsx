@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { Glyph } from '../../shared/ui/Glyph'
 import type { PublishPreview } from './api'
 import { Fold } from './Fold'
@@ -98,7 +98,7 @@ export function PreviewView({ preview, busy, onPublish, onDiscard }: Props) {
             <dt>올릴 내용</dt>
             <dd>{savedAs(preview.revision)}</dd>
             <dt>미리보기</dt>
-            <dd>{formatDateTime(preview.expires_at)}까지 유효</dd>
+            <dd>{formatDayTime(preview.expires_at)}까지 유효</dd>
             <dt>승인 코드</dt>
             <dd>
               <code>{hashLabel}</code>

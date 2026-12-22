@@ -8,6 +8,8 @@ import { formatDateTime } from '../../shared/format'
 import { getRecoveryAdmin } from '../../shared/recoveryAdmin'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
+import { Glyph } from '../../shared/ui/Glyph'
+import { Status } from '../../shared/ui/Status'
 import { cancelJob, resolveJob, retryJob, type Decision, type Job } from './api'
 import { a09Keys, useHasRoute, useJob, usePostLink } from './hooks'
 import { TargetCell } from './JobsPage'
@@ -21,7 +23,7 @@ import {
   newKey,
   REVIEW_REASON_LABEL,
   shortId,
-  STATE_BADGE,
+  STATE_KIND,
   STATE_LABEL,
   stepLabel,
 } from './util'
@@ -216,14 +218,31 @@ export default function JobDetailPage() {
   return (
     <div className="page">
       {hasJobs && (
-        <p className="hint">
-          <Link to={jobsPath}>← 작업 목록</Link>
-        </p>
+        <Link className="btn btn-link a09-back" to={jobsPath}>
+          <Glyph name="back" />
+          작업 목록
+        </Link>
       )}
-      <h1 className="page-title a09-title">
-        {KIND_LABEL[job.kind]} <span className={`badge ${STATE_BADGE[job.state]}`}>{STATE_LABEL[job.state]}</span>
-        {job.cancel_requested && <span className="badge badge-warn">취소 요청됨</span>}
-      </h1>
+      <div className="page-head">
+        <h1 className="page-title a09-title">
+          {KIND_LABEL[job.kind]} <Status kind={STATE_KIND[job.state]}>{STATE_LABEL[job.state]}</Status>
+          {job.cancel_requested && <span className="badge badge-warn">취소 요청됨</span>}
+        </h1>
+        {(can('RETRY') || can('CANCEL')) && (
+          <div className="actions">
+            {can('RETRY') && (
+              <button type="button" className="btn" disabled={busy} onClick={() => setDialog('retry')}>
+                다시 시도
+              </button>
+            )}
+            {can('CANCEL') && (
+              <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setDialog('cancel')}>
+                취소
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {account.role==='ADMIN' && <div className="actions a09-section">
         <Link className="btn btn-quiet" to={'/admin/logs?job_id='+job.id}>이 작업의 로그</Link>
         <Link className="btn btn-quiet" to="/admin/health#h-proc">처리기 상태</Link>
@@ -248,6 +267,51 @@ export default function JobDetailPage() {
       )}
 
       {account.role==='ADMIN' && job.state==='FAILED' && <JobDiagnosis key={job.id} job={job}/>}
+      {job.error && (
+        <section className="card a09-section" aria-labelledby="a09-error-title">
+          <h2 id="a09-error-title" className="card-title">
+            {job.state === 'RETRYING' ? '일시적인 오류가 있었습니다' : '문제가 생겼습니다'}
+          </h2>
+          <p className="text a09-wrap">{job.error.message}</p>
+          {traceId && (
+            <p className="hint a09-wrap">
+              추적 ID: <code>{traceId}</code>{' '}
+              <button type="button" className="btn btn-quiet" onClick={() => void copyTrace(traceId)}>
+                추적 ID 복사
+              </button>
+            </p>
+          )}
+        </section>
+      )}
+
+      {job.state === 'REVIEW_REQUIRED' && job.review && can('RESOLVE') && (
+        <ReviewPanel
+          key={job.review.token}
+          job={job}
+          busy={busy}
+          onResolve={(decision) => {
+            const token = job.review?.token
+            if (!token) return
+            void act(async () => {
+              try {
+                const next = await resolveJob(job.id, { decision, review_token: token, idempotency_key: resolveKey.current })
+                resolveKey.current = newKey()
+                return next
+              } catch (err) {
+                // A server answer settles this key; only a lost response keeps it so a resend stays idempotent.
+                if (!(err instanceof ApiError) || err.status !== 0) resolveKey.current = newKey()
+                throw err
+              }
+            }, decision === 'ABORT' ? '작업을 그만두었습니다.' : '선택을 적용했습니다. 작업을 이어서 진행합니다.')
+          }}
+        />
+      )}
+
+      {job.state==='REVIEW_REQUIRED' && job.review && !can('RESOLVE') && <section className="card a09-section">
+        <h2 className="card-title">{REVIEW_REASON_LABEL[job.review.reason] ?? '확인 필요'}</h2>
+        <p className="text">{job.review.message}</p>
+        {detailRows(job.review.details).map(row=><p className="hint" key={row.key}>{row.label} · {row.value}</p>)}
+      </section>}
       <section className="card a09-section" aria-labelledby="a09-summary-title">
         <h2 id="a09-summary-title" className="card-title">
           작업 정보
@@ -295,56 +359,11 @@ export default function JobDetailPage() {
         )}
         {job.post_id && !deleted && account.id===job.owner_id && (
           <p className="text">
-            <Link to={postLink(job.post_id)}>대상 글 열기</Link>
+            <Link className="btn btn-link a09-open" to={postLink(job.post_id)}>대상 글 열기</Link>
           </p>
         )}
       </section>
 
-      {job.error && (
-        <section className="card a09-section" aria-labelledby="a09-error-title">
-          <h2 id="a09-error-title" className="card-title">
-            {job.state === 'RETRYING' ? '일시적인 오류가 있었습니다' : '문제가 생겼습니다'}
-          </h2>
-          <p className="text a09-wrap">{job.error.message}</p>
-          {traceId && (
-            <p className="hint a09-wrap">
-              추적 ID: <code>{traceId}</code>{' '}
-              <button type="button" className="btn btn-quiet" onClick={() => void copyTrace(traceId)}>
-                추적 ID 복사
-              </button>
-            </p>
-          )}
-        </section>
-      )}
-
-      {job.state === 'REVIEW_REQUIRED' && job.review && can('RESOLVE') && (
-        <ReviewPanel
-          key={job.review.token}
-          job={job}
-          busy={busy}
-          onResolve={(decision) => {
-            const token = job.review?.token
-            if (!token) return
-            void act(async () => {
-              try {
-                const next = await resolveJob(job.id, { decision, review_token: token, idempotency_key: resolveKey.current })
-                resolveKey.current = newKey()
-                return next
-              } catch (err) {
-                // A server answer settles this key; only a lost response keeps it so a resend stays idempotent.
-                if (!(err instanceof ApiError) || err.status !== 0) resolveKey.current = newKey()
-                throw err
-              }
-            }, decision === 'ABORT' ? '작업을 그만두었습니다.' : '선택을 적용했습니다. 작업을 이어서 진행합니다.')
-          }}
-        />
-      )}
-
-      {job.state==='REVIEW_REQUIRED' && job.review && !can('RESOLVE') && <section className="card a09-section">
-        <h2 className="card-title">{REVIEW_REASON_LABEL[job.review.reason] ?? '확인 필요'}</h2>
-        <p className="text">{job.review.message}</p>
-        {detailRows(job.review.details).map(row=><p className="hint" key={row.key}>{row.label} · {row.value}</p>)}
-      </section>}
       <section className="card a09-section" aria-labelledby="a09-steps-title">
         <h2 id="a09-steps-title" className="card-title">
           진행 단계
@@ -355,7 +374,7 @@ export default function JobDetailPage() {
           <ol className="a09-steps">
             {retrySteps.map((s) => (
               <li key={s.name} className="a09-step">
-                <span className={`badge ${s.state === 'DONE' ? 'badge-ok' : 'badge-error'}`}>{s.state === 'DONE' ? '완료' : '실패'}</span>
+                <Status kind={s.state === 'DONE' ? 'ok' : 'error'}>{s.state === 'DONE' ? '완료' : '실패'}</Status>
                 <span className="a09-step-name">{stepLabel(s.name)}</span>
                 <span className="hint">{formatDateTime(s.finished_at)}</span>
               </li>
@@ -366,21 +385,6 @@ export default function JobDetailPage() {
           <p className="hint">지금 진행 중인 단계: {stepLabel(job.step)}</p>
         )}
       </section>
-
-      {(can('RETRY') || can('CANCEL')) && (
-        <div className="actions a09-actions">
-          {can('RETRY') && (
-            <button type="button" className="btn" disabled={busy} onClick={() => setDialog('retry')}>
-              다시 시도
-            </button>
-          )}
-          {can('CANCEL') && (
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setDialog('cancel')}>
-              취소
-            </button>
-          )}
-        </div>
-      )}
 
       {dialog === 'retry' && (
         <ConfirmDialog

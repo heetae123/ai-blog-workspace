@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { Status } from '../../shared/ui/Status'
 import { getHistory } from './api'
@@ -89,7 +89,7 @@ export default function HistoryPage() {
                     )}
                   </div>
                   <time className="a07-event-when" dateTime={e.created_at}>
-                    {formatDateTime(e.created_at)}
+                    {formatDayTime(e.created_at)}
                   </time>
                   <span className="a07-event-rev">
                     {savedAs(e.revision)} · <span className="sr-only">변경 기록 </span>

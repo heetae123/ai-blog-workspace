@@ -1,20 +1,31 @@
 import { Link } from 'react-router'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews'
+import { Status, type StatusKind } from '../../shared/ui/Status'
 import { ConnectionNotice } from './DrivePage'
 import { useDriveStatus, useHasRoute } from './hooks'
-import { SYNC_BADGE, SYNC_LABEL } from './util'
+import { SYNC_KIND, SYNC_LABEL } from './util'
 import './a05.css'
+
+const PARTS: readonly { key: 'synced' | 'waiting' | 'syncing' | 'failed' | 'review_required'; label: string; kind: StatusKind }[] = [
+  { key: 'synced', label: '저장 완료', kind: 'ok' },
+  { key: 'waiting', label: '저장 전', kind: 'muted' },
+  { key: 'syncing', label: '저장하는 중', kind: 'run' },
+  { key: 'failed', label: '저장 실패', kind: 'error' },
+  { key: 'review_required', label: '확인 필요', kind: 'warn' },
+]
 
 export default function SyncPage() {
   const status = useDriveStatus()
   const hasJobs = useHasRoute('a09.jobs')
   const s = status.data
   const c = s?.counts
+  // `unsynced` counts every post that is not on Drive yet, also those being stored or stuck: what is left is just waiting.
+  const parts = c && { ...c, waiting: Math.max(0, c.unsynced - c.syncing - c.failed - c.review_required) }
   return (
     <div className="page">
       <h1 className="page-title">저장 현황</h1>
-      <p className="text page-lead">글이 Google Drive에 얼마나 저장되었는지 보여 줍니다. 수정한 글은 잠시 뒤 자동으로 저장됩니다.</p>
+      <p className="text page-lead">수정한 글은 잠시 뒤 저절로 Drive에 저장됩니다.</p>
       {status.isPending && <LoadingState />}
       {status.isError && (
         <ErrorState
@@ -29,47 +40,47 @@ export default function SyncPage() {
       )}
       {s && <ConnectionNotice status={s} />}
       {s && (
-        <section className="card a05-section" aria-labelledby="a05-sync-title">
-          <h2 id="a05-sync-title" className="card-title">
-            전체 상태{' '}
-            <span className={`badge ${SYNC_BADGE[s.state]}`}>{SYNC_LABEL[s.state]}</span>
+        <section aria-labelledby="a05-sync-title">
+          <h2 id="a05-sync-title" className="a05-sync-title">
+            {c ? (c.posts === 0 ? '아직 저장할 글이 없습니다' : `글 ${c.posts}개 중 ${c.synced}개가 Drive에 저장되어 있습니다`) : '집계 정보를 아직 받지 못했습니다'}
           </h2>
-          {c ? (
-            <dl className="a05-counts">
-              <div className="a05-count">
-                <dt>전체 글</dt>
-                <dd>{c.posts}</dd>
-              </div>
-              <div className="a05-count">
-                <dt>저장 완료</dt>
-                <dd>{c.synced}</dd>
-              </div>
-              <div className="a05-count">
-                <dt>저장 전</dt>
-                <dd>{c.unsynced}</dd>
-              </div>
-              <div className="a05-count">
-                <dt>저장하는 중</dt>
-                <dd>{c.syncing}</dd>
-              </div>
-              <div className="a05-count">
-                <dt>저장 실패</dt>
-                <dd>{c.failed}</dd>
-              </div>
-              <div className="a05-count">
-                <dt>확인 필요</dt>
-                <dd>{c.review_required}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="text hint">집계 정보를 아직 받지 못했습니다.</p>
+          <p className="hint a05-sync-sub">
+            <Status kind={SYNC_KIND[s.state]}>{SYNC_LABEL[s.state]}</Status>
+            <span>마지막 저장 성공: {formatDayTime(s.last_synced_at)}</span>
+          </p>
+          {parts && (
+            <>
+              {parts.posts > 0 && (
+                <div className="a05-bar" aria-hidden="true">
+                  {PARTS.filter((p) => parts[p.key] > 0).map((p) => (
+                    <i key={p.key} className={`is-${p.key}`} style={{ flexGrow: parts[p.key] }} />
+                  ))}
+                </div>
+              )}
+              <dl className="lines a05-counts">
+                {PARTS.map((p) => (
+                  <div key={p.key}>
+                    <dt>
+                      <Status kind={parts[p.key] > 0 ? p.kind : 'muted'}>{p.label}</Status>
+                    </dt>
+                    <dd>{parts[p.key]}개</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
           )}
-          <p className="hint">마지막 저장 성공: {formatDateTime(s.last_synced_at)}</p>
           {(c?.failed ?? 0) + (c?.review_required ?? 0) > 0 && (
-            <p className="text">
-              실패했거나 확인이 필요한 글은 글 화면의 ‘Drive 저장 상태’에서 자세히 보고 처리할 수 있습니다.{' '}
-              {hasJobs && <Link to="/jobs">작업 목록 열기</Link>}
-            </p>
+            <div className="callout">
+              <div>
+                <h2 className="callout-title">저장하지 못한 글은 작업 목록에서 다시 시도할 수 있습니다</h2>
+                <p>글마다 자세한 내용은 글 화면의 ‘Drive 저장 상태’에 있습니다.</p>
+              </div>
+              {hasJobs && (
+                <Link className="btn" to="/jobs">
+                  작업 목록 열기
+                </Link>
+              )}
+            </div>
           )}
         </section>
       )}

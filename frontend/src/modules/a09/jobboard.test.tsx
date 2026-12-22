@@ -55,15 +55,15 @@ describe('A09 job board (charts)', () => {
     renderApp({ path: '/jobs' })
     await screen.findByRole('heading', { name: '상태별 작업' })
     expect(api.last('GET /jobs')?.url).toContain('breakdown=1')
-    // Total in the donut centre, as a button and as a number.
+    // The total, as a button and as a number.
     expect(screen.getByRole('button', { name: '전체 상태 11건 보기' })).toBeInTheDocument()
     const states = screen.getByRole('heading', { name: '상태별 작업' }).closest('section')!
     expect(within(states).getByRole('button', { name: /^완료\s*7건$/ })).toBeInTheDocument()
     expect(within(states).getByRole('button', { name: /^실패\s*3건$/ })).toBeInTheDocument()
     expect(within(states).getByRole('button', { name: /^확인 필요\s*1건$/ })).toBeInTheDocument()
     expect(within(states).getByRole('button', { name: /^진행 중\s*0건$/ })).toBeInTheDocument()
-    // The decorative svg is hidden from assistive tech; colour is never the only cue.
-    expect(states.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    // The decorative bar is hidden from assistive tech; colour is never the only cue.
+    expect(states.querySelector('.job-bar[aria-hidden="true"]')).not.toBeNull()
     const kinds = screen.getByRole('heading', { name: '종류별 작업' }).closest('section')!
     expect(within(kinds).getByRole('button', { name: /Drive 저장\s*9건\s*완료 7건, 실패 2건/ })).toBeInTheDocument()
     expect(within(kinds).getByRole('button', { name: /GitHub 발행\s*2건\s*실패 1건, 확인 필요 1건/ })).toBeInTheDocument()
@@ -125,7 +125,7 @@ describe('A09 job board (charts)', () => {
     await waitFor(() => expect(api.last('GET /jobs')?.url).toContain('scope=all'))
   })
 
-  it('only failures: the donut centre and failed legend carry the whole total', async () => {
+  it('only failures: the total and the failed legend carry the whole total', async () => {
     installFakeApi(
       loggedInApi({ 'GET /jobs': board([job()], [{ state: 'FAILED', kind: 'DRIVE_SYNC', count: 4 }]) }),
     )

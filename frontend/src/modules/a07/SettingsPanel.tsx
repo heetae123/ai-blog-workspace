@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { Banner } from '../../shared/ui/StateViews'
 import { listRepositories, putSettings, type PublishSettings, type PublishSettingsWrite, type Repository } from './api'
 import { a07Keys } from './hooks'
@@ -150,7 +150,7 @@ export function SettingsPanel({ settings }: { settings: PublishSettings }) {
           ) : (
             `${active.owner}/${active.repo}@${active.branch}`
           )}{' '}
-          · {active.private === null ? '공개 여부 알 수 없음' : active.private ? '비공개 저장소' : '공개 저장소'} · {MODE_SHORT[active.mode]} · 권한 확인 {formatDateTime(active.verified_at)}
+          · {active.private === null ? '공개 여부 알 수 없음' : active.private ? '비공개 저장소' : '공개 저장소'} · {MODE_SHORT[active.mode]} · 권한 확인 {formatDayTime(active.verified_at)}
         </p>
       )}
       {settings.past.length > 0 && (

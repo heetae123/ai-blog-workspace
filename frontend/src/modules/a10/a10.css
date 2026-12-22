@@ -50,29 +50,67 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-  gap: 16px;
 }
 
-.conn-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.conn-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 22px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.conn-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--muted-bg);
 }
 
 .conn-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
 }
 
 .conn-name {
   margin: 0;
   font-size: 1.1rem;
-  min-width: 0;
+}
+
+.conn-purpose {
+  color: var(--text-muted);
+}
+
+.conn-account {
+  font-size: 0.93rem;
+}
+
+@media (max-width: 768px) {
+  .conn-row {
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 12px;
+    padding: 16px 0;
+  }
+
+  .conn-icon {
+    width: 24px;
+    height: 28px;
+    background: transparent;
+  }
+
+  .conn-head {
+    justify-content: space-between;
+  }
+
+  .conn-row > .actions {
+    grid-column: 2;
+  }
 }
 
 /* Range slider: 44px touch target (the track is drawn inside). */

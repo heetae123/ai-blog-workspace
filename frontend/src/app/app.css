@@ -664,6 +664,95 @@ a {
   margin: 0;
 }
 
+/* A notice that needs an answer: words on the left, the way out on the right */
+.callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: 0 0 20px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+}
+
+.callout-title,
+.callout p {
+  margin: 0;
+}
+
+.callout-title {
+  font-size: 1.0625rem;
+}
+
+.callout .btn {
+  flex: none;
+}
+
+.callout .btn-quiet {
+  background: var(--surface);
+}
+
+/* A choice between two or three views of the same list */
+.seg {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+}
+
+.seg button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.seg button:hover {
+  background: var(--muted-bg);
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  font-weight: 700;
+}
+
+.seg button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Name and value, one line each */
+.lines {
+  margin: 0;
+}
+
+.lines > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.lines dt {
+  color: var(--text-muted);
+}
+
+.lines dd {
+  margin: 0;
+}
+
+.section-title {
+  margin: 0 0 8px;
+  font-size: 1.0625rem;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -756,6 +845,15 @@ a {
 }
 
 @media (max-width: 768px) {
+  .callout {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+  }
+
+  .seg button {
+    min-height: 44px;
+  }
+
   .find button,
   .find input,
   .pick select {

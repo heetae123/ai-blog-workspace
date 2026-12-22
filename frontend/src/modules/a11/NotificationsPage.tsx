@@ -1,13 +1,20 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { safeInternalPath } from '../../shared/navigation'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
-import { getNotifications, markAllRead, markRead } from './api'
-import { NOTIFICATION_KIND_LABEL, SEVERITY_BADGE, SEVERITY_LABEL } from './util'
+import { Status, type StatusKind } from '../../shared/ui/Status'
+import { getNotifications, markAllRead, markRead, type NotificationItem } from './api'
+import { NOTIFICATION_KIND_LABEL, SEVERITY_LABEL } from './util'
 import { errorMessage } from '../../shared/api/messages'
 import './a11.css'
+
+function noteKind(n: NotificationItem): StatusKind {
+  if (n.severity === 'ERROR') return 'error'
+  if (n.severity === 'WARNING') return 'warn'
+  return n.kind === 'JOB_DONE' ? 'ok' : 'muted'
+}
 
 export default function NotificationsPage() {
   const qc = useQueryClient()
@@ -36,23 +43,32 @@ export default function NotificationsPage() {
 
   return (
     <div className="page a11-page">
-      <h1 className="page-title">알림</h1>
-      <p className="text page-lead">
-        {q.data ? (unread > 0 ? `읽지 않은 알림 ${unread}개` : '읽지 않은 알림이 없습니다.') : '작업 결과와 시스템 소식을 모아 보여 줍니다.'}
-      </p>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">알림</h1>
+          <p className="text page-lead a11-lead">
+            {q.data ? (unread > 0 ? `읽지 않은 알림 ${unread}개` : '읽지 않은 알림이 없습니다.') : '작업 결과와 시스템 소식을 모아 보여 줍니다.'}
+          </p>
+        </div>
+        <div className="actions">
+          <div className="seg" role="group" aria-label="알림 걸러 보기">
+            <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>
+              전체
+            </button>
+            <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>
+              읽지 않음
+            </button>
+          </div>
+          <button type="button" className="btn btn-quiet" disabled={unread === 0 || all.isPending} onClick={() => all.mutate()}>
+            모두 읽음으로 표시
+          </button>
+        </div>
+      </div>
       {failure && (
         <Banner kind="error" onDismiss={() => setFailure(null)}>
           {failure}
         </Banner>
       )}
-      <div className="actions a11-section">
-        <button type="button" className="btn" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>
-          {unreadOnly ? '전체 알림 보기' : '읽지 않은 알림만 보기'}
-        </button>
-        <button type="button" className="btn" disabled={unread === 0 || all.isPending} onClick={() => all.mutate()}>
-          모두 읽음으로 표시
-        </button>
-      </div>
       {q.isPending && <LoadingState />}
       {q.isError && !q.data && <ErrorState error={q.error} onRetry={() => void q.refetch()} action={<Link className="btn btn-quiet a11-link" to="/">홈으로 이동</Link>} />}
       {q.data && items.length === 0 && (
@@ -61,35 +77,40 @@ export default function NotificationsPage() {
         </EmptyState>
       )}
       {items.length > 0 && (
-        <ul className="a11-list a11-list-single" aria-label="알림 목록">
+        <ul className="a11-notes" aria-label="알림 목록">
           {items.map((n) => {
             const target = n.target ? safeInternalPath(n.target, '') : ''
             return (
-              <li key={n.id} className={`card a11-item${n.read ? '' : ' a11-item-unread'}`}>
-                <div className="a11-meta">
-                  <span className={`badge ${SEVERITY_BADGE[n.severity]}`}>{SEVERITY_LABEL[n.severity]}</span>
-                  <span className="badge badge-muted">{NOTIFICATION_KIND_LABEL[n.kind]}</span>
-                  {!n.read && <span className="badge badge-ok">읽지 않음</span>}
-                  <span className="text">{formatDateTime(n.created_at)}</span>
+              <li key={n.id} className={`a11-note${n.read ? '' : ' is-unread'}`}>
+                <Status kind={noteKind(n)}>
+                  <span className="sr-only">{SEVERITY_LABEL[n.severity]}, </span>
+                  {NOTIFICATION_KIND_LABEL[n.kind]}
+                </Status>
+                <div className="a11-note-main">
+                  <h2 className="a11-item-title">{n.title}</h2>
+                  <p className="a11-message">{n.message}</p>
+                  <p className="hint">
+                    <time dateTime={n.created_at}>{formatDayTime(n.created_at)}</time>
+                    {!n.read && ' · 읽지 않음'}
+                  </p>
                 </div>
-                <h2 className="a11-item-title">{n.title}</h2>
-                <p className="a11-message">{n.message}</p>
-                <div className="actions">
+                <div className="actions a11-note-actions">
+                  {!n.read && (
+                    <button type="button" className="btn btn-link" aria-label={`${n.title} 읽음으로 표시`} disabled={one.isPending} onClick={() => one.mutate(n.id)}>
+                      읽음으로 표시
+                    </button>
+                  )}
                   {target && (
                     <Link
-                      className="btn a11-link"
+                      className={n.read ? 'btn btn-quiet' : 'btn'}
                       to={target}
+                      aria-label={`열기, ${n.title}`}
                       onClick={() => {
                         if (!n.read) one.mutate(n.id)
                       }}
                     >
                       열기
                     </Link>
-                  )}
-                  {!n.read && (
-                    <button type="button" className="btn btn-quiet" aria-label={`${n.title} 읽음으로 표시`} disabled={one.isPending} onClick={() => one.mutate(n.id)}>
-                      읽음으로 표시
-                    </button>
                   )}
                 </div>
               </li>
@@ -99,7 +120,7 @@ export default function NotificationsPage() {
       )}
       {q.hasNextPage && (
         <div className="actions">
-          <button type="button" className="btn" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+          <button type="button" className="btn btn-link" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
             더 보기
           </button>
         </div>

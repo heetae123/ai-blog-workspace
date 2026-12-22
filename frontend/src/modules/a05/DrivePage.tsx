@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { formatDateTime } from '../../shared/format'
+import { formatDayTime } from '../../shared/format'
 import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
+import { Status } from '../../shared/ui/Status'
 import { getDriveStatus, putDriveFolder, type DriveStatus } from './api'
 import { a05Keys, useDriveStatus } from './hooks'
-import { a05Error, CONNECTION_BADGE, CONNECTION_LABEL, FOLDER_LABEL, safeHttpsUrl, SYNC_BADGE, SYNC_LABEL } from './util'
+import { a05Error, CONNECTION_KIND, CONNECTION_LABEL, FOLDER_KIND, FOLDER_LABEL, safeHttpsUrl, SYNC_KIND, SYNC_LABEL } from './util'
 import './a05.css'
 
 const CONNECT_LINK = (
@@ -72,10 +73,20 @@ export default function DrivePage() {
   }
 
   const s = status.data
+  const unsaved = (s?.counts?.failed ?? 0) + (s?.counts?.review_required ?? 0)
   return (
     <div className="page">
-      <h1 className="page-title">Google Drive</h1>
-      <p className="text page-lead">글 원본을 저장하는 Google Drive 연결과 폴더를 관리합니다.</p>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Drive 저장</h1>
+          <p className="text page-lead a05-lead">글 원본을 보관하는 Google Drive 폴더를 관리합니다.</p>
+        </div>
+        {s && (
+          <button type="button" className="btn btn-quiet" disabled={checking || !s.connected} onClick={() => void probe()}>
+            {checking ? '확인하는 중…' : '지금 상태 확인'}
+          </button>
+        )}
+      </div>
       {status.isPending && <LoadingState />}
       {status.isError && (
         <ErrorState
@@ -96,46 +107,51 @@ export default function DrivePage() {
       {s && (
         <>
           <ConnectionNotice status={s} />
-          <section className="card a05-section" aria-labelledby="a05-status-title">
-            <h2 id="a05-status-title" className="card-title">
-              연결 상태
-            </h2>
-            <dl className="rows">
-              <div className="row">
-                <dt>연결</dt>
-                <dd>
-                  <span className={`badge ${CONNECTION_BADGE[s.connection_status]}`}>{CONNECTION_LABEL[s.connection_status]}</span>
-                </dd>
+          {unsaved > 0 && (
+            <div className="callout">
+              <div>
+                <h2 className="callout-title">저장하지 못한 글이 {unsaved}개 있습니다</h2>
+                <p>글 내용은 이 서비스에 남아 있습니다.</p>
               </div>
-              <div className="row">
-                <dt>Google 계정</dt>
-                <dd>{s.account_label ?? '연결된 계정 없음'}</dd>
-              </div>
-              <div className="row">
-                <dt>저장 상태</dt>
-                <dd>
-                  <span className={`badge ${SYNC_BADGE[s.state]}`}>{SYNC_LABEL[s.state]}</span>
-                </dd>
-              </div>
-              <div className="row">
-                <dt>마지막 Drive 확인</dt>
-                <dd>{formatDateTime(s.last_checked_at)}</dd>
-              </div>
-              <div className="row">
-                <dt>마지막 저장 성공</dt>
-                <dd>{formatDateTime(s.last_synced_at)}</dd>
-              </div>
-            </dl>
-            <div className="actions a05-actions">
-              <button type="button" className="btn btn-quiet" disabled={checking || !s.connected} onClick={() => void probe()}>
-                {checking ? '확인하는 중…' : '지금 상태 확인'}
-              </button>
               <Link className="btn btn-quiet" to="/storage/sync">
                 저장 현황 보기
               </Link>
             </div>
-          </section>
-          <FolderPanel status={s} />
+          )}
+          <div className="a05-cols">
+            <section aria-labelledby="a05-status-title">
+              <h2 id="a05-status-title" className="section-title">
+                연결 상태
+              </h2>
+              <dl className="lines">
+                <div>
+                  <dt>연결</dt>
+                  <dd>
+                    <Status kind={CONNECTION_KIND[s.connection_status]}>{CONNECTION_LABEL[s.connection_status]}</Status>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Google 계정</dt>
+                  <dd>{s.account_label ?? '연결된 계정 없음'}</dd>
+                </div>
+                <div>
+                  <dt>저장 상태</dt>
+                  <dd>
+                    <Status kind={SYNC_KIND[s.state]}>{SYNC_LABEL[s.state]}</Status>
+                  </dd>
+                </div>
+                <div>
+                  <dt>마지막 Drive 확인</dt>
+                  <dd>{formatDayTime(s.last_checked_at)}</dd>
+                </div>
+                <div>
+                  <dt>마지막 저장 성공</dt>
+                  <dd>{formatDayTime(s.last_synced_at)}</dd>
+                </div>
+              </dl>
+            </section>
+            <FolderPanel status={s} />
+          </div>
         </>
       )}
     </div>
@@ -172,32 +188,24 @@ function FolderPanel({ status }: { status: DriveStatus }) {
   }
 
   return (
-    <section className="card a05-section" aria-labelledby="a05-folder-title">
-      <h2 id="a05-folder-title" className="card-title">
+    <section aria-labelledby="a05-folder-title">
+      <h2 id="a05-folder-title" className="section-title">
         원본 저장 폴더
       </h2>
-      <p className="text">
-        글 원본은 이 서비스가 내 Drive에 만든 폴더 안에만 저장됩니다. 이름만 정하면 되고, 정하지 않으면 첫 저장 때 기본 이름으로 만들어집니다.
-      </p>
-      <dl className="rows a05-rows">
-        <div className="row">
+      <dl className="lines">
+        <div>
           <dt>폴더 상태</dt>
-          <dd>{FOLDER_LABEL[folder.state]}</dd>
-        </div>
-        <div className="row">
-          <dt>폴더 이름</dt>
-          <dd>{folder.name ?? '아직 없음'}</dd>
-        </div>
-        {link && (
-          <div className="row">
-            <dt>Drive에서 열기</dt>
+          <dd>
+            <Status kind={FOLDER_KIND[folder.state]}>{FOLDER_LABEL[folder.state]}</Status>
+          </dd>
+          {link && (
             <dd>
-              <a href={link} target="_blank" rel="noreferrer noopener">
+              <a className="btn btn-link" href={link} target="_blank" rel="noreferrer noopener">
                 폴더 열기 (새 창)
               </a>
             </dd>
-          </div>
-        )}
+          )}
+        </div>
       </dl>
       {needsRecreate && (
         <Banner kind="error">
@@ -216,10 +224,14 @@ function FolderPanel({ status }: { status: DriveStatus }) {
         <div className="field">
           <label htmlFor="a05-folder-name">폴더 이름</label>
           <input id="a05-folder-name" type="text" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} disabled={!status.connected} />
-          {!status.connected && <p className="hint">Google Drive를 연결하면 폴더 이름을 정할 수 있습니다.</p>}
+          <p className="hint">
+            {status.connected
+              ? `내 Drive에 만든 이 폴더 안에만 저장합니다.${folder.state === 'NOT_CREATED' ? ' 정하지 않으면 첫 저장 때 기본 이름으로 만들어집니다.' : ''}`
+              : 'Google Drive를 연결하면 폴더 이름을 정할 수 있습니다.'}
+          </p>
         </div>
         <div className="actions">
-          <button type="submit" className="btn" disabled={busy || !status.connected || name.trim() === '' || needsRecreate}>
+          <button type="submit" className="btn btn-quiet" disabled={busy || !status.connected || name.trim() === '' || needsRecreate}>
             {folder.state === 'NOT_CREATED' ? '폴더 만들기' : '이름 저장'}
           </button>
           {needsRecreate && (

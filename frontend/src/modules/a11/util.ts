@@ -20,7 +20,6 @@ export const LEVEL_BADGE = {
 } as const
 export const KIND_LABEL = { EVENT: '이벤트', AUDIT: '감사' } as const
 export const SEVERITY_LABEL = { INFO: '안내', WARNING: '주의', ERROR: '오류' } as const
-export const SEVERITY_BADGE = { INFO: 'badge-muted', WARNING: 'badge-warn', ERROR: 'badge-error' } as const
 export const NOTIFICATION_KIND_LABEL = {
   JOB_FAILED: '작업 실패',
   JOB_REVIEW: '작업 확인 필요',

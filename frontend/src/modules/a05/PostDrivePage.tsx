@@ -3,11 +3,12 @@ import { Link, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { formatDateTime } from '../../shared/format'
 import { ErrorState, LoadingState } from '../../shared/ui/StateViews'
+import { Status } from '../../shared/ui/Status'
 import { getDocument, getPostHead, getRemote, type DocumentSnapshot, type DriveRemoteDocument } from './api'
 import { documentToText } from './docText'
 import { ConnectionNotice } from './DrivePage'
 import { a05Keys, useDriveStatus, useHasRoute } from './hooks'
-import { a05Error, formatSize, isNotFound, REMOTE_LABEL, SYNC_BADGE, SYNC_LABEL } from './util'
+import { a05Error, formatSize, isNotFound, REMOTE_LABEL, SYNC_KIND, SYNC_LABEL } from './util'
 import './a05.css'
 
 const SOURCE_LABEL: Record<DocumentSnapshot['source'], string> = {
@@ -72,7 +73,7 @@ export default function PostDrivePage() {
             <div className="row">
               <dt>저장 상태</dt>
               <dd>
-                <span className={`badge ${SYNC_BADGE[s.state]}`}>{SYNC_LABEL[s.state]}</span>
+                <Status kind={SYNC_KIND[s.state]}>{SYNC_LABEL[s.state]}</Status>
               </dd>
             </div>
             <div className="row">
