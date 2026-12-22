@@ -6,18 +6,32 @@ export const TYPES: readonly RelationType[] = ['PRE_REQUISITE', 'SUBCONCEPT', 'T
 
 /** Korean name of each type; never show the enum value. */
 export const TYPE_LABEL: Record<RelationType, string> = {
-  PRE_REQUISITE: '선행 지식',
+  PRE_REQUISITE: '먼저 읽기',
   SUBCONCEPT: '하위 개념',
   TOOL: '구현 도구',
   RELATED: '관련 글',
 }
 
-/** How to read "source → target" (MODULE_CONTRACTS 18.1). */
+/** What a line means, in words (MODULE_CONTRACTS 18.1). */
 export const TYPE_READING: Record<RelationType, string> = {
-  PRE_REQUISITE: '시작 글은 도착 글의 선행 지식입니다 (시작 글을 먼저 읽습니다).',
-  SUBCONCEPT: '시작 글은 도착 글의 하위 개념입니다.',
-  TOOL: '시작 글은 도착 글을 구현하거나 실습할 때 쓰는 도구입니다.',
-  RELATED: '두 글이 서로 관련 있습니다 (방향 없음).',
+  PRE_REQUISITE: '화살표가 시작되는 글을 먼저 읽고, 가리키는 글을 나중에 읽습니다.',
+  SUBCONCEPT: '화살표가 시작되는 글은 가리키는 글의 더 작은 주제입니다.',
+  TOOL: '화살표가 시작되는 글은 가리키는 글을 직접 해 볼 때 쓰는 도구입니다.',
+  RELATED: '함께 보면 좋은 글입니다. 순서는 없습니다.',
+}
+
+/** What a directed relation says about the post it is shown for: [it is the start, it is the end] of the arrow. */
+export const WHICH_WAY: Partial<Record<RelationType, readonly [string, string]>> = {
+  PRE_REQUISITE: ['다음에 읽을 글', '먼저 읽을 글'],
+  SUBCONCEPT: ['이 글이 하위 개념', '상대 글이 하위 개념'],
+  TOOL: ['이 글이 도구', '상대 글이 도구'],
+}
+
+/** The two directions of a new relation, in words: [this post is the start, the picked post is the start]. */
+export const DIRECTION: Partial<Record<RelationType, readonly [string, string]>> = {
+  PRE_REQUISITE: ['이 글을 먼저 읽고, 고른 글을 나중에', '고른 글을 먼저 읽고, 이 글을 나중에'],
+  SUBCONCEPT: ['이 글이 고른 글의 하위 개념', '고른 글이 이 글의 하위 개념'],
+  TOOL: ['이 글이 고른 글의 구현 도구', '고른 글이 이 글의 구현 도구'],
 }
 
 /** Line style per type so type is never conveyed by colour alone. */
@@ -89,93 +103,282 @@ export interface Point {
   y: number
 }
 
-const RING = 210
-const NODE_SPACING = 200
-const CELL_W = 230
-const CELL_H = 100
-const GROUP_GAP = 80
-const MAX_ROW_WIDTH = 1500
+export const NODE_W = 210
+/** Room kept for a card: a title of three lines and the category line. */
+export const NODE_H = 104
+const COLUMN = 276
+const GAP = 30
+/** Height of the free lane an edge gets where it passes a column of cards. */
+const LANE_H = 18
+const BLOCK_GAP = 64
+/** A connected group larger than this is laid out in parts, or it becomes one endless strip. */
+const PART_LIMIT = 16
 
-/** Center mode: concentric rings by depth (deterministic, input order). */
-export function radialLayout(nodes: readonly GraphNode[]): Map<string, Point> {
-  const rings = new Map<number, GraphNode[]>()
-  for (const n of nodes) rings.set(n.depth ?? 0, [...(rings.get(n.depth ?? 0) ?? []), n])
-  const out = new Map<string, Point>()
-  for (const [depth, members] of [...rings.entries()].sort((a, b) => a[0] - b[0])) {
-    if (depth === 0) {
-      members.forEach((n, i) => out.set(n.id, { x: i * CELL_W, y: 0 }))
-      continue
-    }
-    const radius = Math.max(depth * RING, (members.length * NODE_SPACING) / (2 * Math.PI))
-    members.forEach((n, i) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / members.length
-      out.set(n.id, { x: Math.round(Math.cos(angle) * radius), y: Math.round(Math.sin(angle) * radius) })
-    })
-  }
-  return out
+export interface GraphLayout {
+  points: Map<string, Point>
+  /** Edge id -> top-left corners of the lanes it passes between its two cards, from the left card to the right one. */
+  lanes: Map<string, Point[]>
 }
 
-/** Whole and category modes: one grid block per category, blocks wrapped left to right. */
-export function groupedGridLayout(nodes: readonly GraphNode[]): Map<string, Point> {
-  const groups = new Map<string, GraphNode[]>()
-  for (const n of nodes) groups.set(n.category_id ?? '', [...(groups.get(n.category_id ?? '') ?? []), n])
-  const out = new Map<string, Point>()
-  let x = 0
-  let y = 0
-  let rowHeight = 0
-  for (const members of groups.values()) {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(members.length)))
-    const rows = Math.ceil(members.length / cols)
-    const width = cols * CELL_W
-    if (x > 0 && x + width > MAX_ROW_WIDTH) {
-      x = 0
-      y += rowHeight + GROUP_GAP
-      rowHeight = 0
-    }
-    members.forEach((n, i) => out.set(n.id, { x: x + (i % cols) * CELL_W, y: y + Math.floor(i / cols) * CELL_H }))
-    x += width + GROUP_GAP
-    rowHeight = Math.max(rowHeight, rows * CELL_H)
+interface Slot {
+  id: string
+  card: boolean
+}
+
+/** Column of every post of one connected group. "먼저 읽기" runs left to right; other relations do not claim an order. */
+function columnsOf(ids: readonly string[], edges: readonly Relation[]): Map<string, number> {
+  const column = new Map<string, number>()
+  const next = new Map<string, string[]>()
+  const near = new Map<string, string[]>()
+  const push = (m: Map<string, string[]>, k: string, v: string) => {
+    const list = m.get(k)
+    if (list) list.push(v)
+    else m.set(k, [v])
   }
-  return out
+  for (const e of edges) {
+    push(near, e.source_id, e.target_id)
+    push(near, e.target_id, e.source_id)
+    if (e.type === 'PRE_REQUISITE') push(next, e.source_id, e.target_id)
+  }
+
+  // Topological order of the reading order; an edge that would close a cycle is left out.
+  const state = new Map<string, 1 | 2>()
+  const done: string[] = []
+  const forward = new Map<string, string[]>()
+  const visit = (id: string) => {
+    state.set(id, 1)
+    for (const to of next.get(id) ?? []) {
+      if (state.get(to) === 1) continue
+      push(forward, id, to)
+      if (!state.has(to)) visit(to)
+    }
+    state.set(id, 2)
+    done.push(id)
+  }
+  const ordered = new Set(edges.filter((e) => e.type === 'PRE_REQUISITE').flatMap((e) => [e.source_id, e.target_id]))
+  for (const id of ids) if (ordered.has(id) && !state.has(id)) visit(id)
+  const topo = done.reverse()
+  const hasBefore = new Set<string>()
+  for (const id of topo) {
+    const at = column.get(id) ?? 0
+    column.set(id, at)
+    for (const to of forward.get(id) ?? []) {
+      hasBefore.add(to)
+      column.set(to, Math.max(column.get(to) ?? 0, at + 1))
+    }
+  }
+  // A first post sits right before the post it leads to, not far away at the left edge.
+  for (const id of topo) {
+    const after = forward.get(id)
+    if (!hasBefore.has(id) && after) column.set(id, Math.min(...after.map((x) => column.get(x) ?? 0)) - 1)
+  }
+
+  // The rest: beside the post it belongs to; without any reading order, step by step away from the most connected post.
+  const step = column.size === 0 ? 1 : 0
+  if (column.size === 0) column.set([...ids].sort((x, y) => (near.get(y)?.length ?? 0) - (near.get(x)?.length ?? 0))[0], 0)
+  const queue = ids.filter((id) => column.has(id))
+  for (let i = 0; i < queue.length; i += 1) {
+    for (const to of near.get(queue[i]) ?? []) {
+      if (column.has(to)) continue
+      column.set(to, (column.get(queue[i]) ?? 0) + step)
+      queue.push(to)
+    }
+  }
+  const min = Math.min(...column.values())
+  if (min !== 0) for (const [id, c] of column) column.set(id, c - min)
+  return column
+}
+
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = sorted.length >> 1
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+/** One connected group placed at the origin. */
+function placeGroup(ids: readonly string[], edges: readonly Relation[]): GraphLayout & { width: number; height: number } {
+  const column = columnsOf(ids, edges)
+  const columns: Slot[][] = Array.from({ length: Math.max(...column.values()) + 1 }, () => [])
+  for (const id of ids) columns[column.get(id) ?? 0].push({ id, card: true })
+
+  const left = new Map<string, string[]>()
+  const right = new Map<string, string[]>()
+  const same = new Map<string, string[]>()
+  const add = (m: Map<string, string[]>, k: string, v: string) => m.set(k, [...(m.get(k) ?? []), v])
+  const laneIds = new Map<string, string[]>()
+  for (const e of edges) {
+    const cs = column.get(e.source_id) ?? 0
+    const ct = column.get(e.target_id) ?? 0
+    if (cs === ct) {
+      add(same, e.source_id, e.target_id)
+      add(same, e.target_id, e.source_id)
+      continue
+    }
+    const [from, to] = cs < ct ? [e.source_id, e.target_id] : [e.target_id, e.source_id]
+    let prev = from
+    for (let c = Math.min(cs, ct) + 1; c < Math.max(cs, ct); c += 1) {
+      const lane = `${e.id}#${c}`
+      columns[c].push({ id: lane, card: false })
+      add(laneIds, e.id, lane)
+      add(right, prev, lane)
+      add(left, lane, prev)
+      prev = lane
+    }
+    add(right, prev, to)
+    add(left, to, prev)
+  }
+
+  // Order inside the columns: each card near the middle of its neighbours, a few sweeps in both directions.
+  const rank = new Map<string, number>()
+  const number = (col: Slot[]) => col.forEach((s, i) => rank.set(s.id, i))
+  columns.forEach(number)
+  const reorder = (col: Slot[], side: Map<string, string[]>) => {
+    const key = new Map<string, number>()
+    for (const s of col) {
+      const n = side.get(s.id)
+      if (n) key.set(s.id, median(n.map((x) => rank.get(x) ?? 0)))
+    }
+    for (const s of col) {
+      if (key.has(s.id)) continue
+      const anchor = same.get(s.id)?.find((x) => key.has(x))
+      key.set(s.id, anchor ? (key.get(anchor) ?? 0) + 0.25 : (rank.get(s.id) ?? 0))
+    }
+    col.sort((a, b) => (key.get(a.id) ?? 0) - (key.get(b.id) ?? 0) || (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+    number(col)
+  }
+  for (let i = 0; i < 3; i += 1) {
+    for (let c = 1; c < columns.length; c += 1) reorder(columns[c], left)
+    for (let c = columns.length - 2; c >= 0; c -= 1) reorder(columns[c], right)
+  }
+
+  // Heights: level with the neighbour on the left where there is room, so a chain is one straight line.
+  const middle = new Map<string, number>()
+  const half = (s: Slot) => (s.card ? NODE_H : LANE_H) / 2
+  /** Heights to be level with: the cards next to it, the lanes only when there is no card. */
+  const levels = (ids: string[] = []): number[] => {
+    const cards = ids.filter((x) => column.has(x))
+    return (cards.length > 0 ? cards : ids).map((x) => middle.get(x) ?? 0)
+  }
+  columns.forEach((col) => {
+    let bottom = -Infinity
+    for (const s of col) {
+      const n = levels(left.get(s.id))
+      const free = bottom === -Infinity ? 0 : bottom + GAP + half(s)
+      const at = Math.max(n.length > 0 ? median(n) : free, bottom === -Infinity ? -Infinity : free)
+      middle.set(s.id, at)
+      bottom = at + half(s)
+    }
+  })
+  for (let c = columns.length - 2; c >= 0; c -= 1) {
+    const col = columns[c]
+    for (let i = col.length - 1; i >= 0; i -= 1) {
+      const n = levels(right.get(col[i].id))
+      const now = middle.get(col[i].id) ?? 0
+      if (n.length === 0) continue
+      const below = i + 1 < col.length ? (middle.get(col[i + 1].id) ?? 0) - half(col[i + 1]) - GAP - half(col[i]) : Infinity
+      middle.set(col[i].id, Math.max(now, Math.min(median(n), below)))
+    }
+  }
+
+  let top = Infinity
+  let bottom = -Infinity
+  for (const s of columns.flat()) {
+    top = Math.min(top, (middle.get(s.id) ?? 0) - half(s))
+    bottom = Math.max(bottom, (middle.get(s.id) ?? 0) + half(s))
+  }
+  const points = new Map<string, Point>()
+  const lanePoint = new Map<string, Point>()
+  columns.forEach((col, c) => {
+    for (const s of col) {
+      const y = Math.round((middle.get(s.id) ?? 0) - top)
+      if (s.card) points.set(s.id, { x: c * COLUMN, y: y - NODE_H / 2 })
+      else lanePoint.set(s.id, { x: c * COLUMN, y })
+    }
+  })
+  const lanes = new Map<string, Point[]>()
+  for (const [edge, list] of laneIds) lanes.set(edge, list.map((x) => lanePoint.get(x) ?? { x: 0, y: 0 }))
+  return { points, lanes, width: (columns.length - 1) * COLUMN + NODE_W, height: bottom - top }
+}
+
+/** Splits posts into groups that are connected by the given relations; the order of the ids is kept. */
+function connected(ids: readonly string[], edges: readonly Relation[]): { ids: string[]; edges: Relation[] }[] {
+  const parent = new Map(ids.map((id) => [id, id]))
+  const root = (id: string): string => {
+    let at = id
+    while (parent.get(at) !== at) {
+      parent.set(at, parent.get(parent.get(at) ?? at) ?? at)
+      at = parent.get(at) ?? at
+    }
+    return at
+  }
+  for (const e of edges) parent.set(root(e.source_id), root(e.target_id))
+  const groups = new Map<string, { ids: string[]; edges: Relation[] }>()
+  for (const id of ids) {
+    const g = groups.get(root(id))
+    if (g) g.ids.push(id)
+    else groups.set(root(id), { ids: [id], edges: [] })
+  }
+  for (const e of edges) groups.get(root(e.source_id))?.edges.push(e)
+  return [...groups.values()]
 }
 
 /**
- * Whole and category modes: a compact network instead of a wide strip. Few posts sit on one ring; more posts put
- * the most connected one in the middle and fill rings outward. Deterministic: degree (desc), then title, then id.
- * Categories are listed in the left tree, so the canvas does not need to group by category.
+ * Posts in reading order: "먼저 읽기" goes from left to right, and each connected group is a block of its own.
+ * Lines that skip a column get a lane between the cards. Deterministic: title, then id.
  */
-export function networkLayout(nodes: readonly GraphNode[]): Map<string, Point> {
-  const sorted = [...nodes].sort((a, b) => b.degree - a.degree || a.title.localeCompare(b.title, 'ko') || a.id.localeCompare(b.id))
-  const out = new Map<string, Point>()
-  let rest = sorted
-  if (sorted.length > 7) {
-    out.set(sorted[0].id, { x: 0, y: 0 })
-    rest = sorted.slice(1)
-  }
-  let ring = 1
-  while (rest.length > 0) {
-    const radius = ring * RING
-    const capacity = Math.max(6, Math.floor((2 * Math.PI * radius) / NODE_SPACING))
-    const members = rest.slice(0, capacity)
-    rest = rest.slice(capacity)
-    const r = ring === 1 && out.size === 0 ? Math.max(RING, (members.length * NODE_SPACING) / (2 * Math.PI)) : radius
-    members.forEach((n, i) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / members.length
-      out.set(n.id, { x: Math.round(Math.cos(angle) * r), y: Math.round(Math.sin(angle) * r) })
-    })
-    ring += 1
+export function layoutGraph(graph: Pick<Graph, 'nodes' | 'edges'>): GraphLayout {
+  const nodes = [...graph.nodes].sort((a, b) => a.title.localeCompare(b.title, 'ko') || a.id.localeCompare(b.id))
+  const shown = new Set(nodes.map((n) => n.id))
+  const edges = graph.edges.filter((e) => shown.has(e.source_id) && shown.has(e.target_id)).sort((a, b) => a.id.localeCompare(b.id))
+
+  const groups = connected(nodes.map((n) => n.id), edges).flatMap((g) => {
+    if (g.ids.length <= PART_LIMIT) return [g]
+    // The reading orders are the parts; a post outside them joins the first part it has a relation with.
+    const reading = g.edges.filter((e) => e.type === 'PRE_REQUISITE')
+    const parts = connected(g.ids, reading)
+    const cores = parts.filter((p) => p.ids.length > 1)
+    const partOf = new Map(cores.flatMap((p) => p.ids.map((id) => [id, p] as const)))
+    const singles: string[] = []
+    for (const { ids } of parts.filter((p) => p.ids.length === 1)) {
+      const link = g.edges.find((e) => (e.source_id === ids[0] && partOf.has(e.target_id)) || (e.target_id === ids[0] && partOf.has(e.source_id)))
+      const home = link && partOf.get(link.source_id === ids[0] ? link.target_id : link.source_id)
+      if (home) home.ids.push(ids[0])
+      else singles.push(ids[0])
+    }
+    const inside = (ids: string[]) => {
+      const set = new Set(ids)
+      return { ids, edges: g.edges.filter((e) => set.has(e.source_id) && set.has(e.target_id)) }
+    }
+    return [...cores.map((p) => inside(p.ids)), ...connected(singles, inside(singles).edges)]
+  })
+
+  // Biggest group first; the blocks fill rows of about a screen's shape.
+  const blocks = groups.map((g) => ({ size: g.ids.length, ...placeGroup(g.ids, g.edges) })).sort((a, b) => b.size - a.size)
+  const area = blocks.reduce((sum, b) => sum + (b.width + BLOCK_GAP) * (b.height + BLOCK_GAP), 0)
+  const rowWidth = Math.max(...blocks.map((b) => b.width), Math.sqrt(area * 1.8))
+  const out: GraphLayout = { points: new Map(), lanes: new Map() }
+  let x = 0
+  let y = 0
+  let rowHeight = 0
+  for (const b of blocks) {
+    if (x > 0 && x + b.width > rowWidth) {
+      x = 0
+      y += rowHeight + BLOCK_GAP
+      rowHeight = 0
+    }
+    const move = (p: Point): Point => ({ x: p.x + x, y: p.y + y })
+    for (const [id, p] of b.points) out.points.set(id, move(p))
+    for (const [id, list] of b.lanes) out.lanes.set(id, list.map(move))
+    x += b.width + COLUMN - NODE_W
+    rowHeight = Math.max(rowHeight, b.height)
   }
   return out
-}
-
-export function layoutGraph(graph: Pick<Graph, 'nodes' | 'center_id'>): Map<string, Point> {
-  return graph.center_id ? radialLayout(graph.nodes) : networkLayout(graph.nodes)
 }
 
 // ---- saved positions (UI placement only: LocalStorage, per user and per view scope) ----
 
 export function positionsKey(env: string, userId: string): string {
-  return `aibw:${env}:${userId}:a08:positions:v1`
+  return `aibw:${env}:${userId}:a08:positions:v2`
 }
 
 type Saved = Record<string, Record<string, Point>>

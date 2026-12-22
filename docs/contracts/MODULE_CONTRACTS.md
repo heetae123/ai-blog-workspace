@@ -457,7 +457,7 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | `/posts/drafts` | `a03.drafts` | A03 | S2 | 로그인 | learning/20/drafts | `GET /posts?editing_state=DRAFT` |
 | `/categories` | `a03.categories` | A03 | S2 | 로그인 | learning/30/category | |
 | `/tags` | `a03.tags` | A03 | S2 | 로그인 | learning/40/tag | |
-| `/graph` | `a08.graph` | A08 | S4 | 로그인 | learning/50/graph | 우측 패널(노드 상세) |
+| `/graph` | `a08.graph` | A08 | S4 | 로그인 | learning/50/graph | 고른 글의 설명은 화면 안에 둔다(18.4) |
 | `/posts/:postId/edit` | `a02.editor` | A02 | S4 | 로그인 | 없음 | 우측 패널(목차·자료·저장 정보), 이탈 경고 |
 | `/references` | `a06.references` | A06 | S3 | 로그인 | assets/10/reference | |
 | `/assets` | `a06.assets` | A06 | S3 | 로그인 | assets/20/asset | |
@@ -1640,10 +1640,13 @@ OAuth App 토큰(`repo` scope)으로 위 호출이 모두 되는지, 보호된 b
 
 ### 18.4 화면
 
-- 배치는 브라우저가 한다. 라이브러리는 `@xyflow/react` 13.x(2026-12-12 npm 조회 기준)이고 배치용 의존성은 더하지 않는다. 중심 방식은 깊이별 동심원, 전체·분류 방식은 분류별 묶음 격자로 놓는 결정적 함수를 A08이 가진다. 사용자가 옮긴 위치는 LocalStorage `aibw:<env>:<user_id>:a08:positions:v1`에 조회 범위별로 둔다(UI 배치이므로 4절에 맞음).
-- 방향 있는 관계는 화살표(source → target)와 종류별 선 모양·글자 표기로 구분하고 색만으로 구분하지 않는다. `RELATED`는 화살표가 없다. 범례는 캔버스 아래 한 줄로 두고, 18.1의 읽는 법은 범례의 "선 읽는 법"을 펼쳐 본다.
-- 노드를 누르면 우측 패널(등록된 `a08.graph`의 패널)에 제목·분류·상태, 그 글의 관계 목록, "글 열기"(`/posts/:postId/edit`), "이 글 중심으로"를 보인다. 관계 추가 양식은 관계가 없는 글이면 열려 있고, 있으면 "관계 추가"를 눌러 연다. 관계 추가·변경·삭제는 확인을 거쳐 요청하고 409·422의 `message`를 그대로 보인다.
-- 390px에서는 목록 보기를 기본으로 하고 그래프는 선택해서 연다. 빈 상태(관계 없음)·잘림·오류·로딩 상태를 가진다.
+- 화면은 그림(기본)과 목록 두 가지다. 위쪽 줄에는 "글 찾기"(`GET /posts?q=`, 고르면 그 글만 보기), "목록으로 보기/그림으로 보기", ⋯(보기 설정: 관계 종류, 보관한 글, 글 하나를 볼 때 1~3단계, "카드 자리 처음대로", 선이 뜻하는 것)만 둔다. 분류는 그 아래 분류 이름을 눌러 고른다(소분류는 둘째 줄). 주소 매개변수는 `scope`·`post_id`·`category_id`·`depth`·`types`·`archived`·`view`다.
+- 배치는 브라우저가 한다. 라이브러리는 `@xyflow/react`이고 배치용 의존성은 더하지 않는다. "먼저 읽기"(`PRE_REQUISITE`) 순서대로 왼쪽에서 오른쪽으로 놓고 이어진 글끼리 한 덩어리로 묶는 결정적 함수(`layoutGraph`)를 A08이 가진다. 순환은 닫는 간선 하나를 빼고 놓는다. 다른 종류의 관계는 순서를 뜻하지 않는다. 사용자가 옮긴 위치는 LocalStorage `aibw:<env>:<user_id>:a08:positions:v2`에 조회 범위별로 둔다(UI 배치이므로 4절에 맞음. v1은 예전 배치의 좌표라 읽지 않는다).
+- 전체·분류 방식은 `include_isolated=true`로 조회하고, 관계가 없는 글은 그림 아래 "아직 연결 안 된 글"에 모은다.
+- 방향 있는 관계는 화살표(source → target)와 종류별 선 모양·글자 표기로 구분하고 색만으로 구분하지 않는다. `RELATED`는 화살표가 없다. `PRE_REQUISITE`는 화면에서 "먼저 읽기"라 부르고, 설명이 없으면 선에 글자를 붙이지 않는다(범례와 화살표로 구분). 18.1의 읽는 법은 ⋯의 "선이 뜻하는 것"에서 본다.
+- 글을 누르면 이어진 글만 또렷하게 두고 옆 칸(768px 이하는 아래에서 올라오는 창)에 제목·분류·상태, 그 글의 관계 목록, "글 열기"(`/posts/:postId/edit`), "이 글만 보기"를 보인다. 이 칸은 글을 골랐을 때만 있고 A01의 우측 패널을 쓰지 않는다. 관계 추가 양식은 관계가 없는 글이면 열려 있고, 있으면 "관계 추가"를 눌러 연다. 관계 추가·변경·삭제는 확인을 거쳐 요청하고 409·422의 `message`를 그대로 보인다.
+- "이 글만 보기"(중심 방식, 1단계)는 먼저 읽을 글 → 이 글 → 다음에 읽을 글과 그 아래 관련 글·하위 개념·구현 도구로 나누어 보이고, 자리마다 "글 추가"(종류와 방향이 정해진 양식)를 둔다. 2·3단계는 같은 그림 배치로 보인다. 제목 줄의 "‹ 지식 그래프"로 돌아간다.
+- 600px 이하에서는 목록 보기를 기본으로 하고 그림은 선택해서 연다("이 글만 보기"는 세로로 쌓아 바로 보인다). 빈 상태(글 없음·관계 없음)·잘림·오류·로딩 상태를 가진다.
 
 ### 18.5 공개 인터페이스 (`apps/graph/interfaces.py`)
 
@@ -1652,7 +1655,7 @@ def delete_post_relations(owner_id: UUID, post_id: UUID) -> int: ...     # S5 PO
 def post_relation_count(owner_id: UUID, post_id: UUID) -> int: ...       # S5 삭제 확인 화면
 ```
 
-A08이 쓰는 A03 함수: `authorized_post`, `list_post_summaries`, `category_scope`(13.10의 "S4 추가"). 시험 추적: A08-R01(네 종류, `RELATED` 정규화, 자기 연결 422, 중복 409와 동시 요청, 남의 글 404, 뒤집기), A08-R02(세 방식, 깊이 1~3, 종류 필터, 한도와 `truncated`·전체 수, 결정적 순서), A08-R03(목록 대체 조회, 우측 패널, 키보드 조작, 390px), A08-R04(휴지통 숨김·복원 뒤 재표시, 제목 변경 뒤 같은 ID, 보관 글 표시, `delete_post_relations`).
+A08이 쓰는 A03 함수: `authorized_post`, `list_post_summaries`, `category_scope`(13.10의 "S4 추가"). 시험 추적: A08-R01(네 종류, `RELATED` 정규화, 자기 연결 422, 중복 409와 동시 요청, 남의 글 404, 뒤집기), A08-R02(세 방식, 깊이 1~3, 종류 필터, 한도와 `truncated`·전체 수, 결정적 순서), A08-R03(목록 대체 조회, 고른 글의 설명 칸, 키보드 조작, 390px), A08-R04(휴지통 숨김·복원 뒤 재표시, 제목 변경 뒤 같은 ID, 보관 글 표시, `delete_post_relations`).
 
 ## 19. A09-Orchestration 워크플로 계약 (AUD-P1-08 나머지, AUD-11, AUD-P2-31 일부, S5 계약 보강, 작성자 제안)
 

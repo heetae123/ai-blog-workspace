@@ -16,6 +16,8 @@ const SCREENS: Screen[] = [
   { name: 'assets', path: () => '/assets' },
   { name: 'references', path: () => '/references' },
   { name: 'graph', path: () => '/graph' },
+  { name: 'graph-map', path: () => '/graph?view=graph' },
+  { name: 'graph-post', path: ({ postId }) => `/graph?scope=center&post_id=${postId}` },
   { name: 'drive', path: () => '/storage/drive' },
   { name: 'sync', path: () => '/storage/sync' },
   { name: 'publish', path: () => '/publish/github' },
