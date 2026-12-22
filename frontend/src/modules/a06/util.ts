@@ -1,5 +1,6 @@
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
+import type { StatusKind } from '../../shared/ui/Status'
 import type { Asset, AssetState, ReferenceType } from './api'
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -42,8 +43,8 @@ const MESSAGES: Record<string, string> = {
   A06_IMAGE_TOO_LARGE: '이미지의 가로·세로가 너무 큽니다. 한 변 10,000px, 전체 4,000만 화소 이하로 줄여 올려 주세요.',
   A06_LIMIT_EXCEEDED: '보관 한도를 넘었습니다. 쓰지 않는 항목을 정리한 뒤 다시 시도해 주세요.',
   A06_ASSET_IN_USE: '글이나 참고 자료에서 쓰고 있어 처리할 수 없습니다.',
-  A06_ASSET_NOT_TRASHED: '휴지통에 있는 자산만 영구 삭제할 수 있습니다.',
-  A06_ASSET_NOT_USABLE: '이 자산은 사용할 수 없습니다. 휴지통에 있거나 삭제된 자산일 수 있습니다.',
+  A06_ASSET_NOT_TRASHED: '휴지통에 있는 파일만 영구 삭제할 수 있습니다.',
+  A06_ASSET_NOT_USABLE: '이 파일은 사용할 수 없습니다. 휴지통에 있거나 삭제된 파일일 수 있습니다.',
   A06_ASSET_UNAVAILABLE: '파일 내용을 지금 읽을 수 없습니다. Google Drive 연결 상태를 확인한 뒤 다시 시도해 주세요.',
   A06_REFERENCE_DUPLICATE: '같은 대상의 참고 자료가 이미 있습니다.',
   A06_REFERENCE_IN_USE: '글에 연결된 참고 자료는 삭제할 수 없습니다. 글에서 연결을 먼저 해제해 주세요.',
@@ -91,11 +92,11 @@ export const ASSET_STATE_LABEL: Record<AssetState, string> = {
   REVIEW_REQUIRED: '확인 필요',
 }
 
-export const ASSET_STATE_BADGE: Record<AssetState, string> = {
-  PENDING: 'badge-warn',
-  READY: 'badge-ok',
-  FAILED: 'badge-error',
-  REVIEW_REQUIRED: 'badge-warn',
+export const ASSET_STATE_KIND: Record<AssetState, StatusKind> = {
+  PENDING: 'warn',
+  READY: 'ok',
+  FAILED: 'error',
+  REVIEW_REQUIRED: 'warn',
 }
 
 export const ASSET_STATE_HELP: Record<AssetState, string> = {

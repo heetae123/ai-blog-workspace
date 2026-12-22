@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { linkReference, unlinkReference } from './api'
 import { a06Keys, usePostInfo, usePostReferences, useReferenceList } from './hooks'
@@ -66,11 +67,10 @@ export default function PostReferencesPage() {
 
   return (
     <div className="page a06">
-      <p>
-        <Link className="btn btn-quiet" to={`/posts/${postId}`}>
-          글로 돌아가기
-        </Link>
-      </p>
+      <Link className="btn btn-link is-plain a06-back" to={`/posts/${postId}`}>
+        <Glyph name="back" />
+        글로 돌아가기
+      </Link>
       <h1 className="page-title">참고 자료 연결</h1>
       <p className="text page-lead a06-wrap">‘{title}’ 글에 참고한 자료를 묶어 둡니다. 연결은 글 본문에 나타나지 않고 발행되지도 않습니다.</p>
       {post.data.trashed && <Banner kind="info">휴지통에 있는 글입니다. 연결을 바꾸려면 먼저 글을 복원해 주세요.</Banner>}
@@ -124,16 +124,10 @@ export default function PostReferencesPage() {
 
       <section className="card a06-section" aria-label="자료 보관함">
         <h2 className="card-title">자료 보관함에서 추가</h2>
-        <form className="a06-filters" role="search" aria-label="보관함 자료 찾기" onSubmit={submit}>
-          <div className="field">
-            <label htmlFor="a06-pq">보관함 검색</label>
-            <div className="a06-search-row">
-              <input id="a06-pq" type="search" maxLength={100} value={search} onChange={(e) => setSearch(e.target.value)} />
-              <button type="submit" className="btn">
-                검색
-              </button>
-            </div>
-          </div>
+        <form className="find a06-section" role="search" aria-label="보관함 자료 찾기" onSubmit={submit}>
+          <Glyph name="search" size={20} />
+          <input type="search" aria-label="보관함 검색" placeholder="보관함 검색" maxLength={100} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <button type="submit">검색</button>
         </form>
         {library.isPending && <LoadingState />}
         {library.isError && <ErrorState error={library.error} onRetry={() => void library.refetch()} />}

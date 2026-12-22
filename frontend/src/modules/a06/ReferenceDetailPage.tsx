@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDateTime } from '../../shared/format'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { a06Keys, useReference } from './hooks'
 import { ReferenceDeleteDialog, ReferenceEditDialog } from './ReferenceDialogs'
@@ -40,7 +41,10 @@ export default function ReferenceDetailPage() {
 
   return (
     <div className="page a06">
-      <p>{back}</p>
+      <Link className="btn btn-link is-plain a06-back" to="/references">
+        <Glyph name="back" />
+        참고 자료 목록
+      </Link>
       <h1 className="page-title a06-name">{ref.title.trim() === '' ? '제목 없음' : ref.title}</h1>
       {notice && (
         <Banner kind="success" onDismiss={() => setNotice(null)}>

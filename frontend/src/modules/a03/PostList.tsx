@@ -50,7 +50,8 @@ export function PostList({ mode }: { mode: ListMode }) {
       setAppliedQ(urlQ)
     }
   }
-  const [ui, setUi] = useState<UiFilters>(NO_FILTERS)
+  // The category and tag pages open this list with one of them already chosen.
+  const [ui, setUi] = useState<UiFilters>(() => (mode === 'all' ? { ...NO_FILTERS, category_id: params.get('category_id') ?? '', tag_id: params.get('tag_id') ?? '' } : NO_FILTERS))
   const [showFilters, setShowFilters] = useState(false)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Post | null>(null)

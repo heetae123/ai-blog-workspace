@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { Icon } from '../../app/shell/icons'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import type { Reference, ReferenceType } from './api'
 import { a06Keys, useReferenceList } from './hooks'
@@ -33,9 +35,11 @@ export default function ReferencesPage() {
 
   return (
     <div className="page a06">
-      <h1 className="page-title">참고 자료</h1>
-      <p className="text page-lead">글을 쓸 때 참고한 웹 주소, 파일, Google Drive 문서를 모아 두고 글에 연결합니다.</p>
-      <div className="actions a06-section">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">참고 자료</h1>
+          <p className="text page-lead a06-lead">글을 쓸 때 참고한 웹 주소, 파일, Drive 문서를 모아 두고 글에 연결합니다.</p>
+        </div>
         <button type="button" className="btn" onClick={() => setCreating(true)}>
           참고 자료 추가
         </button>
@@ -47,17 +51,13 @@ export default function ReferencesPage() {
         </Banner>
       )}
 
-      <form className="a06-filters" role="search" aria-label="참고 자료 찾기" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="a06-rq">검색</label>
-          <div className="a06-search-row">
-            <input id="a06-rq" type="search" maxLength={100} value={search} onChange={(e) => setSearch(e.target.value)} />
-            <button type="submit" className="btn">
-              검색
-            </button>
-          </div>
-        </div>
-        <div className="field">
+      <div className="a06-tools">
+        <form className="find" role="search" aria-label="참고 자료 찾기" onSubmit={submit}>
+          <Glyph name="search" size={20} />
+          <input type="search" aria-label="참고 자료 검색" placeholder="참고 자료 검색" maxLength={100} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <button type="submit">검색</button>
+        </form>
+        <div className="pick">
           <label htmlFor="a06-rtype">종류</label>
           <select id="a06-rtype" value={type} onChange={(e) => setType(e.target.value as ReferenceType | '')}>
             <option value="">전체</option>
@@ -68,7 +68,7 @@ export default function ReferencesPage() {
             ))}
           </select>
         </div>
-      </form>
+      </div>
 
       {list.isPending && <LoadingState />}
       {list.isError && (
@@ -109,37 +109,48 @@ export default function ReferencesPage() {
         </EmptyState>
       )}
       {items.length > 0 && (
-        <ul className="a06-linklist a06-section" aria-label="참고 자료 목록">
-          {items.map((r) => (
-            <li key={r.id} className="card a06-linkrow">
-              <div className="a06-linkrow-main">
-                <Link to={`/references/${r.id}`} className="a06-card-link">
-                  {r.title.trim() === '' ? '제목 없음' : r.title}
-                </Link>
-                <div className="a06-meta">
-                  <ReferenceTypeBadge type={r.type} />
-                  {r.source && <span className="hint a06-wrap">{r.source}</span>}
-                  <span className="hint">글 {r.post_count}개에 연결</span>
+        <div className="a06-table">
+          <div className="a06-ref a06-ref-head" aria-hidden="true">
+            <span>제목</span>
+            <span>종류</span>
+            <span>여는 곳</span>
+            <span>연결한 글</span>
+            <span />
+          </div>
+          <ul className="a06-refs" aria-label="참고 자료 목록">
+            {items.map((r) => (
+              <li key={r.id} className="a06-ref">
+                <div className="a06-ref-name">
+                  <Icon name={r.type === 'DRIVE_FILE' ? 'drive' : r.type === 'FILE' ? 'posts' : 'reference'} />
+                  <div>
+                    <Link to={`/references/${r.id}`}>{r.title.trim() === '' ? '제목 없음' : r.title}</Link>
+                    <span className="hint a06-wrap">{r.source || '출처 없음'}</span>
+                  </div>
                 </div>
-                <p className="text">
+                <ReferenceTypeBadge type={r.type} />
+                <div className="a06-ref-target">
                   <ReferenceTarget reference={r} />
-                </p>
-              </div>
-              <div className="actions">
-                <button type="button" className="btn btn-quiet" aria-label={`수정 ${r.title}`} onClick={() => setEditing(r)}>
-                  수정
-                </button>
-                <button type="button" className="btn btn-quiet" aria-label={`삭제 ${r.title}`} onClick={() => setDeleting(r)}>
-                  삭제
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+                </div>
+                <span className={r.post_count > 0 ? '' : 'a06-none'}>
+                  <span className="sr-only">연결한 글 </span>
+                  {r.post_count > 0 ? `글 ${r.post_count}개` : '없음'}
+                </span>
+                <div className="actions">
+                  <button type="button" className="btn btn-link" aria-label={`수정 ${r.title}`} onClick={() => setEditing(r)}>
+                    수정
+                  </button>
+                  <button type="button" className="btn btn-link is-muted" aria-label={`삭제 ${r.title}`} onClick={() => setDeleting(r)}>
+                    삭제
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {list.hasNextPage && (
         <div className="actions">
-          <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+          <button type="button" className="btn btn-link" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
             {list.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
           </button>
         </div>

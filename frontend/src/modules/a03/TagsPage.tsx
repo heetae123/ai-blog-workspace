@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { Icon } from '../../app/shell/icons'
 import { ApiError } from '../../shared/api/client'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
@@ -70,66 +71,72 @@ export default function TagsPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">태그 관리</h1>
-      <p className="text page-lead">태그는 글 하나에 여러 개 붙일 수 있습니다. 같은 이름의 태그는 하나만 만들 수 있습니다.</p>
+      <h1 className="page-title">태그</h1>
+      <p className="text page-lead">글 하나에 여러 개 붙일 수 있습니다. 같은 이름은 하나만 만들 수 있습니다.</p>
 
-      <form className="card form a03-section" onSubmit={(e) => void create(e)} aria-label="태그 만들기">
-        <h2 className="card-title">새 태그 만들기</h2>
-        <div className="field">
-          <label htmlFor="a03-t-name">태그 이름</label>
-          <input id="a03-t-name" type="text" maxLength={110} value={name} onChange={(e) => setName(e.target.value)} />
-          <p className="hint">맨 앞의 #과 앞뒤·중복 공백은 자동으로 정리됩니다. 쉼표는 쓸 수 없습니다.</p>
-          {preview !== '' && preview !== name.trim() && (
-            <p className="hint" data-testid="tag-preview">
-              저장될 이름: {preview}
-            </p>
+      <div className="with-form">
+        <form className="card form" onSubmit={(e) => void create(e)} aria-label="태그 만들기">
+          <h2 className="card-title">새 태그 만들기</h2>
+          <div className="field">
+            <label htmlFor="a03-t-name">태그 이름</label>
+            <input id="a03-t-name" type="text" maxLength={110} value={name} onChange={(e) => setName(e.target.value)} />
+            <p className="hint">맨 앞의 #과 중복된 공백은 저절로 정리됩니다. 쉼표는 쓸 수 없습니다.</p>
+            {preview !== '' && preview !== name.trim() && (
+              <p className="a03-will-be" data-testid="tag-preview">
+                저장될 이름: <strong>{preview}</strong>
+              </p>
+            )}
+            {name.includes(',') && <p className="field-error">쉼표(,)는 태그 이름에 쓸 수 없습니다.</p>}
+          </div>
+          <button type="submit" className="btn btn-block" disabled={busy || preview === '' || name.includes(',')}>
+            태그 만들기
+          </button>
+        </form>
+        <div>
+          {notice && (
+            <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
+              {notice.text}
+            </Banner>
           )}
-          {name.includes(',') && <p className="field-error">쉼표(,)는 태그 이름에 쓸 수 없습니다.</p>}
+
+          {query.isPending && <LoadingState />}
+          {query.isError && (
+            <ErrorState
+              error={query.error}
+              onRetry={() => void query.refetch()}
+              action={
+                <Link className="btn btn-quiet" to="/posts">
+                  게시글 목록으로
+                </Link>
+              }
+            />
+          )}
+          {query.data && tags.length === 0 && <EmptyState title="아직 태그가 없습니다.">‘새 태그 만들기’에서 첫 태그를 만들어 보세요.</EmptyState>}
+          {tags.length > 0 && (
+            <ul className="manage" aria-label="태그 목록">
+              {tags.map((t) => (
+                <li key={t.id} className="manage-row">
+                  <Icon name="tag" />
+                  <p className="manage-name">
+                    <strong>{t.name}</strong>
+                  </p>
+                  <div className="actions">
+                    <Link className="btn btn-link" to={`/posts?tag_id=${t.id}`} aria-label={`글 ${t.post_count}개, ${t.name}`}>
+                      글 {t.post_count}개
+                    </Link>
+                    <button type="button" className="btn btn-link is-plain" onClick={() => setEditing(t)} aria-label={`이름 변경 ${t.name}`}>
+                      이름 변경
+                    </button>
+                    <button type="button" className="btn btn-link is-muted" onClick={() => setDeleting(t)} aria-label={`삭제 ${t.name}`}>
+                      삭제
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <button type="submit" className="btn" disabled={busy || preview === '' || name.includes(',')}>
-          태그 만들기
-        </button>
-      </form>
-
-      {notice && (
-        <Banner kind={notice.kind} onDismiss={() => setNotice(null)}>
-          {notice.text}
-        </Banner>
-      )}
-
-      {query.isPending && <LoadingState />}
-      {query.isError && (
-        <ErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          action={
-            <Link className="btn btn-quiet" to="/posts">
-              게시글 목록으로
-            </Link>
-          }
-        />
-      )}
-      {query.data && tags.length === 0 && <EmptyState title="아직 태그가 없습니다.">위 양식에서 첫 태그를 만들어 보세요.</EmptyState>}
-      {tags.length > 0 && (
-        <ul className="a03-list" aria-label="태그 목록">
-          {tags.map((t) => (
-            <li key={t.id} className="card a03-row">
-              <div className="a03-row-main">
-                <p className="a03-row-name">{t.name}</p>
-                <p className="hint">글 {t.post_count}개</p>
-              </div>
-              <div className="actions">
-                <button type="button" className="btn btn-quiet" onClick={() => setEditing(t)} aria-label={`이름 변경 ${t.name}`}>
-                  이름 변경
-                </button>
-                <button type="button" className="btn btn-quiet" onClick={() => setDeleting(t)} aria-label={`삭제 ${t.name}`}>
-                  삭제
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
 
       {editing && (
         <RenameDialog

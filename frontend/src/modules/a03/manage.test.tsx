@@ -19,9 +19,11 @@ describe('A03 categories', () => {
     await screen.findByText('프론트엔드')
     const subtree = screen.getByRole('list', { name: '개발의 소분류' })
     expect(within(subtree).getByText('프론트엔드')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '삭제 개발' })).toBeDisabled()
-    expect(screen.getByText(/하위 분류가 있어 삭제할 수 없습니다/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '삭제 불가 개발' })).toBeDisabled()
+    expect(screen.getByText(/소분류가 있는 분류는 삭제할 수 없습니다/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '삭제 프론트엔드' })).toBeEnabled()
+    // the number of posts opens the list with that category chosen
+    expect(screen.getByRole('link', { name: '글 5개, 프론트엔드' })).toHaveAttribute('href', `/posts?category_id=${ids.c2}`)
     // the parent select only offers top-level categories (depth limit 2)
     const parent = screen.getByLabelText('상위 분류')
     expect(within(parent).queryByRole('option', { name: /프론트엔드/ })).not.toBeInTheDocument()

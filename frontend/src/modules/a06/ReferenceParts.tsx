@@ -22,5 +22,5 @@ export function ReferenceTarget({ reference }: { reference: Reference }) {
 }
 
 export function ReferenceTypeBadge({ type }: { type: Reference['type'] }) {
-  return <span className="badge badge-muted">{REFERENCE_TYPE_LABEL[type]}</span>
+  return <span className="a06-type">{REFERENCE_TYPE_LABEL[type]}</span>
 }

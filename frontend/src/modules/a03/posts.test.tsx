@@ -316,6 +316,30 @@ describe('A03 create, delete, restore, duplicate', () => {
 })
 
 describe('A03 post detail', () => {
+  it('UX-14 says where the post stands and puts the matching next step first', async () => {
+    const api = (p: object) => installFakeApi(loggedInApi({ ...lookups(), [`GET /posts/${ids.p1}`]: { body: post(p) } }))
+    api({ editing_state: 'ACTIVE', revision: 3, published_revision: 2 })
+    const first = renderApp({ path: `/posts/${ids.p1}` })
+    const stale = await screen.findByRole('region', { name: '발행한 뒤 내용을 고쳤습니다' })
+    expect(within(stale).getByRole('link', { name: '발행' })).not.toHaveClass('btn-quiet')
+    expect(within(stale).getByRole('link', { name: '편집' })).toHaveClass('btn-quiet')
+    first.unmount()
+    api({ editing_state: 'DRAFT', published_revision: null })
+    renderApp({ path: `/posts/${ids.p1}` })
+    const draft = await screen.findByRole('region', { name: '아직 쓰고 있는 글입니다' })
+    expect(within(draft).getByRole('link', { name: '편집' })).not.toHaveClass('btn-quiet')
+    // Descriptions are not part of the names.
+    expect(screen.getByRole('button', { name: '보관하기' })).toHaveAccessibleDescription('기본 목록에서 숨깁니다')
+  })
+
+  it('UX-14 the list opens with the category of the address already chosen', async () => {
+    const api = installFakeApi(loggedInApi({ ...lookups(), 'GET /posts': page([post()]) }))
+    renderApp({ path: `/posts?category_id=${ids.c2}` })
+    await screen.findByRole('list', { name: '게시글 목록' })
+    await waitFor(() => expect(screen.getByLabelText('분류')).toHaveValue(ids.c2))
+    expect(api.last('GET /posts')?.url ?? '').toContain(`category_id=${ids.c2}`)
+  })
+
   it('A03-R03 links to the versions, Drive and reference pages of the registered modules', async () => {
     installFakeApi(loggedInApi({ ...lookups(), [`GET /posts/${ids.p1}`]: { body: post() } }))
     renderApp({ path: `/posts/${ids.p1}` })
@@ -343,7 +367,7 @@ describe('A03 post detail', () => {
     expect(screen.getByText('react, 테스트')).toBeInTheDocument()
     expect(screen.getByText('Drive 저장 대기 중 (최근 변경 있음)')).toBeInTheDocument()
     expect(screen.getByText('현재 내용 발행됨')).toBeInTheDocument()
-    expect(screen.getByText('작성 완료', { selector: '.badge' })).toBeInTheDocument()
+    expect(screen.getByText('작성 완료', { selector: '.st span' })).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/\b(ACTIVE|DRAFT)\b/)
   })
 
