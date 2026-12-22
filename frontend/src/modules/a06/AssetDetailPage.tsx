@@ -77,7 +77,7 @@ export default function AssetDetailPage() {
 
   return (
     <div className="page a06">
-      <Link className="btn btn-link is-plain a06-back" to="/assets">
+      <Link className="btn btn-link is-plain back-link" to="/assets">
         <Glyph name="back" />
         이미지·파일 목록
       </Link>

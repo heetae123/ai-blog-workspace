@@ -668,6 +668,11 @@ a {
   margin: 2px 0 0;
 }
 
+/* The way back to the page this one belongs to */
+.back-link {
+  margin: -8px 0 6px -8px;
+}
+
 /* A notice that needs an answer: words on the left, the way out on the right */
 .callout {
   display: flex;

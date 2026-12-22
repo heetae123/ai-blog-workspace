@@ -67,7 +67,7 @@ export default function PostReferencesPage() {
 
   return (
     <div className="page a06">
-      <Link className="btn btn-link is-plain a06-back" to={`/posts/${postId}`}>
+      <Link className="btn btn-link is-plain back-link" to={`/posts/${postId}`}>
         <Glyph name="back" />
         글로 돌아가기
       </Link>

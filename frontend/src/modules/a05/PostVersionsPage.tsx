@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../shared/api/client'
+import { Glyph } from '../../shared/ui/Glyph'
 import { queryKeys } from '../../shared/api/queries'
 import { formatDateTime } from '../../shared/format'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
@@ -90,9 +91,10 @@ export default function PostVersionsPage() {
 
   return (
     <div className="page">
-      <p className="hint">
-        <Link to={`/posts/${post.id}`}>← 글로 돌아가기</Link>
-      </p>
+      <Link className="btn btn-link is-plain back-link" to={`/posts/${post.id}`}>
+        <Glyph name="back" />
+        글로 돌아가기
+      </Link>
       <h1 className="page-title">버전 기록</h1>
       <p className="text page-lead a05-wrap">
         ‘{post.title.trim() === '' ? '제목 없음' : post.title}’ · 현재 수정본 {post.revision}. 자동 저장은 버전을 만들지 않습니다. 직접 보존한 중요 버전과 발행한 버전만 여기에 남습니다.

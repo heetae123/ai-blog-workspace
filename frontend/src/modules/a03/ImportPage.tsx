@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../shared/api/client'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner } from '../../shared/ui/StateViews'
 import { importMarkdown, type ImportResult, type Warning } from './api'
 import { a03Keys } from './hooks'
@@ -111,9 +112,10 @@ export default function ImportPage() {
 
   return (
     <div className="page">
-      <p className="hint">
-        <Link to="/posts">← 게시글 목록</Link>
-      </p>
+      <Link className="btn btn-link is-plain back-link" to="/posts">
+        <Glyph name="back" />
+        글 목록
+      </Link>
       <h1 className="page-title">Markdown 파일 가져오기</h1>
       <p className="text page-lead">
         .md 파일 하나를 새 글로 가져옵니다. 원본 파일은 바뀌지 않고, 가져온 글은 ‘작성 중’ 상태로 만들어지며 자동으로 발행되지 않습니다. 파일 크기는 1MB까지입니다.

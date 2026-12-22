@@ -41,7 +41,7 @@ export default function ReferenceDetailPage() {
 
   return (
     <div className="page a06">
-      <Link className="btn btn-link is-plain a06-back" to="/references">
+      <Link className="btn btn-link is-plain back-link" to="/references">
         <Glyph name="back" />
         참고 자료 목록
       </Link>
