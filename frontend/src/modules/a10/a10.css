@@ -4,18 +4,21 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  background: var(--bg);
 }
 
 .auth-card {
-  width: min(420px, 100%);
+  width: min(440px, 100%);
+  padding: 40px;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
 .auth-title {
-  margin: 0;
-  font-size: 1.4rem;
+  margin: 0 0 -12px;
+  font-size: 1.75rem;
 }
 
 .auth-lead,
@@ -43,7 +46,7 @@
 .auth-divider::after {
   content: '';
   flex: 1;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-soft);
 }
 
 .conn-list {
@@ -116,4 +119,224 @@
 /* Range slider: 44px touch target (the track is drawn inside). */
 .field input[type='range'] {
   min-height: 44px;
+}
+
+.auth-card .btn-block {
+  min-height: 48px;
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 28px 20px;
+  }
+}
+
+/* Settings: what a group is on the left, its controls on the right */
+.a10-set {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 12px 40px;
+  padding: 22px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.a10-set h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.a10-set p {
+  margin: 0;
+}
+
+.a10-form {
+  max-width: none;
+  gap: 14px;
+}
+
+.a10-form input[type='password'],
+.a10-form select {
+  border-color: var(--control-border);
+  border-radius: 8px;
+}
+
+.a10-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px 16px;
+}
+
+.a10-line .field {
+  flex: 1 1 260px;
+}
+
+.a10-line-mid {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.a10-line-mid .field-check {
+  display: flex;
+}
+
+.a10-theme {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.a10-theme legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.a10-theme label {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+
+.a10-theme label + label {
+  border-left: 1px solid var(--border-soft);
+}
+
+.a10-theme input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.a10-theme span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.a10-theme label:hover span {
+  background: var(--muted-bg);
+}
+
+.a10-theme input:checked + span {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  font-weight: 700;
+}
+
+.a10-theme input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.a10-font {
+  display: flex;
+  flex: 0 1 440px;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.a10-font label {
+  flex: none;
+  font-weight: 600;
+}
+
+.a10-font input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  accent-color: var(--primary);
+}
+
+.a10-font output {
+  min-width: 3.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.a10-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.a10-facts > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.a10-facts dt {
+  color: var(--text-muted);
+}
+
+.a10-facts dd {
+  margin: 0;
+}
+
+.a10-passwords {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.a10-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+@media (max-width: 1100px) {
+  .a10-set {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .a10-theme {
+    flex: 1 0 100%;
+  }
+
+  .a10-theme .seg {
+    display: flex;
+  }
+
+  .a10-theme label {
+    flex: 1 1 auto;
+  }
+
+  .a10-theme span {
+    flex: 1;
+    justify-content: center;
+    padding: 0 8px;
+  }
+
+  .a10-font {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    justify-content: space-between;
+  }
+
+  .a10-font input {
+    flex: 0 0 100%;
+    order: 1;
+  }
+
+  .a10-recovery .btn {
+    width: 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .a10-theme input:checked + span {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
 }
