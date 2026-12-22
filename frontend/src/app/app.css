@@ -664,6 +664,10 @@ a {
   margin: 0;
 }
 
+.page-head .page-lead {
+  margin: 2px 0 0;
+}
+
 /* A notice that needs an answer: words on the left, the way out on the right */
 .callout {
   display: flex;

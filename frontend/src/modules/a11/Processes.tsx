@@ -3,12 +3,13 @@ import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Icon } from '../../app/shell/icons'
+import { Glyph } from '../../shared/ui/Glyph'
+import { Status } from '../../shared/ui/Status'
 import { formatDateTime } from '../../shared/format'
 import { queryKeys } from '../../shared/api/queries'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { getLogs, runMaintenance, type Health } from './api'
-import { adminErrorMessage, formatDuration, LEVEL_BADGE, LEVEL_LABEL, logHeadline } from './util'
+import { adminErrorMessage, ago, formatDuration, LEVEL_KIND, LEVEL_LABEL, logHeadline } from './util'
 
 type Process = Health['processes'][number]
 type Name = Process['name']
@@ -61,15 +62,15 @@ function ProcessLogs({name}: {name: Name}) {
     refetchOnWindowFocus:false, staleTime:30000,
   })
   return <div className="proc-logs">
-    <div className="mon-row"><h3>최근 처리기 로그</h3>
-      <Link to={'/admin/logs?process='+name}>전체 로그 →</Link>
-      <Link to={'/admin/logs?process='+name+'&level=WARNING'}>경고·오류 →</Link>
+    <div className="proc-logs-head"><h3>최근 처리기 로그</h3>
+      <Link to={'/admin/logs?process='+name}>전체 로그</Link>
+      <Link to={'/admin/logs?process='+name+'&level=WARNING'}>경고·오류</Link>
     </div>
     {q.isPending && <p className="hint">기록을 확인하고 있습니다.</p>}
     {q.isError && <p className="hint" role="alert">{adminErrorMessage(q.error)}</p>}
     {q.data?.items.length===0 && <p className="hint">이 처리기가 남긴 로그가 없습니다.</p>}
     {q.data?.items.slice(0,3).map(item=><div className="proc-log" key={item.id}>
-      <span className={'badge '+LEVEL_BADGE[item.level]}>{LEVEL_LABEL[item.level]}</span>
+      <Status kind={LEVEL_KIND[item.level]}>{LEVEL_LABEL[item.level]}</Status>
       <span>{logHeadline(item).text || '내용 없음'}</span>
       <time className="hint" dateTime={item.timestamp}>{formatDateTime(item.timestamp)}</time>
       {item.job_id && <Link to={'/jobs/'+item.job_id}>작업 열기</Link>}
@@ -95,11 +96,11 @@ function ProcessRow({name,h}: {name:Name;h:Health}) {
   }
   return <div className="proc">
     <button type="button" className="proc-head" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
-      <Icon name={name==='worker'?'jobs':name==='sync_scheduler'?'sync':'asset'}/>
       <strong>{info.label}</strong>
-      <span className={'badge '+(ok?'badge-ok':latest?'badge-warn':'badge-error')}>{label}</span>
-      <span className="proc-last">{latest?'마지막 신호 '+formatDuration(latest.age_seconds)+' 전':'수신 기록 없음'}</span>
-      <span className="proc-go">{open?'접기':'상세 및 조치'}</span>
+      <Status kind={ok?'ok':latest?'warn':'error'}>{label}</Status>
+      <span className="proc-last">{latest ? ago(latest.age_seconds) : '수신 기록 없음'}</span>
+      <span className="sr-only">{open?'접기':'상세 및 조치'}</span>
+      <Glyph name="chevron-down"/>
     </button>
     <div id={id} hidden={!open} className="proc-panel">
       <p className="text">{info.role}</p>
@@ -109,13 +110,13 @@ function ProcessRow({name,h}: {name:Name;h:Health}) {
         <div className="row"><dt>최초 신호</dt><dd>{formatDateTime(row.started_at)}</dd></div>
         <div className="row"><dt>마지막 신호</dt><dd>{formatDateTime(row.last_beat_at)}</dd></div>
         <div className="row"><dt>신호 경과 시간</dt><dd>{formatDuration(row.age_seconds)} · {row.state==='OK'?'정상':'응답 끊김'}</dd>
-          <div className="mon-track" aria-hidden="true"><span style={{background:row.state==='OK'?'var(--teal)':'var(--red)',width:Math.min(100,row.age_seconds/45*100)+'%'}} /></div>
+          <div className="a11h-meter" aria-hidden="true"><i className={row.state==='OK'?undefined:'a11h-fill-warn'} style={{width:Math.min(100,row.age_seconds/45*100)+'%'}} /></div>
         </div>
       </dl>)}
       {!ok && <p className="proc-warn">실행 환경(Docker)에서 <strong>{info.service}</strong> 서비스의 실행 상태를 확인하세요. 중지됐다면 해당 서비스만 시작한 뒤 신호를 다시 확인하세요. 아래 수동 조치는 중지된 서비스를 시작하지 않습니다.</p>}
       <div className="actions">
         <Link className="btn btn-quiet" to={'/jobs?scope=all'+info.job}>관련 작업 보기</Link>
-        <button type="button" className="btn btn-quiet" disabled={busy} onClick={()=>void recheck()}><Icon name="sync"/>{busy?'확인 중…':'신호·로그 다시 확인'}</button>
+        <button type="button" className="btn btn-quiet" disabled={busy} onClick={()=>void recheck()}>{busy?'확인 중…':'신호·로그 다시 확인'}</button>
       </div>
       {open && <ProcessLogs name={name}/>}
       {h.environment==='TEST' && <Maintenance name={name}/>}
@@ -131,9 +132,9 @@ export function Processes({h}: {h:Health}) {
     return ()=>cancelAnimationFrame(frame)
   },[hash])
   const names = (['worker','sync_scheduler','asset_scheduler'] as const).filter(n=>h.processes.some(p=>p.name===n)||h.missing_processes.includes(n))
-  return <section className="card proc-card" aria-labelledby="h-proc">
-    <div className="mon-row"><h2 id="h-proc" tabIndex={-1}><Icon name="sync"/>백그라운드 처리기</h2>
-      <span className="hint">처리기를 선택하면 신호와 로그를 확인하고 조치할 수 있습니다.</span></div>
+  return <section className="card a11h-card proc-card" aria-labelledby="h-proc">
+    <div className="a11h-card-head"><h2 id="h-proc" tabIndex={-1}>백그라운드 처리기</h2>
+      <span className="hint">누르면 상세와 조치</span></div>
     {h.db!=='OK'?<p className="hint">데이터베이스에 연결한 후 다시 확인하세요.</p>:names.length===0?<p>기록된 처리기가 없습니다.</p>:
       names.map(name=><ProcessRow key={name} name={name} h={h}/>)}
   </section>

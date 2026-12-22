@@ -2,7 +2,6 @@ import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
 
 export const STATUS_LABEL = { OK: '정상', DEGRADED: '주의 필요', FAILED: '장애' } as const
-export const STATUS_BADGE = { OK: 'badge-ok', DEGRADED: 'badge-warn', FAILED: 'badge-error' } as const
 export const PROCESS_LABEL: Record<string, string> = {
   worker: '작업 처리기',
   sync_scheduler: '동기화 스케줄러',
@@ -11,12 +10,12 @@ export const PROCESS_LABEL: Record<string, string> = {
   command: '관리 명령',
 }
 export const LEVEL_LABEL = { DEBUG: '디버그', INFO: '정보', WARNING: '경고', ERROR: '오류', CRITICAL: '치명' } as const
-export const LEVEL_BADGE = {
-  DEBUG: 'badge-muted',
-  INFO: 'badge-muted',
-  WARNING: 'badge-warn',
-  ERROR: 'badge-error',
-  CRITICAL: 'badge-error',
+export const LEVEL_KIND = {
+  DEBUG: 'muted',
+  INFO: 'muted',
+  WARNING: 'warn',
+  ERROR: 'error',
+  CRITICAL: 'error',
 } as const
 export const KIND_LABEL = { EVENT: '이벤트', AUDIT: '감사' } as const
 export const SEVERITY_LABEL = { INFO: '안내', WARNING: '주의', ERROR: '오류' } as const
@@ -52,6 +51,11 @@ export function formatDuration(seconds: number | null | undefined): string {
   if (seconds < 60) return `${Math.round(seconds)}초`
   if (seconds < 3600) return `${Math.floor(seconds / 60)}분 ${Math.round(seconds % 60)}초`
   return `${Math.floor(seconds / 3600)}시간 ${Math.floor((seconds % 3600) / 60)}분`
+}
+
+/** Whole minutes are enough next to a status; the detail keeps the seconds. */
+export function ago(seconds: number): string {
+  return `${seconds >= 60 && seconds < 3600 ? `${Math.floor(seconds / 60)}분` : formatDuration(seconds)} 전`
 }
 
 export function isForbidden(err: unknown): boolean {

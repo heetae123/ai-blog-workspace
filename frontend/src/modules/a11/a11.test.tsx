@@ -392,7 +392,7 @@ describe('A11-R01 users', () => {
     expect(screen.getByRole('button', { name: 'other@example.com 비활성화' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'me@example.com 비활성화' })).not.toBeInTheDocument()
     expect(screen.queryByText('ADMIN')).not.toBeInTheDocument()
-    expect(screen.getByText('나')).toBeInTheDocument()
+    expect(screen.getByText('(나)')).toBeInTheDocument()
   })
 
   it('A11-R01 role change needs confirmation then sends PATCH and refreshes', async () => {
