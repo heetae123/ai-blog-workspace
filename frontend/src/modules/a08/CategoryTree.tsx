@@ -52,7 +52,7 @@ export function CategoryTree({ categories, nodes, selectedId, onSelect, compact 
   const { roots, uncategorized } = useMemo(() => buildCategoryTree(categories, nodes), [categories, nodes])
   const content = (
     <nav className="a08-tree" aria-label="분류별 글">
-      {!compact && <h2 className="a08-tree-title">분류별 글</h2>}
+      {!compact && <h2 className="a08-tree-title">분류별 글 {nodes.length}개</h2>}
       {nodes.length === 0 ? (
         <p className="hint">표시된 글이 없습니다.</p>
       ) : (

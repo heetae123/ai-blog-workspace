@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth, useWorkspace } from '../../app/shell/contexts'
+import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { categoryLabel, type Category, type Graph, type GraphNode, type GraphParams, type RelationType } from './api'
 import { useCategories, useGraph, useNarrowViewport, usePostPath } from './hooks'
@@ -9,10 +10,12 @@ import {
   categoryColors,
   EDITING_LABEL,
   findPrerequisiteCycle,
+  isDirected,
   nodeTitle,
   positionsKey,
   relationText,
   resetPositions,
+  TYPE_DASH,
   TYPE_LABEL,
   TYPE_LINE_NAME,
   TYPE_READING,
@@ -111,13 +114,10 @@ export default function GraphPage() {
   return (
     <div className="page a08-page">
       <h1 className="page-title a08-title">지식 그래프</h1>
-      <p className="hint a08-intro">글과 글 사이에 직접 만든 관계를 봅니다. 글을 선택하면 오른쪽 패널에서 관계를 추가·변경·삭제할 수 있습니다.</p>
 
       <form className="a08-toolbar" aria-label="그래프 보기 설정" onSubmit={(e) => e.preventDefault()}>
-        <div className="a08-field">
-          <label className="a08-label" htmlFor="a08-scope">
-            보기 범위
-          </label>
+        <div className="pick">
+          <label htmlFor="a08-scope">보기 범위</label>
           <select id="a08-scope" value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
             <option value="all">전체</option>
             <option value="category">분류별</option>
@@ -125,10 +125,8 @@ export default function GraphPage() {
           </select>
         </div>
         {scope === 'category' && (
-          <div className="a08-field">
-            <label className="a08-label" htmlFor="a08-category">
-              분류
-            </label>
+          <div className="pick">
+            <label htmlFor="a08-category">분류</label>
             <select id="a08-category" value={categoryId} onChange={(e) => update({ category_id: e.target.value })}>
               <option value="">분류를 선택하세요</option>
               {(categories.data ?? []).map((c) => (
@@ -140,10 +138,8 @@ export default function GraphPage() {
           </div>
         )}
         {scope === 'center' && (
-          <div className="a08-field">
-            <label className="a08-label" htmlFor="a08-depth">
-              탐색 단계
-            </label>
+          <div className="pick">
+            <label htmlFor="a08-depth">탐색 단계</label>
             <select id="a08-depth" value={depth} onChange={(e) => update({ depth: e.target.value })}>
               {[1, 2, 3].map((d) => (
                 <option key={d} value={d}>
@@ -154,7 +150,10 @@ export default function GraphPage() {
           </div>
         )}
         <details className="a08-filter" open={filtered || isolated || !includeArchived}>
-          <summary>관계 종류 · 표시 조건</summary>
+          <summary>
+            관계 종류·표시 조건
+            <Glyph name="chevron-down" />
+          </summary>
           <fieldset className="a08-types">
             <legend className="a08-label">관계 종류</legend>
             {TYPES.map((t) => (
@@ -177,12 +176,24 @@ export default function GraphPage() {
             </label>
           </div>
         </details>
-        <div className="a08-view-toggle" role="group" aria-label="보기 방식">
-          <button type="button" className={`btn ${view === 'graph' ? '' : 'btn-quiet'}`} aria-pressed={view === 'graph'} onClick={() => update({ view: 'graph' })}>
-            그래프로 보기
+        {view === 'graph' && graph && graph.nodes.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => {
+              resetPositions(positionsKey(APP_ENV, userId), scopeKey)
+              setLayoutVersion((v) => v + 1)
+            }}
+          >
+            배치 초기화
           </button>
-          <button type="button" className={`btn ${view === 'list' ? '' : 'btn-quiet'}`} aria-pressed={view === 'list'} onClick={() => update({ view: 'list' })}>
-            목록으로 보기
+        )}
+        <div className="seg a08-view-toggle" role="group" aria-label="보기 방식">
+          <button type="button" aria-pressed={view === 'graph'} onClick={() => update({ view: 'graph' })}>
+            그래프
+          </button>
+          <button type="button" aria-pressed={view === 'list'} onClick={() => update({ view: 'list' })}>
+            목록
           </button>
         </div>
       </form>
@@ -222,9 +233,6 @@ export default function GraphPage() {
 
       {graph && (
         <>
-          <p className="a08-summary" role="status">
-            글 {graph.nodes.length}개 · 관계 {graph.edges.length}개 표시{graph.truncated ? ` (전체 글 ${graph.total_nodes}개, 관계 ${graph.total_edges}개)` : ''}
-          </p>
           {graph.truncated && (
             <Banner kind="info">
               글이 많아 일부만 표시합니다. 전체 글 {graph.total_nodes}개 중 {graph.nodes.length}개, 관계 {graph.total_edges}개 중 {graph.edges.length}개입니다. 글 중심 보기로 바꾸거나 관계 종류를 골라 범위를 좁혀 보세요.
@@ -251,17 +259,21 @@ export default function GraphPage() {
                 onShowIsolated={() => update({ isolated: '1' })}
                 categories={categories.data ?? []}
                 colors={colors}
-                onResetLayout={() => {
-                  resetPositions(positionsKey(APP_ENV, userId), scopeKey)
-                  setLayoutVersion((v) => v + 1)
-                }}
               />
             </div>
           </div>
+          <p className="a08-summary" role="status">
+            글 {graph.nodes.length}개 · 관계 {graph.edges.length}개 표시{graph.truncated ? ` (전체 글 ${graph.total_nodes}개, 관계 ${graph.total_edges}개)` : ''}
+          </p>
         </>
       )}
 
       <Legend />
+      <p className="hint">
+        {view === 'graph'
+          ? '글을 고르면 오른쪽에서 관계를 더하거나 고칠 수 있습니다. 끌면 자리가 옮겨지고, 두 번 누르면 글이 열립니다. 키보드로는 ‘목록’에서 볼 수 있습니다.'
+          : '글을 고르면 그 글의 관계를 더하거나 고칠 수 있습니다.'}
+      </p>
     </div>
   )
 }
@@ -277,7 +289,6 @@ interface BodyProps {
   onSelect: (id: string) => void
   onOpen: (id: string) => void
   onShowIsolated: () => void
-  onResetLayout: () => void
   categories: readonly Category[]
   colors: ReadonlyMap<string, string>
 }
@@ -298,7 +309,7 @@ function GraphBody(p: BodyProps) {
       >
         {p.scope === 'center'
           ? '이 글은 보관 상태이거나 조건에 맞는 글이 없습니다.'
-          : '아직 연결된 글이 없습니다. “관계 없는 글도 보기”로 글을 고르거나 “글 중심” 범위에서 글을 검색해 열고, 오른쪽 패널에서 관계를 추가하세요.'}
+          : '아직 연결된 글이 없습니다. ‘관계 없는 글도 보기’로 글을 고르거나 ‘글 중심’ 범위에서 글을 검색해 열고, 오른쪽에서 관계를 추가하세요.'}
       </EmptyState>
     )
   }
@@ -306,13 +317,6 @@ function GraphBody(p: BodyProps) {
     <>
       {graph.nodes.length <= 2 && <p className="hint a08-sparse">연결된 글이 아직 적습니다. 글을 선택해 다른 글과의 관계를 더해 보세요.</p>}
       {p.view === 'graph' ? (
-        <>
-          <div className="a08-canvas-tools">
-            <button type="button" className="btn btn-quiet" onClick={p.onResetLayout}>
-              배치 초기화
-            </button>
-            <span className="hint">끌어서 옮기고, 두 번 누르면 글을 엽니다 · 키보드는 “목록으로 보기”</span>
-          </div>
           <Suspense fallback={<LoadingState label="그래프를 그리는 중…" />}>
             <GraphCanvas
               key={`${p.scopeKey}:${p.layoutVersion}`}
@@ -326,7 +330,6 @@ function GraphBody(p: BodyProps) {
               colors={p.colors}
             />
           </Suspense>
-        </>
       ) : (
         <ListView graph={graph} selectedId={p.selectedId} onSelect={p.onSelect} />
       )}
@@ -345,7 +348,7 @@ function ListView({ graph, selectedId, onSelect }: { graph: Graph; selectedId: s
         <ul className="a08-list">
           {graph.nodes.map((n) => (
             <li key={n.id} className="a08-list-item">
-              <button type="button" className="btn btn-quiet a08-node-btn" aria-pressed={n.id === selectedId} onClick={() => onSelect(n.id)}>
+              <button type="button" className="btn btn-link is-plain a08-node-btn" aria-pressed={n.id === selectedId} onClick={() => onSelect(n.id)}>
                 <span className="a08-node-title">{nodeTitle(n.title)}</span>
               </button>
               <span className="a08-meta">
@@ -366,14 +369,14 @@ function ListView({ graph, selectedId, onSelect }: { graph: Graph; selectedId: s
           <ul className="a08-list">
             {graph.edges.map((e) => (
               <li key={e.id} className="a08-list-item a08-edge-item">
-                <button type="button" className="btn btn-quiet a08-node-btn" onClick={() => onSelect(e.source_id)}>
+                <button type="button" className="btn btn-link is-plain a08-node-btn" onClick={() => onSelect(e.source_id)}>
                   {nodeTitle(e.source_title)}
                 </button>
                 <span className="a08-edge-type">
                   {e.directed ? '→' : '↔'} {relationText(e.type, e.label)}
                   {e.directed ? ' →' : ''}
                 </span>
-                <button type="button" className="btn btn-quiet a08-node-btn" onClick={() => onSelect(e.target_id)}>
+                <button type="button" className="btn btn-link is-plain a08-node-btn" onClick={() => onSelect(e.target_id)}>
                   {nodeTitle(e.target_title)}
                 </button>
               </li>
@@ -385,22 +388,40 @@ function ListView({ graph, selectedId, onSelect }: { graph: Graph; selectedId: s
   )
 }
 
+/** The line of each relation type as drawn on the canvas, with its name; how to read a line folds out. */
 function Legend() {
   return (
     <section className="a08-legend" aria-labelledby="a08-legend-h">
-      <h2 id="a08-legend-h" className="a08-h2">
+      <h2 id="a08-legend-h" className="sr-only">
         범례
       </h2>
-      <dl>
+      <ul>
         {TYPES.map((t) => (
-          <div key={t} className="a08-legend-row">
-            <dt>
-              {TYPE_LABEL[t]} <span className="hint">({TYPE_LINE_NAME[t]})</span>
-            </dt>
-            <dd>{TYPE_READING[t]}</dd>
-          </div>
+          <li key={t}>
+            <svg width="40" height="14" viewBox="0 0 40 14" aria-hidden="true">
+              <path d={isDirected(t) ? 'M0 7h28' : 'M0 7h38'} fill="none" stroke="currentColor" strokeWidth={isDirected(t) ? 2.5 : 1.5} strokeDasharray={TYPE_DASH[t]} />
+              {isDirected(t) && <path d="M27 1.500l12 5.500-12 5.500z" fill="currentColor" />}
+            </svg>
+            {TYPE_LABEL[t]}
+          </li>
         ))}
-      </dl>
+      </ul>
+      <details>
+        <summary>
+          선 읽는 법
+          <Glyph name="chevron-down" />
+        </summary>
+        <dl>
+          {TYPES.map((t) => (
+            <div key={t} className="a08-legend-row">
+              <dt>
+                {TYPE_LABEL[t]} <span className="hint">({TYPE_LINE_NAME[t]})</span>
+              </dt>
+              <dd>{TYPE_READING[t]}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </section>
   )
 }
