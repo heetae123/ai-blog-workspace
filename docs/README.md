@@ -12,12 +12,12 @@
 
 | 구분 | 문서 | 버전 | 상태 | 최종 수정 |
 |---|---|:---:|:---:|:---:|
-| 결정 | [`decisions/DECISION_REGISTER.md`](./decisions/DECISION_REGISTER.md) 최종 결정·검토 목록 | — | ✅ 최신 (AUD-01~12 반영) | 2026-12-11 |
+| 결정 | [`decisions/DECISION_REGISTER.md`](./decisions/DECISION_REGISTER.md) 최종 결정·검토 목록 | — | ✅ 최신 (AUD-01~12, B-01~04 반영) | 2026-12-24 |
 | 결정 | [`decisions/AUDIT_FINAL_DECISIONS.md`](./decisions/AUDIT_FINAL_DECISIONS.md) 감사 후 최종 사용자 결정서 | — | ✅ 사용자 승인 | 2026-12-11 |
 | 감사 | [`audit/`](./audit/) 기획서·선행 계약 감사 보고서와 결정 반영 대응표 | — | 📝 v1.4.0 기준 감사 | 2026-12-11 |
-| 상위 | [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md) 프로젝트 개요 | 1.2 | ✅ 최신 결정 반영 | 2026-12-11 |
-| 상위 | [`PRODUCT.md`](./PRODUCT.md) 상위 기획서 | 2.0 | 📝 검토용 개정안 (AUD-05 범위 조정) | 2026-12-11 |
-| 기획 | [`planning/A00_FOUNDATION.md`](./planning/A00_FOUNDATION.md) 공통 기반 | 2.0 | ✅ 확정 (로컬 전용 반영) | 2026-12-11 |
+| 상위 | [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md) 프로젝트 개요 | 1.3 | ✅ 최신 결정 반영 (B-01·04) | 2026-12-24 |
+| 상위 | [`PRODUCT.md`](./PRODUCT.md) 상위 기획서 | 2.1 | 📝 검토용 개정안 (AUD-05 범위 조정, B-01·04 반영) | 2026-12-24 |
+| 기획 | [`planning/A00_FOUNDATION.md`](./planning/A00_FOUNDATION.md) 공통 기반 | 2.1 | ✅ 확정 (로컬 전용 반영, A00-06에 B-01 반영) | 2026-12-24 |
 | 기획 | [`planning/A01_WORKSPACE.md`](./planning/A01_WORKSPACE.md) 작업 공간·레이아웃 | 1.0 | ✅ 확정 (로컬 전용 반영) | 2026-12-11 |
 | 기획 | [`planning/A02_EDITOR.md`](./planning/A02_EDITOR.md) 문서 편집기 | 1.1 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
 | 기획 | [`planning/A03_POSTS.md`](./planning/A03_POSTS.md) 게시글·분류·검색 | 1.1 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
@@ -35,7 +35,7 @@
 | 계약 | [`contracts/`](./contracts/) OpenAPI 3.1 (v0.3.0) · JSON Schema 56개 · 모듈 계약 v0.2 + 공통 오류 코드·Stub 규약 · registry 타입 | — | 📝 초안 (승인 필요) | 2026-12-11 |
 | 테스트 | [`testing/MASTER_TEST_PLAN.md`](./testing/MASTER_TEST_PLAN.md) 통합 테스트 계획 | — | 📝 향후 수행용 | 2026-12-11 |
 | 테스트 | [`testing/DOCUMENT_CHECK.md`](./testing/DOCUMENT_CHECK.md) 문서 정적 확인 결과 | — | ✅ 정적 검사만 | 2026-12-11 |
-| 후속 | 하위 기획서 B: RAG 개발 및 연구 (별도 저장소) | — | ⏳ 예정 | — |
+| 기획 | [`planning/B00_RAG_LAB.md`](./planning/B00_RAG_LAB.md) 하위 기획서 B: RAG 실험실 (같은 저장소의 `rag/`) | 1.0 | 🟡 핵심 확정 · 1차 구현 | 2026-12-24 |
 
 > 새 문서를 추가하거나 기존 문서를 개정하면 이 표의 **버전·상태·최종 수정**을 함께 갱신합니다. 상세 기획 문서는 `docs/planning/`에 `<문서 ID>_<이름>.md` 형식으로 둡니다.
 
