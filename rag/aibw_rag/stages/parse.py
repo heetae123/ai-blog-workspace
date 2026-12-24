@@ -424,13 +424,23 @@ class _CommentEnds:
         self._arrows: list[int] = []  # lines with "-->", outside closed fences
         self._closers: list[int] = []  # those that end with it
         self._breaks: list[int] = []  # paragraph ends: blank lines and fence openers
+        # (fence character, quote depth) -> shortest fence known to stay open to the end of the
+        # text. A later, equally long fence cannot close either, so a document of nothing but
+        # openers is still scanned in linear time.
+        unclosed: dict[tuple[str, int], int] = {}
         i = 0
         while i < len(lines):
             body, depth = _strip_quotes(lines[i])
             opening = _fence_opening(body)
             if opening:
                 self._breaks.append(i)
-                end = _fence_end(lines, i, opening[1], depth)
+                marker = opening[1]
+                kind = (marker[0], depth)
+                end = None
+                if len(marker) < unclosed.get(kind, len(marker) + 1):
+                    end = _fence_end(lines, i, marker, depth)
+                    if end is None:
+                        unclosed[kind] = len(marker)
                 if end is not None:
                     i = end
                     continue
@@ -449,8 +459,8 @@ class _CommentEnds:
             return False
         if not starts_line:
             b = bisect_right(self._breaks, start)
-            if b < len(self._breaks) and self._breaks[b] < candidates[k]:
-                return False
+            if b < len(self._breaks) and self._breaks[b] <= candidates[k]:
+                return False  # the paragraph ends first (a fence opener is not part of it)
         self.line = candidates[k]
         return True
 
@@ -496,12 +506,18 @@ def parse_markdown(
             fence = None  # the quote that contained the code block ended
 
         had_text = bool(line.strip())
+        if in_comment and i > comment_ends.line:
+            in_comment = False  # cannot happen; a comment never runs past its closing line
+        # A line that opens a code fence is never searched for comments, and a line that is
+        # searched never opens one: what is left of "```js <!-- note" is text, not a fence.
+        # Otherwise the fence would swallow the comment's closing line as code and the comment
+        # would run to the end of the document.
+        searched = in_comment or not _fence_opening(_strip_quotes(line)[0])
         if in_comment and i < comment_ends.line:
             # Inside the comment: whatever the line holds (a commented-out fence, an arrow, another
             # "<!--") is not content.
             line = ""
-        elif in_comment or not _fence_opening(_strip_quotes(line)[0]):
-            # A line that opens a code fence is never searched for comments.
+        elif searched:
             line, in_comment = _remove_comments(line, in_comment, partial(comment_ends.find, i))
         line, depth = _strip_quotes(line)
         if not line.strip():
@@ -510,7 +526,7 @@ def parse_markdown(
                 out.append("")
             continue
 
-        opening = _fence_opening(line)
+        opening = None if searched else _fence_opening(line)
         if opening:
             info = opening[2].strip().strip("{}").lstrip(".").split()
             language = info[0].lower() if info else ""

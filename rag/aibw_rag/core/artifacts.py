@@ -37,16 +37,17 @@ class ArtifactRef:
         return p
 
     def manifest(self) -> dict[str, Any]:
-        data = json.loads((self.path / MANIFEST).read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or not isinstance(data.get("files"), list):
-            raise ValueError(f"{self.path / MANIFEST} is not an output manifest")
-        if not all(
-            isinstance(f, dict)
-            and isinstance(f.get("name"), str)
-            and isinstance(f.get("sha256"), str)
-            for f in data["files"]
-        ) or not isinstance(data.get("inputs", {}), dict):
-            raise ValueError(f"{self.path / MANIFEST} is not an output manifest")
+        """The manifest, in the shape ``ArtifactStore.commit`` writes. Anything else (missing,
+        unreadable, edited by hand into another shape) is an ``ArtifactError``; the same check
+        makes ``ArtifactStore.find`` treat such an output as absent, so it is computed again."""
+        path = self.path / MANIFEST
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ArtifactError(f"{path} is unreadable: {exc}") from exc
+        problem = _shape_problem(data)
+        if problem:
+            raise ArtifactError(f"{path}: {problem}")
         checked: dict[str, Any] = data
         return checked
 
@@ -59,6 +60,27 @@ class ArtifactRef:
         """
         files = self.manifest()["files"]
         return digest(sorted((f["name"], f["sha256"]) for f in files))
+
+
+def _shape_problem(manifest: Any) -> str | None:
+    """Why ``manifest`` is not what ``commit`` writes, or ``None``."""
+    if not isinstance(manifest, dict):
+        return "manifest.json is not a JSON object"
+    files = manifest.get("files")
+    if not isinstance(files, list) or not files:
+        return "manifest.json lists no files"
+    for entry in files:
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("name"), str)
+            and isinstance(entry.get("sha256"), str)
+            and isinstance(entry.get("bytes"), int)
+        ):
+            return "manifest.json has a malformed file entry"
+    for name in ("inputs", "stats", "config"):
+        if not isinstance(manifest.get(name, {}), dict):
+            return f"manifest.json has a malformed {name!r} entry"
+    return None
 
 
 class ArtifactStore:
@@ -79,7 +101,15 @@ class ArtifactStore:
         if not self._tmp_root.is_dir():
             return counts
         limit = time.time() - older_than_s
-        for entry in sorted(self._tmp_root.iterdir()):
+
+        def newest_first(entry: Path) -> tuple[float, str]:
+            try:
+                return -entry.stat().st_mtime, entry.name
+            except OSError:
+                return 0.0, entry.name
+
+        # Newest first: of two interrupted replacements of one output, the later copy returns.
+        for entry in sorted(self._tmp_root.iterdir(), key=newest_first):
             try:
                 parts = entry.name.split("-")
                 if parts[0] == "trash" and len(parts) == 4:
@@ -90,7 +120,10 @@ class ArtifactStore:
                         counts["restored"] += 1
                         continue
                 if entry.stat().st_mtime < limit:
-                    shutil.rmtree(entry, ignore_errors=True)
+                    if entry.is_dir():
+                        shutil.rmtree(entry, ignore_errors=True)
+                    else:
+                        entry.unlink(missing_ok=True)
                     counts["removed"] += not entry.exists()
             except OSError:
                 continue
@@ -194,17 +227,14 @@ class ArtifactStore:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             return [f"manifest.json is unreadable: {exc}"]
-        if not isinstance(manifest, dict) or manifest.get("key") != key:
+        shape = _shape_problem(manifest)
+        if shape:
+            return [shape]
+        if manifest.get("key") != key:
             return ["manifest.json belongs to a different key"]
-        files = manifest.get("files")
-        if not isinstance(files, list) or not files:
-            return ["manifest.json lists no files"]
         problems: list[str] = []
-        for entry in files:
-            name = entry.get("name") if isinstance(entry, dict) else None
-            if not isinstance(name, str):
-                problems.append("manifest.json has a malformed file entry")
-                continue
+        for entry in manifest["files"]:
+            name = entry["name"]
             p = path / name
             if not p.is_file():
                 problems.append(f"{name} is missing")

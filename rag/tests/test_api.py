@@ -155,6 +155,28 @@ def test_requests_from_other_sites_are_refused(client: TestClient) -> None:
     assert client.get("/runs").json() == {"runs": []}  # the refused run did nothing
 
 
+def test_this_machine_under_its_other_names_and_cross_site_fetches(client: TestClient) -> None:
+    for host in ("[::1]", "[::1]:8590", "Localhost:8590", "localhost.:8590", "127.0.0.1"):
+        assert client.get("/runs", headers={"Host": host}).status_code == 200, host
+    for host in ("localhost.evil.example", "127.0.0.1.evil.example:8590", "[::2]", ""):
+        assert client.get("/runs", headers={"Host": host}).status_code == 403, host
+    # A request that names its origin only through the fetch metadata.
+    crossed = client.post(
+        "/experiments/mini/run", json={}, headers={"Sec-Fetch-Site": "cross-site"}
+    )
+    assert crossed.status_code == 403 and crossed.json()["error"]["code"] == "FORBIDDEN_ORIGIN"
+    assert client.get("/runs", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
+    assert client.get("/runs").json() == {"runs": []}
+    same = client.post("/experiments/mini/run", json={}, headers={"Sec-Fetch-Site": "same-origin"})
+    assert same.status_code == 200
+
+
+def test_no_page_of_this_server_loads_anything_from_elsewhere(client: TestClient) -> None:
+    assert client.get("/docs").status_code == 404 and client.get("/redoc").status_code == 404
+    assert client.get("/openapi.json").status_code == 200
+    assert client.get("/health").json()["app"] == "aibw-rag"
+
+
 def test_ask_does_not_answer_from_outputs_that_were_replaced(
     mini: Mini, client: TestClient
 ) -> None:

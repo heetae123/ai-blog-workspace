@@ -419,3 +419,51 @@ def test_euclidean_exact_match_scores_zero_and_ranks_first(kind: str) -> None:
     for row in range(0, 400, 7):
         positions, scores = index.search(matrix[row], 2)
         assert positions[0] == row and scores[0] == 0.0, row
+
+
+def test_ivf_stopped_after_one_step_still_finds_every_stored_vector() -> None:
+    """Once the last assignment was thrown away when it left a cluster empty, and members stayed
+    in clusters whose centroid was not their nearest: 4 of these 17 vectors could not find
+    themselves. Now the empty cluster is dropped."""
+    matrix = np.array(
+        [
+            [0.8884111046791077, -0.2366778552532196], [-14.150524139404297, -10.835853576660156],
+            [0.7748966813087463, -0.5287409424781799], [-7.318603515625, 1.3635197877883911],
+            [0.5239642262458801, 0.1558929830789566], [-1.3504886627197266, 0.45097586512565613],
+            [-0.021366987377405167, -1.2061911821365356], [-143.7823028564453, 2.674286365509033],
+            [-170.7279510498047, 44.43974685668945], [-1.3472322225570679, -21.9078311920166],
+            [-247.66455078125, 92.49934387207031], [-0.31200647354125977, -1.0847822427749634],
+            [-33.70558166503906, -67.05661010742188], [-0.6609267592430115, -1.029250144958496],
+            [-13.111751556396484, 6.4657111167907715], [6.738554954528809, 4.445034503936768],
+            [-0.39348670840263367, 0.8272202610969543],
+        ],
+        dtype=np.float32,
+    )  # fmt: skip
+    index = IVFIndex.build(matrix, "euclidean", nlist=3, nprobe=1, iters=1, seed=872)
+    assert index.nlist == 2 and all(m.size for m in index.members)
+    assert sorted(np.concatenate(index.members).tolist()) == list(range(17))
+    for i in range(17):
+        assert i in index.search(matrix[i], 17)[0]
+    # Saved and loaded with the smaller number of clusters.
+    for iters in (2, 20):
+        again = IVFIndex.build(matrix, "euclidean", nlist=3, nprobe=1, iters=iters, seed=872)
+        assert all(i in again.search(matrix[i], 17)[0] for i in range(17))
+
+
+@pytest.mark.parametrize("metric", ["euclidean", "cosine"])
+def test_ivf_probing_does_not_depend_on_where_the_data_lies(metric: str) -> None:
+    """The bound for nearly equal vectors once grew with the distance from the origin: data
+    shifted by 1000 was scanned completely whatever ``nprobe`` said."""
+    base = random_dense(2000, 6, seed=3)
+    shares = []
+    for offset in (0.0, 1000.0):
+        matrix = (base + offset).astype(np.float32)
+        index = IVFIndex.build(matrix, metric, nlist=16, nprobe=1)
+        probed = [index.search(matrix[i], 2000)[0].size for i in range(0, 2000, 20)]
+        shares.append(float(np.mean(probed)) / 2000)
+        copies = np.concatenate([matrix, np.nextafter(matrix[:50], np.float32(np.inf))])
+        index = IVFIndex.build(copies, metric, nlist=16, nprobe=1)
+        for i in range(50):  # a vector and its float32 neighbour find each other
+            assert {i, 2000 + i} <= set(index.search(copies[i], 2050)[0])
+            assert {i, 2000 + i} <= set(index.search(copies[2000 + i], 2050)[0])
+    assert shares[0] < 0.2 and shares[1] < 0.2

@@ -25,21 +25,30 @@ const TEXT = {
   removeConfirm: "실험실에 복사한 파일만 지웁니다. 원래 파일은 그대로 남습니다.",
   cancel: "취소",
   removed: (name) => `${name} 파일을 뺐습니다.`,
-  uploading: (name) => `${name} — 올리는 중…`,
-  waiting: (name) => `${name} — 기다리는 중`,
-  uploaded: (n) => `파일 ${n}개를 추가했습니다.`,
+  progress: (now, total) => `파일 ${now} / ${total}개 올리는 중…`,
+  uploaded: (added, replaced) => {
+    if (added && replaced) return `파일 ${added}개를 추가하고 ${replaced}개를 바꿨습니다.`;
+    if (replaced) return `같은 이름의 파일 ${replaced}개를 새 파일로 바꿨습니다.`;
+    return `파일 ${added}개를 추가했습니다.`;
+  },
+  interrupted: (done, left) =>
+    done ? `파일 ${done}개를 올렸고, ${left}개는 올리지 못했습니다.` : `파일 ${left}개를 올리지 못했습니다.`,
+  moreRefused: (n) => `넣지 못한 파일이 더 있습니다: 외 ${n}개`,
   refused: (name, reason) => (reason.includes(name) ? reason : `${name} — ${reason}`),
   badType: "지원하지 않는 형식입니다.",
   tooBig: (size) => `파일이 너무 큽니다. ${size} 이하만 넣을 수 있습니다.`,
 
   prepare: "준비하기",
-  prepareAgain: "다시 준비하기",
   prepareFirst: "먼저 1단계에서 파일을 추가해 주세요.",
   prepareUploading: "파일을 올리는 중입니다. 끝나면 준비할 수 있습니다.",
   prepareHint: "자료를 읽고, 질문에 맞는 글을 빨리 찾을 수 있게 정리합니다.",
   preparing: "준비 중입니다… 자료가 많으면 몇 분 걸릴 수 있습니다.",
   prepared: (docs, chunks) => `자료 ${docs}개를 ${chunks}조각으로 나눠 정리했습니다. 이제 질문할 수 있습니다.`,
   changed: "자료나 방법이 바뀌었습니다. 다시 준비해 주세요.",
+  skipped: (names) => {
+    const rest = names.length > 3 ? ` 외 ${names.length - 3}개` : "";
+    return `글이 없어서 빠진 파일: ${names.slice(0, 3).join(", ")}${rest}`;
+  },
 
   methodSummary: "검색 방법 바꾸기 (선택)",
   methodLegend: "검색 방법",
@@ -54,11 +63,13 @@ const TEXT = {
   askButton: "질문하기",
   askFirst: "2단계에서 준비를 마치면 질문할 수 있습니다.",
   asking: "자료에서 찾는 중입니다…",
+  applying: "바꾼 내용을 적용하는 중입니다. 잠시 뒤에 질문해 주세요.",
+  dropped: "찾는 동안 자료나 방법이 바뀌어 결과를 보여 주지 않았습니다. 다시 질문해 주세요.",
   emptyQuery: "질문을 입력해 주세요.",
   examples: ["청킹에서 겹침을 두는 목적은?", "LSA는 행렬을 어떤 분해로 근사하나?", "IVF에서 nprobe를 nlist와 같게 하면?"],
 
   answerTitle: "자료에서 뽑은 문장",
-  answerNote: "질문과 낱말이 많이 겹치는 문장을 그대로 옮긴 것입니다. 질문의 답이 아닐 수 있으니 아래 근거를 함께 확인하세요.",
+  answerNote: "질문과 낱말이 겹치는 문장을 옮긴 것이라 답이 아닐 수 있습니다. [ ] 안의 숫자는 아래 근거의 번호입니다.",
   noAnswer: "뽑을 만한 문장을 찾지 못했습니다",
   noEvidence: "질문과 맞는 내용을 자료에서 찾지 못했습니다",
   rephrase: "다른 낱말로 바꾸거나 더 구체적으로 물어보세요.",
@@ -68,7 +79,7 @@ const TEXT = {
   more: "더 보기",
   less: "접기",
 
-  network: "실험실 서버와 연결이 끊겼습니다. 서버를 다시 켠 뒤 새로 고침해 주세요",
+  network: "실험실 프로그램과 연결이 끊겼습니다. 프로그램이 꺼졌거나 멈췄습니다. start\u2011lab.bat 파일을 다시 실행한 뒤 ‘다시 시도’를 눌러 주세요.",
   failed: "요청을 처리하지 못했습니다. 다시 시도해 주세요.",
   retry: "다시 시도",
 };
@@ -83,6 +94,12 @@ const ui = {
   uploading: false,
   asking: false,
   pendingSettings: 0,
+  settingsQueue: Promise.resolve(),
+  removing: false,
+  // The lab asked for another 준비하기 although it still calls the material ready.
+  repair: false,
+  version: 0,
+  rechecking: false,
   askSeq: 0,
   resultSignature: "",
   confirming: null,
@@ -91,9 +108,10 @@ const ui = {
 };
 
 class ApiError extends Error {
-  constructor(message, offline) {
+  constructor(message, offline, code) {
     super(message);
     this.offline = offline;
+    this.code = code;
   }
 }
 
@@ -111,6 +129,8 @@ async function api(method, path, body) {
   } catch (error) {
     throw new ApiError(TEXT.network, true);
   }
+  // The lab answers again, so no card may keep saying that the connection is lost.
+  for (const box of document.querySelectorAll(".alert[data-offline]")) emptyAlert(box);
   let data = null;
   try {
     data = await response.json();
@@ -118,8 +138,8 @@ async function api(method, path, body) {
     data = null;
   }
   if (!response.ok || data === null) {
-    const message = data && data.error && data.error.message;
-    throw new ApiError(message || TEXT.failed, false);
+    const { message, code } = (data && data.error) || {};
+    throw new ApiError(message || TEXT.failed, false, code);
   }
   return data;
 }
@@ -152,56 +172,127 @@ function setText(id, text) {
 
 /* ---------- errors ---------- */
 
-function clearAlert(slot) {
-  $(`alert-${slot}`).replaceChildren();
+function emptyAlert(box) {
+  box.replaceChildren();
+  box.classList.remove("notice");
+  delete box.dataset.offline;
 }
 
+const clearAlert = (slot) => emptyAlert($(`alert-${slot}`));
+const hasAlert = (slot) => $(`alert-${slot}`).hasChildNodes();
+
 function showError(slot, error, retry) {
-  const nodes = [element("span", "", error.message)];
-  if (error.offline) {
-    nodes.push(button("secondary", TEXT.retry, async () => {
-      clearAlert(slot);
-      if (await refresh(slot) && retry) retry();
-    }));
-  }
-  $(`alert-${slot}`).replaceChildren(...nodes);
+  const box = $(`alert-${slot}`);
+  emptyAlert(box);
+  box.append(element("span", "", error.message));
+  if (!error.offline) return;
+  box.dataset.offline = "true";
+  box.append(button("secondary", TEXT.retry, async () => {
+    clearAlert(slot);
+    render();
+    // The action goes along, so that it is still repeated after any number of failures.
+    if (!(await refresh(slot, retry))) box.querySelector("button")?.focus();
+    else if (retry) retry();
+  }));
+}
+
+// Something to know that is not a failure.
+function showNotice(slot, message) {
+  const box = $(`alert-${slot}`);
+  emptyAlert(box);
+  box.classList.add("notice");
+  box.append(element("span", "", message));
 }
 
 async function fail(slot, error, retry) {
+  if (error.code === "CHANGED") {
+    // Another window changed the material or method: show what is true now, then say so.
+    clearResult();
+    try {
+      applyState(await api("GET", "/studio/state"));
+      showNotice(slot, error.message);
+    } catch (again) {
+      showError(slot, again, retry);
+    }
+    render();
+    return;
+  }
   showError(slot, error, retry);
   // The server stays the source of truth, also after a refused request.
   if (!error.offline) {
     try {
       applyState(await api("GET", "/studio/state"));
     } catch (ignored) {
-      render();
+      // The message of the request itself is already on screen.
     }
   }
+  render();
 }
 
 /* ---------- state ---------- */
 
-async function refresh(slot = "top") {
+async function refresh(slot = "top", retry = undefined) {
   try {
     applyState(await api("GET", "/studio/state"));
     clearAlert(slot);
     clearAlert("top");
+    render();
     return true;
   } catch (error) {
-    showError(slot, error);
+    showError(slot, error, retry);
     setText("loading", "");
+    render();
     return false;
   }
 }
 
-function signature(state) {
+const inFlight = () => ui.preparing || ui.uploading || ui.asking || ui.removing || ui.pendingSettings > 0;
+
+// Another window may have changed things while this one was in the background.
+async function recheck() {
+  if (document.visibilityState !== "visible" || !ui.state || ui.rechecking || inFlight()) return;
+  // A "다시 시도" button must not vanish under the pointer that brought the window back.
+  if (document.querySelector(".alert[data-offline]")) return;
+  const { version } = ui;
+  ui.rechecking = true;
+  try {
+    const state = await api("GET", "/studio/state");
+    const outdated = version !== ui.version || inFlight();
+    if (!outdated && JSON.stringify(state) !== JSON.stringify(ui.state)) {
+      clearResult();
+      applyState(state);
+    }
+  } catch (ignored) {
+    // The next thing the user does reports a lost connection, with a way to retry it.
+  } finally {
+    ui.rechecking = false;
+  }
+}
+
+function material(state) {
   const files = state.files.map((f) => `${f.name}:${f.bytes}`).join("|");
-  return `${state.status === "ready"}/${state.source}/${state.method}/${files}`;
+  return `${state.source}/${state.method}/${files}`;
+}
+
+const signature = (state) => `${state.status === "ready"}/${material(state)}`;
+
+// What was said about the old material or method no longer applies.
+function forgetFailures() {
+  clearAlert("prepare");
+  clearAlert("ask");
+  ui.repair = false;
 }
 
 function applyState(state) {
+  const before = ui.state;
   ui.state = state;
+  ui.version += 1;
   if (state.status === "ready") ui.wasReady = true;
+  if (before && material(before) !== material(state)) forgetFailures();
+  if (before && before.source !== state.source) {
+    $("upload-list").replaceChildren();
+    setText("upload-status", "");
+  }
   if (ui.resultSignature && ui.resultSignature !== signature(state)) clearResult();
   render();
   clearTimeout(ui.pollTimer);
@@ -217,10 +308,13 @@ function render() {
   if (!state) return;
   document.body.classList.remove("not-loaded");
   setText("loading", "");
+  const onPrepare = document.activeElement === $("prepare");
   renderSource(state);
   renderPrepare(state);
   renderAsk(state);
   renderSteps(state);
+  // The button leaves once everything is ready: keyboard focus moves on to the next step.
+  if (onPrepare && $("prepare").hidden && !$("query").disabled) $("query").focus();
 }
 
 function isBusy(state) {
@@ -242,10 +336,11 @@ function renderSteps(state) {
 
 function renderSource(state) {
   const busy = isBusy(state);
+  const locked = busy || ui.uploading || ui.removing;
   const available = state.example.available;
   $("source-choice").hidden = !available;
-  $("source-example").disabled = busy || ui.uploading;
-  $("source-mine").disabled = busy || ui.uploading;
+  $("source-example").disabled = locked;
+  $("source-mine").disabled = locked;
   if (ui.pendingSettings === 0) {
     $("source-example").checked = state.source === "example";
     $("source-mine").checked = state.source === "mine";
@@ -259,12 +354,12 @@ function renderSource(state) {
   $("file-input").accept = extensions.join(",");
   const kinds = [...new Set(extensions.map((ext) => TEXT.kinds[ext] || ext))].join(" · ");
   setText("limit-hint", TEXT.limitHint(kinds, humanSize(maxBytes)));
-  setOff($("add-files"), busy || ui.uploading);
+  setOff($("add-files"), locked);
   $("mine-empty").hidden = state.files.length > 0;
   $("file-count").hidden = state.files.length <= 5;
   setText("file-count", TEXT.fileCount(state.files.length));
   $("file-list").classList.toggle("scrolls", state.files.length > 5);
-  renderFiles(state, busy || ui.uploading);
+  renderFiles(state, locked);
 }
 
 function renderFiles(state, locked) {
@@ -317,20 +412,24 @@ function renderPrepare(state) {
   const ready = state.status === "ready" && !busy;
   const empty = state.status === "empty";
   const node = $("prepare");
-  node.className = `button ${ready ? "secondary" : "primary"}`;
-  setText("prepare", ready ? TEXT.prepareAgain : TEXT.prepare);
-  setOff(node, busy || empty || ui.uploading);
+  // When ready there is nothing left to press.
+  node.hidden = ready && !ui.uploading && !ui.repair;
+  setOff(node, busy || empty || ui.uploading || ui.removing || ui.pendingSettings > 0);
   $("prepare-spinner").hidden = !busy;
 
   let line = ui.wasReady ? TEXT.changed : TEXT.prepareHint;
+  // Next to a failure, "prepare again" would only send the user into the same failure.
+  if (hasAlert("prepare")) line = "";
   if (busy) line = TEXT.preparing;
   else if (empty) line = TEXT.prepareFirst;
   else if (ui.uploading) line = TEXT.prepareUploading;
   else if (ready) line = state.prepared ? TEXT.prepared(state.prepared.n_documents, state.prepared.n_chunks) : "";
   setText("prepare-status", line);
+  const skipped = (ready && !ui.uploading && state.prepared && state.prepared.skipped) || [];
+  setText("prepare-skipped", skipped.length ? TEXT.skipped(skipped) : "");
 
   for (const radio of $("method-choice").querySelectorAll("input")) {
-    radio.disabled = busy || ui.uploading;
+    radio.disabled = busy || ui.uploading || ui.removing;
     if (ui.pendingSettings === 0) radio.checked = radio.value === state.method;
   }
   $("card-prepare").classList.toggle("locked", empty);
@@ -340,9 +439,15 @@ function renderAsk(state) {
   const ready = state.status === "ready" && !ui.preparing;
   $("card-ask").classList.toggle("locked", !ready);
   $("query").disabled = !ready;
-  setOff($("ask"), !ready || ui.asking);
+  // A question sent while something is changing would get an answer about the old material.
+  const changing = ui.pendingSettings > 0 || ui.uploading || ui.removing;
+  setOff($("ask"), !ready || ui.asking || changing);
+  for (const chip of $("chips").children) setOff(chip, ui.asking || changing);
   $("ask-spinner").hidden = !ui.asking;
-  setText("ask-status", ui.asking ? TEXT.asking : ready ? "" : TEXT.askFirst);
+  let line = ready ? "" : TEXT.askFirst;
+  if (ready && changing) line = TEXT.applying;
+  if (ui.asking) line = TEXT.asking;
+  setText("ask-status", line);
   $("chips").hidden = !(ready && state.source === "example");
 }
 
@@ -363,27 +468,36 @@ function humanSize(bytes) {
 async function changeSettings(change, slot) {
   ui.pendingSettings += 1;
   clearAlert(slot);
+  render();
+  // One at a time, so that the last choice is also the last one the lab receives.
+  const request = ui.settingsQueue.then(() => api("POST", "/studio/settings", change));
+  ui.settingsQueue = request.catch(() => {});
   try {
-    const state = await api("POST", "/studio/settings", change);
+    const state = await request;
     ui.pendingSettings -= 1;
+    forgetFailures();
     applyState(state);
   } catch (error) {
     ui.pendingSettings -= 1;
     await fail(slot, error, () => changeSettings(change, slot));
-    render();
   }
 }
 
 async function removeFile(name, index) {
   ui.confirming = null;
+  ui.removing = true;
   clearAlert("source");
   $("upload-list").replaceChildren();
+  render();
   try {
-    applyState(await api("DELETE", `/studio/files/${encodeURIComponent(name)}`));
+    const state = await api("DELETE", `/studio/files/${encodeURIComponent(name)}`);
+    ui.removing = false;
+    forgetFailures();
+    applyState(state);
     setText("upload-status", TEXT.removed(name));
   } catch (error) {
+    ui.removing = false;
     await fail("source", error, () => removeFile(name, index));
-    render();
   }
   focusRemove(index);
 }
@@ -397,50 +511,59 @@ function checkFile(file) {
   return "";
 }
 
+const sameName = (name) => name.normalize("NFC").toLowerCase();
+
+function showRefused(refused) {
+  const rows = refused.slice(0, 5);
+  if (refused.length > 5) rows.push(TEXT.moreRefused(refused.length - 5));
+  $("upload-list").replaceChildren(...rows.map((text) => element("li", "refused", text)));
+}
+
 async function uploadFiles(files) {
-  if (!files.length || !ui.state || ui.uploading || isBusy(ui.state)) return;
+  if (!files.length || !ui.state || ui.uploading || ui.removing || isBusy(ui.state)) return;
   ui.uploading = true;
   ui.confirming = null;
   clearAlert("source");
-  setText("upload-status", "");
-  const jobs = files.map((file) => ({ file, row: element("li", "", TEXT.waiting(file.name)) }));
-  $("upload-list").replaceChildren(...jobs.map((job) => job.row));
-  render();
-
+  $("upload-list").replaceChildren();
+  const names = new Set(ui.state.files.map((file) => sameName(file.name)));
+  const refused = [];
   let added = 0;
-  const refuse = (job, reason) => {
-    job.row.className = "refused";
-    job.row.textContent = TEXT.refused(job.file.name, reason);
+  let replaced = 0;
+  const refuse = (file, reason) => {
+    refused.push(TEXT.refused(file.name, reason));
+    showRefused(refused);
   };
-  for (let index = 0; index < jobs.length; index += 1) {
-    const job = jobs[index];
-    const problem = checkFile(job.file);
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index];
+    setText("upload-status", TEXT.progress(index + 1, files.length));
+    render();
+    const problem = checkFile(file);
     if (problem) {
-      refuse(job, problem);
+      refuse(file, problem);
       continue;
     }
-    job.row.textContent = TEXT.uploading(job.file.name);
     try {
-      const state = await api("PUT", `/studio/files/${encodeURIComponent(job.file.name)}`, job.file);
-      added += 1;
-      job.row.remove();
+      const state = await api("PUT", `/studio/files/${encodeURIComponent(file.name)}`, file);
+      if (names.has(sameName(file.name))) replaced += 1;
+      else added += 1;
+      names.add(sameName(file.name));
+      forgetFailures();
       applyState(state);
     } catch (error) {
       if (error.offline) {
         const rest = files.slice(index);
-        $("upload-list").replaceChildren();
         ui.uploading = false;
-        render();
+        setText("upload-status", TEXT.interrupted(added + replaced, rest.length));
         showError("source", error, () => uploadFiles(rest));
+        render();
         return;
       }
-      refuse(job, error.message);
+      refuse(file, error.message);
     }
   }
   ui.uploading = false;
-  if (added) setText("upload-status", TEXT.uploaded(added));
+  setText("upload-status", added || replaced ? TEXT.uploaded(added, replaced) : "");
   await refresh("source");
-  render();
 }
 
 async function addDropped(files) {
@@ -449,21 +572,26 @@ async function addDropped(files) {
   if (ui.state.source === "mine") await uploadFiles(files);
 }
 
+// What this window is showing, so that the lab can tell when another window changed it.
+const shown = () => ({ source: ui.state.source, method: ui.state.method });
+
 async function prepare() {
   if (isOff($("prepare"))) return;
   ui.preparing = true;
   clearTimeout(ui.pollTimer);
   clearAlert("prepare");
+  $("upload-list").replaceChildren();
   clearResult();
   render();
   try {
-    const result = await api("POST", "/studio/prepare");
+    const result = await api("POST", "/studio/prepare", shown());
     ui.preparing = false;
+    ui.repair = false;
+    clearAlert("ask");
     applyState(result.state);
   } catch (error) {
     ui.preparing = false;
     await fail("prepare", error, prepare);
-    render();
   }
 }
 
@@ -482,15 +610,17 @@ async function ask() {
   ui.asking = true;
   render();
   try {
-    const result = await api("POST", "/studio/ask", { query });
+    const result = await api("POST", "/studio/ask", { query, ...shown() });
     ui.asking = false;
     // A result that arrives after the material or method changed is out of date.
     if (seq === ui.askSeq && asked === signature(ui.state)) showResult(result);
+    else showNotice("ask", TEXT.dropped);
     render();
   } catch (error) {
     ui.asking = false;
+    // For these the lab asks for another 준비하기, so the button has to be there.
+    ui.repair = error.code === "ASK_FAILED" || error.code === "LAB_PROBLEM";
     await fail("ask", error, ask);
-    render();
   }
 }
 
@@ -592,11 +722,13 @@ function start() {
     ask();
   });
   $("chips").append(...TEXT.examples.map((question) => button("secondary", question, () => {
-    if (ui.asking) return;
+    if (isOff($("ask"))) return;
     $("query").value = question;
     ask();
   })));
   window.addEventListener("resize", fitPassages);
+  window.addEventListener("focus", recheck);
+  document.addEventListener("visibilitychange", recheck);
 
   setText("loading", TEXT.loading);
   refresh();

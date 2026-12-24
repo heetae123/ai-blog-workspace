@@ -62,7 +62,7 @@ from ..core.stage import StageContext
 from ..core.textutil import collapse_whitespace, split_sentences
 from ..core.tokenize import Tokenizer, normalize_tokenizer_config
 
-VERSION = "3"  # 3: exact ideal ranking for nDCG, nested evidence refused; 2: unit-level metrics
+VERSION = "4"  # 4: only repeated evidence is refused; 3: exact ideal ranking for nDCG
 
 _SETTINGS = {"ks", "min_overlap", "groundedness_threshold", "tokenizer"}
 _MARKER = re.compile(r"\[(\d+)\]")
@@ -426,27 +426,20 @@ def resolve_evidence(
                 if any(is_relevant(start, end, c, min_overlap) for start, end in spans)
             )
             found.append(ResolvedEvidence(evidence, document.doc_id, tuple(spans), relevant))
-        # One passage must not count as two things to find: an evidence whose every occurrence
-        # lies inside the passages of another unit is found whenever that unit is.
-        placed = [
-            (unit, member) for unit, members in enumerate(group_units(found)) for member in members
-        ]
-        for unit, member in placed:
-            others = [
-                (m.doc_id, start, end)
-                for other, m in placed
-                if other != unit
-                for start, end in m.spans
-            ]
-            if all(
-                any(doc == member.doc_id and s <= start and end <= e for doc, s, e in others)
-                for start, end in member.spans
-            ):
-                failures.append(
-                    f'{item.id}: {member.evidence.source_path}: "{member.evidence.quote[:60]}" '
-                    "(this passage is part of another evidence of the question, so it would be "
-                    "counted twice; remove one or give both the same group)"
-                )
+        # The same passage must not count as two things to find. Only an exact repeat is refused:
+        # a quote that is part of a longer one asks for something different (the sentence, and
+        # the passage around it), and whether two quotes fall into the same chunks depends on
+        # the chunking, which must not decide whether an evaluation file is valid.
+        seen: dict[tuple[str, tuple[tuple[int, int], ...]], int] = {}
+        for unit, members in enumerate(group_units(found)):
+            for member in members:
+                first = seen.setdefault((member.doc_id, member.spans), unit)
+                if first != unit:
+                    failures.append(
+                        f'{item.id}: {member.evidence.source_path}: "{member.evidence.quote[:60]}" '
+                        "(the same passage is listed twice, so it would be counted twice; "
+                        "remove one or give both the same group)"
+                    )
     failures = list(dict.fromkeys(failures))
     if failures:
         raise DataError(

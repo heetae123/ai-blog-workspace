@@ -26,11 +26,14 @@ from ..core.sparse import CSCMatrix, CSRMatrix, SparseVector
 from ..core.stage import StageContext
 from . import embed
 
-VERSION = "3"  # 3: IVF probes tied clusters, exact euclidean scores; 2: probe = assignment rule
+VERSION = "4"  # 4: IVF probes by a near-duplicate bound, drops empty clusters; 3: exact scores
 INDEX_FILE = "index.json"
 KINDS = ("auto", "flat", "inverted", "ivf")
 IVF_DEFAULTS = {"nlist": 16, "nprobe": 4, "iters": 20, "seed": 0}
-_TIE_RTOL = 1e-6  # clusters this close to the last probed one count as tied with it
+_TIE_RTOL = 1e-6  # dot: clusters this close to the last probed one count as tied with it
+# Stored vectors this close to the question (relative to its length) are always in a probed
+# cluster: 8 times the spacing of float32 numbers.
+_NEAR = 8 * float(np.finfo(np.float32).eps)
 _BLOCK_BYTES = 8 * 1024 * 1024  # size limit of a float64 temporary with one row per vector
 
 Positions = NDArray[np.int64]
@@ -278,9 +281,9 @@ def _kmeans(data: Scores, k: int, iters: int, seed: int) -> tuple[Scores, Positi
 
     When ``iters`` ends the loop before convergence, the centroids were updated after the last
     assignment, so some points no longer sit in the cluster of their nearest centroid. One more
-    assignment against the final centroids repairs that (kept only if it leaves no cluster
-    empty). The search probes clusters by the same distance, so a stored vector then always
-    probes its own cluster first.
+    assignment against the final centroids repairs that; a cluster it leaves empty is dropped
+    (fewer clusters than asked for). The search probes clusters by the same distance, so a
+    stored vector then always probes its own cluster first.
     """
     rng = np.random.default_rng(seed)
     centroids = _kmeans_plus_plus(data, k, rng)
@@ -304,9 +307,12 @@ def _kmeans(data: Scores, k: int, iters: int, seed: int) -> tuple[Scores, Positi
         assign = new
         for c in range(k):
             centroids[c] = data[assign == c].mean(axis=0)
-    final = np.argmin(_sq_distances(data, centroids), axis=1).astype(np.int64)
-    if np.bincount(final, minlength=k).min() > 0:
-        assign = final
+    assign = np.argmin(_sq_distances(data, centroids), axis=1).astype(np.int64)
+    used = np.flatnonzero(np.bincount(assign, minlength=k))
+    if used.size < k:
+        renumbered = np.full(k, -1, dtype=np.int64)
+        renumbered[used] = np.arange(used.size)
+        centroids, assign = centroids[used], renumbered[assign]
     return centroids, assign, steps
 
 
@@ -352,6 +358,7 @@ class IVFIndex:
         self.seed = seed
         self.iters_run = iters_run
         self._sq_norms = _row_sq_norms(vectors)
+        self._max_centroid_sq = float((np.asarray(centroids, dtype=np.float64) ** 2).sum(1).max())
 
     @classmethod
     def build(
@@ -369,7 +376,7 @@ class IVFIndex:
         vectors = _check_dense(matrix, metric)
         k = min(nlist, vectors.shape[0])
         centroids, assign, steps = _kmeans(vectors.astype(np.float64), k, iters, seed)
-        members = [np.flatnonzero(assign == c).astype(np.int64) for c in range(k)]
+        members = [np.flatnonzero(assign == c).astype(np.int64) for c in range(centroids.shape[0])]
         return cls(
             vectors,
             metric,
@@ -383,22 +390,40 @@ class IVFIndex:
 
     def _probe(self, q: Scores) -> Positions:
         """Positions (ascending) of the members of the ``nprobe`` closest clusters, plus the
-        clusters that tie with the last of them."""
+        clusters a stored vector equal or nearly equal to the question could be in.
+
+        cosine and euclidean: a vector ``v`` with ``|v - q| <= s`` was assigned to the cluster
+        ``j`` nearest to it, so for the cluster ``c`` nearest to ``q``:
+        ``|q - c_j|^2 - |q - c|^2 <= 2 s |c_j - c|``. Every cluster within that bound is probed,
+        with ``s`` = ``_NEAR`` times the length of ``q``. Copies of a vector, and vectors that
+        differ only in the last float32 digits, are therefore found wherever the cluster border
+        runs, and clusters whose centroids are equal are probed together. The bound depends on
+        how far apart the two centroids are, not on how far the data lies from the origin.
+
+        dot has no assignment rule to rely on; there, clusters whose closeness equals that of
+        the last chosen one (up to rounding) are probed too.
+        """
         if self.metric == "dot":
             closeness = (self.centroids * q).sum(axis=1)
+            order = np.lexsort((np.arange(self.nlist), -closeness))
+            chosen, rest = order[: self.nprobe], order[self.nprobe :]
+            if rest.size:
+                scale = max(float(np.abs(closeness).max()), float(q @ q))
+                cutoff = closeness[chosen[-1]] - _TIE_RTOL * scale
+                chosen = np.concatenate([chosen, rest[closeness[rest] >= cutoff]])
         else:
-            closeness = -_sq_distances(q[None, :], self.centroids)[0]
-        order = np.lexsort((np.arange(self.nlist), -closeness))
-        chosen = order[: self.nprobe]
-        rest = order[self.nprobe :]
-        if rest.size:
-            # Clusters as close as the last chosen one are probed too. Copies of a vector (and
-            # vectors that differ only in the last float32 digit) can sit in clusters whose
-            # centroids are equal, or equal up to rounding; picking one of them by position
-            # would miss the others, including the stored vector that equals the question.
-            scale = max(float(np.abs(closeness).max()), float(q @ q))
-            cutoff = closeness[chosen[-1]] - _TIE_RTOL * scale
-            chosen = np.concatenate([chosen, rest[closeness[rest] >= cutoff]])
+            distance = _sq_distances(q[None, :], self.centroids)[0]
+            order = np.lexsort((np.arange(self.nlist), distance))
+            chosen, rest = order[: self.nprobe], order[self.nprobe :]
+            if rest.size:
+                nearest = self.centroids[order[0]]
+                gap = np.sqrt(((self.centroids[rest] - nearest) ** 2).sum(axis=1))
+                length = float(np.sqrt(q @ q))
+                # The last term covers the rounding of the distances themselves.
+                rounding = 1e-12 * (float(q @ q) + self._max_centroid_sq)
+                bound = 2.0 * _NEAR * length * gap + rounding
+                near = distance[rest] - distance[order[0]] <= bound
+                chosen = np.concatenate([chosen, rest[near]])
         return np.sort(np.concatenate([self.members[int(c)] for c in chosen]))
 
     def search(self, query: QueryVector, top_k: int) -> tuple[Positions, Scores]:

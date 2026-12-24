@@ -115,10 +115,18 @@ def build_plan(cfg: ExperimentConfig) -> Plan:
     )
 
 
-def scan_sources(cfg: ExperimentConfig) -> list[dict[str, Any]]:
+#: Content digests remembered by a caller that scans the same folder again and again:
+#: path -> (size, modification time in ns, sha256).
+KnownDigests = dict[Path, tuple[int, int, str]]
+
+
+def scan_sources(cfg: ExperimentConfig, known: KnownDigests | None = None) -> list[dict[str, Any]]:
     """Files of the corpus folder that match include/exclude and that the parser can read, with
     content digests. The list is part of the parse settings, so any changed, added or removed
-    file changes the parse key."""
+    file changes the parse key.
+
+    With ``known``, a file whose size and modification time are unchanged since the last scan is
+    not read again. Runs never pass it: a run always reads every file."""
     sources: list[dict[str, Any]] = []
     for p in sorted(cfg.corpus_dir.rglob("*")):
         if not p.is_file():
@@ -128,7 +136,15 @@ def scan_sources(cfg: ExperimentConfig) -> list[dict[str, Any]]:
             continue
         if p.suffix.lower() not in parse.SUPPORTED_SUFFIXES:
             continue
-        sources.append({"path": rel, "sha256": file_sha256(p), "bytes": p.stat().st_size})
+        stat = p.stat()
+        seen = known.get(p) if known is not None else None
+        if seen is not None and seen[:2] == (stat.st_size, stat.st_mtime_ns):
+            sha = seen[2]
+        else:
+            sha = file_sha256(p)
+            if known is not None:
+                known[p] = (stat.st_size, stat.st_mtime_ns, sha)
+        sources.append({"path": rel, "sha256": sha, "bytes": stat.st_size})
     if not sources:
         raise DataError(
             f"no readable source files in {cfg.corpus_dir} "
@@ -310,11 +326,15 @@ class QuerySession:
     a session never builds anything, so asking a question cannot silently trigger a long job.
     """
 
-    def __init__(self, lab: Lab, cfg: ExperimentConfig) -> None:
+    def __init__(
+        self, lab: Lab, cfg: ExperimentConfig, sources: list[dict[str, Any]] | None = None
+    ) -> None:
+        """``sources`` is the result of ``scan_sources(cfg)`` when the caller already has it."""
         self._lab = lab
         self._plan = plan = build_plan(cfg)
         self.experiment = cfg.name
-        sources = scan_sources(cfg)
+        if sources is None:
+            sources = scan_sources(cfg)
         documents = self._need(
             lab.find("parse", parse.VERSION, {**plan.parse, "sources": sources}, {}), "parse"
         )
@@ -447,10 +467,14 @@ def default_data_dir(base: Path | None = None) -> Path:
     return (base or Path(__file__).resolve().parent.parent) / "var"
 
 
-def experiment_fingerprint(cfg: ExperimentConfig) -> str:
+def experiment_fingerprint(
+    cfg: ExperimentConfig, sources: list[dict[str, Any]] | None = None
+) -> str:
     """Digest of the experiment's settings and current corpus files. Two calls return the same
     value exactly when a ``QuerySession`` would load the same stored outputs."""
-    return digest({"plan": build_plan(cfg).summary(), "sources": scan_sources(cfg)})
+    if sources is None:
+        sources = scan_sources(cfg)
+    return digest({"plan": build_plan(cfg).summary(), "sources": sources})
 
 
 def default_experiments_dir() -> Path:

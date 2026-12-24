@@ -667,3 +667,11 @@ def test_package_imports_nothing_from_the_blog_service() -> None:
                 "config",
                 "shared",
             }, f"{path.name}: {stripped}"
+
+
+def test_an_evaluation_file_that_is_not_utf8_is_a_data_problem(tmp_path: Path) -> None:
+    path = tmp_path / "qa.jsonl"
+    row = {"id": "q1", "query": "질문?", "evidence": [{"source_path": "a.md", "quote": "가"}]}
+    path.write_bytes(json.dumps(row, ensure_ascii=False).encode("cp949"))
+    with pytest.raises(DataError, match="not UTF-8"):
+        load_eval_items(path)

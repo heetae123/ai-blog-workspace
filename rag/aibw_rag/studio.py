@@ -5,8 +5,11 @@
     POST   /studio/settings            {"source": "example"|"mine", "method": "keyword"|...}
     PUT    /studio/files/{name}        raw file content, copied into the library
     DELETE /studio/files/{name}        removes the library copy only
-    POST   /studio/prepare             parse -> chunk -> embed -> index
-    POST   /studio/ask                 {"query": "..."}
+    POST   /studio/prepare             parse -> chunk -> embed -> index; optional body as settings
+    POST   /studio/ask                 {"query": "...", "source"?: ..., "method"?: ...}
+
+``prepare`` and ``ask`` answer 409 ``CHANGED`` when the source or method sent with them is no
+longer the selected one (another tab changed it).
 
 The user never sees a setting file: each (source, method) pair is written as an experiment TOML
 under ``<data_dir>/studio/experiments`` and run by the same pipeline as every other experiment.
@@ -22,6 +25,7 @@ import json
 import logging
 import os
 import threading
+import time
 import unicodedata
 import uuid
 from collections import OrderedDict
@@ -42,9 +46,16 @@ from starlette.requests import ClientDisconnect
 
 from .core.artifacts import ArtifactRef
 from .core.config import ExperimentConfig, load_experiment
-from .core.errors import RagError
+from .core.errors import ArtifactError, RagError
+from .core.models import DOCUMENTS_FILE, read_jsonl
 from .core.stage import Lab
-from .pipeline import QuerySession, experiment_fingerprint, run_experiment
+from .pipeline import (
+    KnownDigests,
+    QuerySession,
+    experiment_fingerprint,
+    run_experiment,
+    scan_sources,
+)
 from .stages.parse import SUPPORTED_SUFFIXES
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -54,6 +65,8 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 
 _MAX_NAME_BYTES = 255  # the file name limit of common file systems
 _MAX_SESSIONS = 4
+# Waits between attempts to replace or remove a file that something is reading (Windows).
+_IN_USE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.8)
 _ASSETS = {
     "app.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
@@ -153,7 +166,7 @@ class _StudioRoute(APIRoute):
                 return _error(
                     500,
                     "LAB_PROBLEM",
-                    "처리하지 못했습니다. `준비하기`를 다시 누른 뒤 한 번 더 시도해 주세요.",
+                    "처리하지 못했습니다. '준비하기'를 다시 누른 뒤 한 번 더 시도해 주세요.",
                 )
 
         return handler
@@ -180,6 +193,8 @@ class SettingsRequest(BaseModel):
 class StudioAskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: str = Field(min_length=1, max_length=2000)
+    source: Source | None = None
+    method: Method | None = None
 
 
 def check_name(raw: str) -> str:
@@ -210,6 +225,32 @@ def check_name(raw: str) -> str:
     return name
 
 
+def _name_key(name: str) -> str:
+    """Two names with the same key are the same library file."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _retry_in_use(action: Callable[[], None]) -> None:
+    """Run ``action``, waiting a little while another reader still has the file open."""
+    for wait in _IN_USE_WAITS:
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(wait)
+    action()
+
+
+def _check_unchanged(current: tuple[str, str], source: str | None, method: str | None) -> None:
+    """Refuse a request of a page that still shows another source or method."""
+    if source not in (None, current[0]) or method not in (None, current[1]):
+        raise StudioError(
+            409,
+            "CHANGED",
+            "다른 창에서 자료나 검색 방법이 바뀌었습니다. "
+            "화면을 지금 상태에 맞췄으니 이어서 진행해 주세요.",
+        )
+
+
 def _too_large() -> StudioError:
     limit = (
         f"{MAX_FILE_BYTES // (1024 * 1024)}MB"
@@ -222,7 +263,7 @@ def _too_large() -> StudioError:
 
 
 def _not_ready() -> StudioError:
-    return StudioError(409, "NOT_READY", "아직 질문할 수 없습니다. 먼저 `준비하기`를 눌러 주세요.")
+    return StudioError(409, "NOT_READY", "아직 질문할 수 없습니다. 먼저 '준비하기'를 눌러 주세요.")
 
 
 def _prepare_message(cause: BaseException, files: list[str]) -> str:
@@ -232,7 +273,7 @@ def _prepare_message(cause: BaseException, files: list[str]) -> str:
     detail = str(cause)
     name = next((n for n in sorted(files, key=len, reverse=True) if n in detail), None)
     if "changed during the run" in detail:
-        return "준비하는 동안 자료가 바뀌었습니다. `준비하기`를 다시 눌러 주세요."
+        return "준비하는 동안 자료가 바뀌었습니다. '준비하기'를 다시 눌러 주세요."
     if "needs pypdf" in detail:
         which = f"'{name}' 파일을" if name else "PDF 파일을"
         return f"PDF를 읽는 구성 요소(pypdf)가 설치되어 있지 않습니다. {which} 지워 주세요."
@@ -247,13 +288,13 @@ def _prepare_message(cause: BaseException, files: list[str]) -> str:
             "그림만 있는 PDF(스캔본)는 읽을 수 없습니다."
         )
     if "SVD" in detail:
-        return "자료가 너무 적습니다. 글을 더 넣거나 `낱말로 찾기`를 골라 주세요."
+        return "자료가 너무 적습니다. 글을 더 넣거나 '낱말로 찾기'를 골라 주세요."
     if name:
         return (
             f"'{name}' 파일을 읽지 못했습니다. 파일 내용을 고쳐 다시 올리거나 "
-            "지운 뒤 `준비하기`를 눌러 주세요."
+            "지운 뒤 '준비하기'를 눌러 주세요."
         )
-    return "준비하지 못했습니다. 최근에 넣은 파일을 지우고 `준비하기`를 다시 눌러 주세요."
+    return "준비하지 못했습니다. 최근에 넣은 파일을 지우고 '준비하기'를 다시 눌러 주세요."
 
 
 @dataclass
@@ -261,6 +302,7 @@ class _Opened:
     session: QuerySession
     n_documents: int
     n_chunks: int
+    skipped: list[str]  # source files without any text
 
 
 class _Studio:
@@ -277,6 +319,11 @@ class _Studio:
         self._sessions: OrderedDict[str, _Opened] = OrderedDict()
         self._sessions_lock = threading.Lock()
         self._files_lock = threading.Lock()  # settings, experiment files and library changes
+        # Content digests of unchanged files, so that not every request reads the whole library.
+        # The lock is also held while a library file is replaced or removed, so that our own
+        # reading never gets in the way. Taken after ``_files_lock``, never before it.
+        self._digests: KnownDigests = {}
+        self._digests_lock = threading.Lock()
 
     # -- sources -----------------------------------------------------------------------------
 
@@ -326,7 +373,7 @@ class _Studio:
     def change_settings(self, body: SettingsRequest) -> None:
         if body.source == "example" and not self.example_files():
             raise StudioError(
-                409, "NO_EXAMPLE", "예제 자료가 없습니다. `내 자료`를 골라 파일을 넣어 주세요."
+                409, "NO_EXAMPLE", "예제 자료가 없습니다. '내 자료'를 골라 파일을 넣어 주세요."
             )
         with self._files_lock:
             source, method = self.settings()
@@ -349,6 +396,8 @@ class _Studio:
         corpus = self.examples_dir if source == "example" else self.library
         assert corpus is not None  # settings() never selects a missing example folder
         name = f"studio-{source}-{method}"
+        # The library has no sub-folders: what the list does not show is not read either.
+        exclude = [".*"] if source == "example" else [".*", "*/*"]
         # A JSON string is a valid TOML basic string, so any folder path is quoted correctly.
         text = (
             f'name = "{name}"\n'
@@ -356,7 +405,7 @@ class _Studio:
             "[corpus]\n"
             f"dir = {json.dumps(corpus.as_posix(), ensure_ascii=False)}\n"
             'include = ["**/*"]\n'
-            'exclude = [".*"]\n\n'
+            f"exclude = {json.dumps(exclude)}\n\n"
             f"{_METHODS[method]}\n"
             '[rerank]\nkind = "none"\ntop_n = 5\n\n'
             '[generate]\nkind = "extractive"\n'
@@ -371,12 +420,26 @@ class _Studio:
         with self._sessions_lock:
             self._sessions.clear()
 
+    def _scan(self, cfg: ExperimentConfig) -> list[dict[str, Any]]:
+        """``scan_sources`` that reads only files whose size or modification time changed."""
+        with self._digests_lock:
+            present: set[Path] = set()
+            try:
+                sources = scan_sources(cfg, self._digests)
+                present = {cfg.corpus_dir / s["path"] for s in sources}
+            finally:  # forget files that are gone, so the memory does not grow
+                for path in [p for p in self._digests if p.is_relative_to(cfg.corpus_dir)]:
+                    if path not in present:
+                        del self._digests[path]
+        return sources
+
     def open(self, source: str, method: str) -> _Opened | None:
         """The stored index of the current files, or ``None`` when it must be prepared first.
         Same caching as ``/experiments/{name}/ask``: stale sessions are dropped."""
         try:
             cfg = self.experiment(source, method)
-            key = experiment_fingerprint(cfg)
+            sources = self._scan(cfg)
+            key = experiment_fingerprint(cfg, sources)
             with self._sessions_lock:
                 opened = self._sessions.get(key)
                 if opened is not None and not opened.session.is_current():
@@ -385,11 +448,12 @@ class _Studio:
                 if opened is not None:
                     self._sessions.move_to_end(key)
                     return opened
-            session = QuerySession(self.lab, cfg)
+            session = QuerySession(self.lab, cfg, sources)
             opened = _Opened(
                 session,
                 self._stat(session, "parse", "n_documents"),
                 self._stat(session, "chunk", "n_chunks"),
+                self._skipped(session, sources),
             )
         except (RagError, OSError):
             return None
@@ -399,10 +463,24 @@ class _Studio:
                 self._sessions.popitem(last=False)
         return opened
 
-    def _stat(self, session: QuerySession, stage: str, name: str) -> int:
+    def _output(self, session: QuerySession, stage: str) -> ArtifactRef:
         key = session.artifacts[stage]
-        ref = ArtifactRef(stage, key, self.lab.store.dir_for(stage, key))
-        return int(ref.manifest()["stats"][name])
+        return ArtifactRef(stage, key, self.lab.store.dir_for(stage, key))
+
+    def _stat(self, session: QuerySession, stage: str, name: str) -> int:
+        ref = self._output(session, stage)
+        try:
+            return int(ref.manifest()["stats"][name])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ArtifactError(f"the {stage} output has no {name!r} count") from exc
+
+    def _skipped(self, session: QuerySession, sources: list[dict[str, Any]]) -> list[str]:
+        """Source files that produced no document. The stored documents are read only if any."""
+        if not self._stat(session, "parse", "n_empty_skipped"):
+            return []
+        documents = self._output(session, "parse").file(DOCUMENTS_FILE)
+        parsed = {row["source_path"] for row in read_jsonl(documents)}
+        return sorted(s["path"] for s in sources if s["path"] not in parsed)
 
     # -- operations --------------------------------------------------------------------------
 
@@ -431,14 +509,20 @@ class _Studio:
             "status": status,
         }
         if opened is not None:
-            state["prepared"] = {"n_documents": opened.n_documents, "n_chunks": opened.n_chunks}
+            state["prepared"] = {
+                "n_documents": opened.n_documents,
+                "n_chunks": opened.n_chunks,
+                "skipped": opened.skipped,
+            }
         return state
 
-    def prepare(self) -> dict[str, Any]:
+    def prepare(self, expected: SettingsRequest | None = None) -> dict[str, Any]:
         if not self.run_lock.acquire(blocking=False):
             raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
         try:
             source, method = self.settings()
+            if expected is not None:
+                _check_unchanged((source, method), expected.source, expected.method)
             names = (
                 self.example_files()
                 if source == "example"
@@ -446,15 +530,32 @@ class _Studio:
             )
             if not names:
                 raise StudioError(409, "NO_FILES", "자료가 없습니다. 먼저 파일을 넣어 주세요.")
-            try:
-                run = run_experiment(self.lab, self.experiment(source, method), until="index")
-            except (RagError, OSError) as exc:
-                _log.warning("studio: prepare failed: %s", exc)
-                raise StudioError(409, "PREPARE_FAILED", _prepare_message(exc, names)) from exc
-            if run.failure is not None:
-                _log.warning("studio: prepare failed: %s", run.failure)
-                message = _prepare_message(run.failure.cause, names)
-                raise StudioError(409, "PREPARE_FAILED", message)
+            # A run reads every file; the check of its result must not rely on older reads.
+            with self._digests_lock:
+                self._digests.clear()
+            # Stored outputs that pass the store's check and still cannot be opened (a manifest
+            # edited by hand, for example) would be reused for ever: build everything once more.
+            for force in (None, "parse"):
+                try:
+                    run = run_experiment(
+                        self.lab, self.experiment(source, method), until="index", force_from=force
+                    )
+                except (RagError, OSError) as exc:
+                    _log.warning("studio: prepare failed: %s", exc)
+                    raise StudioError(409, "PREPARE_FAILED", _prepare_message(exc, names)) from exc
+                if run.failure is not None:
+                    _log.warning("studio: prepare failed: %s", run.failure)
+                    message = _prepare_message(run.failure.cause, names)
+                    raise StudioError(409, "PREPARE_FAILED", message)
+                if self.open(source, method) is not None:
+                    break
+            else:
+                _log.warning("studio: prepared outputs cannot be opened")
+                raise StudioError(
+                    409,
+                    "PREPARE_FAILED",
+                    "준비한 결과를 열지 못했습니다. 실험실을 닫았다가 다시 실행해 주세요.",
+                )
         finally:
             self.run_lock.release()
         steps = [
@@ -467,11 +568,13 @@ class _Studio:
         ]
         return {"state": self.state(), "steps": steps}
 
-    def ask(self, query: str) -> dict[str, Any]:
+    def ask(self, request: StudioAskRequest) -> dict[str, Any]:
         started = perf_counter()
+        query = request.query
         if not query.strip():
             raise StudioError(422, "INVALID_REQUEST", "질문을 입력해 주세요.")
         source, method = self.settings()
+        _check_unchanged((source, method), request.source, request.method)
         opened = None
         if source != "mine" or self.library_files():
             opened = self.open(source, method)
@@ -484,7 +587,7 @@ class _Studio:
             raise StudioError(
                 409,
                 "ASK_FAILED",
-                "답을 만들지 못했습니다. `준비하기`를 다시 누른 뒤 질문해 주세요.",
+                "답을 만들지 못했습니다. '준비하기'를 다시 누른 뒤 질문해 주세요.",
             ) from exc
         answer = trace["answer"]
         cited = set() if answer is None else {c["chunk_id"] for c in answer["citations"]}
@@ -509,13 +612,12 @@ class _Studio:
         """Stream the body into a temporary file of the library, stopping at the first problem,
         then move it into place."""
         name = check_name(raw_name)
-        target = self.library / name
-        self._check_room(target)
+        self._check_room(name)
         declared = request.headers.get("content-length", "")
         if declared.isdecimal() and int(declared) > MAX_FILE_BYTES:
             raise _too_large()
 
-        is_pdf = target.suffix.lower() == ".pdf"
+        is_pdf = Path(name).suffix.lower() == ".pdf"
         decoder = codecs.getincrementaldecoder("utf-8")()
         not_text = StudioError(
             400,
@@ -557,47 +659,90 @@ class _Studio:
                     raise not_pdf
             else:
                 check_text(b"", final=True)
-            with self._files_lock:
-                self._check_room(target)  # other uploads may have finished meanwhile
-                try:
-                    os.replace(tmp, target)
-                except OSError as exc:
-                    raise StudioError(
-                        409,
-                        "FILE_PROBLEM",
-                        f"'{name}' 파일을 저장하지 못했습니다. 이름이 길면 줄이고, "
-                        "잠시 뒤 다시 올려 주세요.",
-                    ) from exc
+            # In a worker thread: it may have to wait for the file to be free.
+            await run_in_threadpool(self._commit, tmp, name)
         finally:
             tmp.unlink(missing_ok=True)
         self.forget()
 
-    def _check_room(self, target: Path) -> None:
+    def _commit(self, tmp: Path, name: str) -> None:
+        with self._files_lock:
+            target = self._check_room(name)  # other uploads may have finished meanwhile
+            try:
+                with self._digests_lock:
+                    _retry_in_use(lambda: os.replace(tmp, target))
+                    self._digests.pop(target, None)
+            except PermissionError as exc:
+                raise StudioError(
+                    409,
+                    "FILE_PROBLEM",
+                    f"'{name}' 파일이 사용 중이라 저장하지 못했습니다. "
+                    "그 파일을 연 프로그램을 닫고 잠시 뒤 다시 올려 주세요.",
+                ) from exc
+            except OSError as exc:
+                raise StudioError(
+                    409,
+                    "FILE_PROBLEM",
+                    f"'{name}' 파일을 저장하지 못했습니다. 이름이 길면 줄이고, "
+                    "잠시 뒤 다시 올려 주세요.",
+                ) from exc
+
+    def _entry(self, *spellings: str) -> Path | None:
+        """The library entry that a requested name means, taken from the folder listing: the
+        file system alone would also accept e.g. the short 8.3 name of another file. An entry
+        spelled exactly like one of ``spellings`` wins."""
+        wanted = _name_key(spellings[-1])
+        found = sorted(p for p in self.library.iterdir() if _name_key(p.name) == wanted)
+        exact = (p for spelling in spellings for p in found if p.name == spelling)
+        return next(exact, found[0] if found else None)
+
+    def _check_room(self, name: str) -> Path:
+        """Where an upload of ``name`` goes. A file that is replaced keeps its spelling."""
+        entry = self._entry(name)
+        if entry is not None:
+            if not entry.is_file():
+                raise StudioError(
+                    400, "BAD_NAME", "같은 이름의 폴더가 있습니다. 다른 이름으로 바꿔 주세요."
+                )
+            return entry
+        target = self.library / name
         try:
-            exists = target.is_file()
+            target.lstat()
+        except FileNotFoundError:
+            pass
         except OSError as exc:  # e.g. a name the file system cannot hold
             raise StudioError(
                 400, "BAD_NAME", "파일 이름이 너무 깁니다. 이름을 줄여 주세요."
             ) from exc
-        if not exists and len(self.library_files()) >= MAX_FILES:
+        else:  # it exists, but no file in the list has this name
+            raise StudioError(
+                400,
+                "BAD_NAME",
+                f"'{name}' 이름은 Windows가 다른 파일을 부르는 짧은 이름과 겹칩니다. "
+                "다른 이름으로 바꿔 올려 주세요.",
+            )
+        if len(self.library_files()) >= MAX_FILES:
             raise StudioError(
                 409,
                 "TOO_MANY_FILES",
                 f"파일은 {MAX_FILES}개까지 넣을 수 있습니다. 필요 없는 파일을 지워 주세요.",
             )
+        return target
 
     def delete(self, raw_name: str) -> None:
         name = check_name(raw_name)
         with self._files_lock:
-            target = self.library / name
-            if not target.is_file():
+            target = self._entry(raw_name, name)
+            if target is None or not target.is_file():
                 raise StudioError(
                     404,
                     "NOT_FOUND",
                     f"'{name}' 파일이 내 자료에 없습니다. 화면을 새로 고쳐 주세요.",
                 )
             try:
-                target.unlink()
+                with self._digests_lock:
+                    _retry_in_use(target.unlink)
+                    self._digests.pop(target, None)
             except OSError as exc:
                 raise StudioError(
                     409,
@@ -658,11 +803,11 @@ def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path 
         return studio.state()
 
     @router.post("/studio/prepare")
-    def prepare() -> dict[str, Any]:
-        return studio.prepare()
+    def prepare(body: SettingsRequest | None = None) -> dict[str, Any]:
+        return studio.prepare(body)
 
     @router.post("/studio/ask")
     def ask(body: StudioAskRequest) -> dict[str, Any]:
-        return studio.ask(body.query)
+        return studio.ask(body)
 
     app.include_router(router)

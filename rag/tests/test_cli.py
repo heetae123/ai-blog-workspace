@@ -172,3 +172,57 @@ def test_serve_opens_the_lab_screen_unless_told_not_to(
 
     assert main([*base, "serve", "--port", "8599", "--no-open"]) == 0
     assert opened == ["http://127.0.0.1:8599/"]  # not opened a second time
+
+
+def test_serve_started_twice_shows_the_running_lab_instead_of_failing(
+    mini: Mini, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The launcher pressed again after the tab was closed must lead back to the screen."""
+    import socket
+    import threading
+    import time
+    import urllib.request
+
+    import uvicorn
+
+    from aibw_rag.api import create_app
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    config = uvicorn.Config(
+        create_app(mini.data_dir, mini.experiments_dir), host="127.0.0.1", port=port
+    )
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        for _ in range(100):
+            try:
+                opener.open(f"http://127.0.0.1:{port}/health", timeout=1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        opened: list[str] = []
+        ran: list[int] = []
+        monkeypatch.setattr("aibw_rag.cli.webbrowser.open", lambda url: opened.append(url))
+        monkeypatch.setattr(uvicorn, "run", lambda *a, **k: ran.append(1))
+        base = ["--data-dir", str(mini.data_dir), "--experiments-dir", str(mini.experiments_dir)]
+        assert main([*base, "serve", "--port", str(port)]) == 0
+        assert opened == [f"http://127.0.0.1:{port}/"] and ran == []
+        assert "이미 켜져" in capsys.readouterr().out
+        assert main([*base, "serve", "--port", str(port), "--no-open"]) == 0
+        assert len(opened) == 1 and ran == []
+    finally:
+        server.should_exit = True
+        thread.join(10)
+
+    # Something that is not a lab holds the port: say so, do not open anything.
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen(1)
+        taken = other.getsockname()[1]
+        assert main([*base, "serve", "--port", str(taken)]) == 2
+    assert len(opened) == 1 and ran == []
+    assert "다른 프로그램" in capsys.readouterr().err

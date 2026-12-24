@@ -505,3 +505,50 @@ def test_document_title_is_nfc_like_the_text(tmp_path: Path) -> None:
     path.write_bytes("# e\u0301t\n\nbody".encode())
     document = parse.parse_source(tmp_path, "t.md", file_sha256(path), CFG)
     assert document is not None and document.title == "\u00e9t"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "``` <!-- `\n-->\n```\nVISIBLE1\n\nVISIBLE2\n\n# H\n\nVISIBLE3\n",
+        "# Doc\n\n```js <!-- TODO: replace `foo`\nwith bar -->\nVISIBLE1\n```\n\n## Next\n\n"
+        "VISIBLE2\n\nVISIBLE3\n",
+        "~~~ <!-- ~\n-->\n~~~\nVISIBLE1\n\nVISIBLE2\n\nVISIBLE3\n",
+        "> ``` <!-- `\n> -->\n> ```\nVISIBLE1\n\nVISIBLE2\n\nVISIBLE3\n",
+    ],
+)
+def test_what_a_comment_leaves_of_a_line_never_opens_a_fence(raw: str) -> None:
+    """Once did: the fence then took the comment's closing line as code, the comment never
+    ended, and everything after it was deleted."""
+    for text in (md(raw), md(raw.replace("\n", "\r\n")), md(raw, keep_code=False)):
+        assert all(word in text for word in ("VISIBLE1", "VISIBLE2", "VISIBLE3"))
+
+
+def test_an_inline_comment_does_not_close_on_a_fence_line() -> None:
+    assert md("Keep <!-- THIS\n``` -->\ncode line\n") == "Keep <!-- THIS\ncode line"
+    assert md("<!--\n``` -->\ntext\n") == "text"  # a block comment may hold a fence line
+
+
+def test_many_unclosed_fence_openers_are_scanned_once() -> None:
+    for raw in ("```x\n" * 20_000, "> ```x\n~~~y\n" * 10_000, "````a\n```b\n" * 10_000):
+        started = time.perf_counter()
+        md(raw)
+        assert time.perf_counter() - started < 5.0  # was 80 s for 20,000 lines
+
+
+def test_nothing_after_the_last_closing_mark_is_ever_hidden() -> None:
+    """Whatever mix of comment marks and fences comes first, a comment cannot outlive the last
+    ``-->`` of the document."""
+    import random
+
+    pieces = [
+        "``` <!-- `", "```", "```js", "~~~", "<!--", "-->", "x -->", "``` -->", "a <!-- b",
+        "<!-- c -->", "> ```", "> <!--", "> -->", "", "plain", "# head", "`code` <!--",
+    ]  # fmt: skip
+    rng = random.Random(7)
+    for _ in range(3000):
+        head = [rng.choice(pieces) for _ in range(rng.randint(1, 9))]
+        tail = [rng.choice(["", "plain", "# head", "```", "> ```", "~~~"]) for _ in range(3)]
+        raw = "\n".join([*head, "ok -->", *tail, "LASTWORD", ""])
+        for text in (md(raw), md(raw.replace("\n", "\r\n"))):
+            assert "LASTWORD" in text, raw

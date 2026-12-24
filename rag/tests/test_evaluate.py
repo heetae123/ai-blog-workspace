@@ -733,9 +733,9 @@ def test_duplicate_evidence_in_params_is_rejected(tmp_path):
     assert "'q1'" in message and "duplicate evidence" in message
 
 
-def test_a_passage_inside_another_evidence_is_not_counted_twice():
-    # Exact duplicates are caught when the file is loaded. These resolve to the same or a nested
-    # span and would otherwise count as two things to find while one chunk finds both.
+def test_the_same_passage_is_not_counted_twice_but_a_part_of_one_is_its_own_evidence():
+    # Exact duplicates are caught when the file is loaded. These resolve to the very same place
+    # and would otherwise count as two things to find.
     d = doc("d", "d.md", "alpha beta gamma. delta epsilon. alpha beta gamma delta.")
     chunks = [chunk(d, 0, 0, len(d.text))]
 
@@ -747,26 +747,23 @@ def test_a_passage_inside_another_evidence_is_not_counted_twice():
             return str(exc)
         return ""
 
-    assert "counted twice" in problems("delta epsilon.", "delta  epsilon.")  # spacing only
-    assert "counted twice" in problems("delta epsilon.", "epsilon")  # a part of the other
-    # One line per evidence, however often its quote occurs in the document: "alpha beta gamma"
-    # occurs twice, and each occurrence lies inside a passage of the other unit.
-    nested = EvalItem(
-        "q",
-        "?",
-        (
-            Evidence("d.md", "alpha beta gamma"),
-            Evidence("d.md", "alpha beta gamma. delta", "g"),
-            Evidence("d.md", "alpha beta gamma delta.", "g"),
-        ),
-    )
-    with pytest.raises(DataError, match=r"^1 evidence problem"):
-        ev.resolve_evidence([nested], [d], chunks, 0.5)
-    # Fine: the same alternatives in one group, quotes that only overlap, and a quote with an
-    # occurrence of its own outside the other evidence.
-    assert problems("delta epsilon.", "epsilon", group="g") == ""
+    message = problems("delta epsilon.", "delta  epsilon.", "delta\nepsilon.")  # spacing only
+    assert message.startswith("2 evidence problem") and "listed twice" in message
+    assert problems("delta epsilon.", "delta  epsilon.", group="g") == ""  # alternatives
+    # A quote inside a longer one asks for something else (the fact, and the passage around it).
+    # Refusing it once rejected valid files and still let near-repeats through, and whether two
+    # quotes share their chunks depends on the chunking, so it is the author's call.
+    assert problems("delta epsilon.", "epsilon") == ""
+    assert problems("alpha beta gamma. delta epsilon.", "delta epsilon.") == ""
+    assert problems("alpha beta gamma", "alpha beta gamma. delta") == ""
     assert problems("beta gamma. delta", "delta epsilon.") == ""
-    assert problems("alpha beta gamma", "gamma. delta epsilon.") == ""
+    one_chunk = ev.resolve_evidence(
+        [EvalItem("q", "?", (Evidence("d.md", "delta epsilon."), Evidence("d.md", "epsilon")))],
+        [d],
+        chunks,
+        0.5,
+    )["q"]
+    assert len(ev.group_units(one_chunk)) == 2
 
 
 def test_ndcg_ideal_is_the_best_possible_order_not_the_greedy_one():

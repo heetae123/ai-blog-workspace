@@ -439,7 +439,7 @@ def compare(lab: Lab, names: list[str]) -> dict[str, Any]:
     else:
         explicit = True
     found, missing = [], []
-    seen: dict[tuple[str, str, Any], list[str]] = {}
+    seen: dict[tuple[str, str, Any], tuple[list[str], set[str]]] = {}
     for name in names:
         latest = lab.registry.latest_metrics(name)
         if latest is None:
@@ -453,17 +453,25 @@ def compare(lab: Lab, names: list[str]) -> dict[str, Any]:
         latest["code_version"] = row.get("code_version")
         # The package version is not part of a cache key, the stage version is: a reused run
         # carries today's package version although nothing was recomputed.
-        latest["evaluate_version"] = str(row.get("code_version") or "").rpartition("+")[2]
-        latest["stale"] = sorted(set(_replaced_inputs(lab, row.get("inputs") or {}, seen)))
+        # That holds for every stage the evaluation was computed from, not only the last one.
+        stale, versions = _chain(lab, row.get("inputs") or {}, seen)
+        own = _stage_version(row.get("code_version"))
+        latest["stage_versions"] = " ".join(sorted(versions | ({own} if own else set())))
+        latest["stale"] = sorted(set(stale))
         found.append(latest)
     warnings = [
         f"{what} differ, so these numbers are not comparable: {groups}"
         for what, field in (
             ("question sets", "eval_sha256"),
             ("source files", "corpus_sha256"),
-            ("evaluation code versions", "evaluate_version"),
+            ("stage code versions", "stage_versions"),
         )
-        if (groups := _groups(found, field))
+        # An experiment with replaced inputs has its own warning below; its chain cannot be read.
+        if (
+            groups := _groups(
+                [e for e in found if field != "stage_versions" or not e["stale"]], field
+            )
+        )
     ]
     warnings += [
         f"{e['experiment']}: its evaluation was computed from outputs that have since been "
@@ -474,11 +482,17 @@ def compare(lab: Lab, names: list[str]) -> dict[str, Any]:
     return {"experiments": found, "missing": missing, "warnings": warnings}
 
 
-def _replaced_inputs(
-    lab: Lab, inputs: dict[str, Any], seen: dict[tuple[str, str, Any], list[str]]
-) -> list[str]:
-    """Stages whose stored output no longer matches what a run recorded as its input, followed
-    through the whole chain (the evaluation read the ranking, which read the embedding, ...).
+def _stage_version(code_version: Any) -> str:
+    """``"0.1.0+parse.3"`` -> ``"parse.3"``; '' when nothing was recorded."""
+    return str(code_version or "").rpartition("+")[2]
+
+
+def _chain(
+    lab: Lab, inputs: dict[str, Any], seen: dict[tuple[str, str, Any], tuple[list[str], set[str]]]
+) -> tuple[list[str], set[str]]:
+    """What a run was computed from, followed through the whole chain of recorded inputs (the
+    evaluation read the ranking, which read the embedding, ...): the stages whose stored output
+    no longer matches what was recorded, and the code version of every stage in the chain.
 
     A forced re-run replaces an output under the same key. Experiments that were not run again
     still hold an evaluation of the old files; this is how that is noticed. Only manifests are
@@ -486,6 +500,7 @@ def _replaced_inputs(
     experiments share most of their chain.
     """
     replaced: list[str] = []
+    versions: set[str] = set()
     for meta in inputs.values():
         if not isinstance(meta, dict):
             continue
@@ -499,11 +514,14 @@ def _replaced_inputs(
                 manifest = ref.manifest()
                 if meta.get("content") not in (None, ref.content_digest()):
                     raise ValueError("replaced")
-                seen[known] = _replaced_inputs(lab, manifest.get("inputs") or {}, seen)
+                below, found = _chain(lab, manifest.get("inputs") or {}, seen)
+                own = _stage_version(manifest.get("code_version"))
+                seen[known] = (below, found | ({own} if own else set()))
             except Exception:  # missing, unreadable, malformed or different: not what was read
-                seen[known] = [stage]
-        replaced += seen[known]
-    return replaced
+                seen[known] = ([stage], set())
+        replaced += seen[known][0]
+        versions |= seen[known][1]
+    return replaced, versions
 
 
 def _groups(found: list[dict[str, Any]], field: str) -> str:
@@ -576,6 +594,27 @@ def _cmd_serve(args: argparse.Namespace, data_dir: Path, experiments_dir: Path) 
         )
     host = f"[{args.host}]" if ":" in args.host else args.host
     url = f"http://{host}:{args.port}/"
+    occupant = _port_occupant(url, args.host, args.port)
+    if occupant == "lab":
+        # Started twice (the launcher pressed again after the tab was closed): show the screen
+        # of the lab that is already running instead of failing on the port.
+        print(f"the lab is already running: {url}")
+        print("실험실이 이미 켜져 있습니다. 화면을 다시 엽니다.")
+        if not args.no_open:
+            _open_browser(url)
+        return 0
+    if occupant == "other":
+        print(
+            f"port {args.port} is used by another program; close it, or pick another port: "
+            f"aibw-rag serve --port {args.port + 1}",
+            file=sys.stderr,
+        )
+        print(
+            f"다른 프로그램이 {args.port}번 포트를 쓰고 있어 실험실을 켤 수 없습니다. "
+            "그 프로그램을 닫은 뒤 다시 실행해 주세요.",
+            file=sys.stderr,
+        )
+        return 2
     print(f"lab screen: {url}  (stop with Ctrl+C)")
     if not args.no_open:
         # Shortly after the server is up; a failure to open a browser must not stop the server.
@@ -584,6 +623,31 @@ def _cmd_serve(args: argparse.Namespace, data_dir: Path, experiments_dir: Path) 
         opener.start()
     uvicorn.run(create_app(data_dir, experiments_dir), host=args.host, port=args.port)
     return 0
+
+
+def _port_occupant(url: str, host: str, port: int) -> str | None:
+    """``"lab"`` when a lab already answers on the address, ``"other"`` when something else
+    holds the port, ``None`` when it is free."""
+    import socket
+    import urllib.request
+
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind((host, port))
+            return None
+        except OSError:
+            pass
+    try:
+        # A local address only; no proxy is asked.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url + "health", timeout=2) as response:
+            answer = json.loads(response.read(4096))
+        if isinstance(answer, dict) and answer.get("app") == "aibw-rag":
+            return "lab"
+    except (OSError, ValueError):
+        pass
+    return "other"
 
 
 def _open_browser(url: str) -> None:

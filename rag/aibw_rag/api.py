@@ -45,9 +45,15 @@ RunId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]  # SQLite row ids
 
 def _origin_host(origin: str) -> str:
     try:
-        return urlsplit(origin).hostname or ""
+        return (urlsplit(origin).hostname or "").rstrip(".")
     except ValueError:  # not a URL at all
         return ""
+
+
+def _request_host(header: str) -> str:
+    """Host name of a ``Host`` header: lower case, without port, brackets or a final dot
+    (``[::1]``, ``Localhost:8590`` and ``localhost.:8590`` are this machine too)."""
+    return _origin_host("//" + header.strip())
 
 
 class RunRequest(BaseModel):
@@ -69,7 +75,11 @@ class NotFound(RagError):
 def create_app(data_dir: Path, experiments_dir: Path, examples_dir: Path | None = None) -> FastAPI:
     if examples_dir is None and (experiments_dir.parent / "corpus").is_dir():
         examples_dir = experiments_dir.parent / "corpus"
-    app = FastAPI(title="AI Blog Workspace RAG lab", version=__version__)
+    # No interactive docs page: it would load its script from a CDN, and nothing this server
+    # shows may come from another address. The description stays at /openapi.json.
+    app = FastAPI(
+        title="AI Blog Workspace RAG lab", version=__version__, docs_url=None, redoc_url=None
+    )
     lab = Lab(data_dir)
     run_lock = threading.Lock()  # one pipeline run at a time
     sessions: OrderedDict[str, QuerySession] = OrderedDict()
@@ -79,11 +89,17 @@ def create_app(data_dir: Path, experiments_dir: Path, examples_dir: Path | None 
     async def local_only(request: Request, call_next: Any) -> Any:
         """Refuse requests a web page on another site could make the browser send here:
         a foreign ``Origin``, or a ``Host`` that is not this machine (DNS rebinding)."""
-        host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
-        if host not in _LOCAL_HOSTS:
+        if _request_host(request.headers.get("host") or "") not in _LOCAL_HOSTS:
             return _error(403, "FORBIDDEN_HOST", "this API only answers on localhost")
         origin = request.headers.get("origin")
         if origin is not None and _origin_host(origin) not in _LOCAL_HOSTS:
+            return _error(403, "FORBIDDEN_ORIGIN", "requests from other sites are refused")
+        # Browsers send Origin with every cross-site request that can change something; this
+        # also covers one that says where it comes from only through the fetch metadata.
+        if (
+            request.method not in ("GET", "HEAD", "OPTIONS")
+            and request.headers.get("sec-fetch-site", "").strip().lower() == "cross-site"
+        ):
             return _error(403, "FORBIDDEN_ORIGIN", "requests from other sites are refused")
         length = request.headers.get("content-length")
         if (
@@ -146,7 +162,7 @@ def create_app(data_dir: Path, experiments_dir: Path, examples_dir: Path | None 
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"status": "ok", "version": __version__}
+        return {"status": "ok", "app": "aibw-rag", "version": __version__}
 
     @app.get("/experiments")
     def experiments() -> dict[str, Any]:

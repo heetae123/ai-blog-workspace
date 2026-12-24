@@ -152,7 +152,9 @@ input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0; accent-c
   background: var(--error-soft);
   color: var(--error);
 }
-.alert span { flex: 1 1 240px; }
+.alert span { flex: 1 1 240px; min-width: 0; }
+.alert.notice:not(:empty) { background: var(--accent-soft); color: var(--text); }
+#prepare-skipped:not(:empty) { display: block; margin-top: 4px; }
 
 .spinner {
   display: inline-block;

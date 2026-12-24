@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import os
 import threading
 import unicodedata
 from collections.abc import Iterator
@@ -70,6 +72,7 @@ def refused(response: Response, status: int, code: str) -> str:
     message: str = error["message"]
     assert any("가" <= c <= "힣" for c in message), message
     assert "Traceback" not in message and "Error" not in message, message
+    assert "`" not in message, message  # the page shows the text as it is
     return message
 
 
@@ -107,7 +110,7 @@ def test_my_files_full_journey(mine: TestClient, library: Path) -> None:
     assert not any(s["reused"] for s in body["steps"])
     assert all(s["seconds"] >= 0 for s in body["steps"])
     assert body["state"]["status"] == "ready"
-    assert body["state"]["prepared"] == {"n_documents": 2, "n_chunks": 2}
+    assert body["state"]["prepared"] == {"n_documents": 2, "n_chunks": 2, "skipped": []}
     assert state(client) == body["state"]
     again = client.post("/studio/prepare").json()
     assert all(s["reused"] for s in again["steps"])
@@ -454,6 +457,258 @@ def test_same_origin_browser_requests_pass(client: TestClient) -> None:
     assert client.post("/studio/prepare", headers=headers).status_code == 200
     assert client.put("/studio/files/a.md", content=b"a b", headers=headers).status_code == 200
     assert client.delete("/studio/files/a.md", headers=headers).status_code == 200
+
+
+# -- two tabs --------------------------------------------------------------------------------------
+
+
+CHANGED = (
+    "다른 창에서 자료나 검색 방법이 바뀌었습니다. 화면을 지금 상태에 맞췄으니 이어서 진행해 주세요."
+)
+
+
+@pytest.mark.parametrize("stale", [{"source": "mine"}, {"method": "both"}])
+def test_a_stale_tab_is_told_instead_of_answered(client: TestClient, stale: dict[str, str]) -> None:
+    refused_prepare = client.post("/studio/prepare", json=stale)
+    assert refused(refused_prepare, 409, "CHANGED") == CHANGED
+    assert state(client)["status"] == "needs_prepare"  # nothing was prepared
+    current = {"source": "example", "method": "keyword"}
+    assert client.post("/studio/prepare", json=current).status_code == 200
+    body = {"query": "재현율", **stale}
+    assert refused(client.post("/studio/ask", json=body), 409, "CHANGED") == CHANGED
+    assert client.post("/studio/ask", json={"query": "재현율", **current}).status_code == 200
+    assert client.post("/studio/prepare").status_code == 200  # no body still works
+    assert client.post("/studio/prepare", json={}).status_code == 200
+
+
+@pytest.mark.parametrize("body", [{"source": "web"}, {"top_k": 3}])
+def test_bad_prepare_body(client: TestClient, body: dict[str, Any]) -> None:
+    refused(client.post("/studio/prepare", json=body), 422, "INVALID_REQUEST")
+    assert state(client)["status"] == "needs_prepare"
+
+
+# -- remembered digests ----------------------------------------------------------------------------
+
+
+def rewrite(path: Path, text: str, mtime_ns: int) -> None:
+    path.write_bytes(text.encode("utf-8"))
+    os.utime(path, ns=(mtime_ns, mtime_ns))
+
+
+def test_an_outside_edit_is_noticed_by_its_size_or_time(mine: TestClient, library: Path) -> None:
+    put(mine, COFFEE_NAME, COFFEE)
+    mine.post("/studio/prepare")
+    path = library / COFFEE_NAME
+    mtime = path.stat().st_mtime_ns
+    assert state(mine)["status"] == "ready"
+
+    rewrite(path, COFFEE + "덧붙임\n", mtime)  # another size, same time
+    assert state(mine)["status"] == "needs_prepare"
+    mine.post("/studio/prepare")
+    mtime = path.stat().st_mtime_ns
+    rewrite(path, COFFEE + "바꿈말\n", mtime + 1_000_000_000)  # same size, another time
+    assert state(mine)["status"] == "needs_prepare"
+
+
+def test_same_size_and_time_is_noticed_at_the_next_prepare(mine: TestClient, library: Path) -> None:
+    """The one edit that is not noticed at once: files are not re-read on every request, so new
+    content of the same length with the old modification time goes unseen until a prepare."""
+    put(mine, "메모.txt", "선인장은 물을 적게 준다.")
+    mine.post("/studio/prepare")
+    path = library / "메모.txt"
+    assert state(mine)["status"] == "ready"
+    rewrite(path, "고양이는 잠을 많이 잔다.", path.stat().st_mtime_ns)
+    assert path.stat().st_size == len("선인장은 물을 적게 준다.".encode())
+    assert state(mine)["status"] == "ready"
+
+    body = mine.post("/studio/prepare").json()
+    assert not body["steps"][0]["reused"] and body["state"]["status"] == "ready"
+    assert "고양이" in ask(mine, "고양이 잠").json()["evidence"][0]["text"]
+
+
+def test_a_removed_file_is_not_remembered(mine: TestClient, library: Path) -> None:
+    put(mine, COFFEE_NAME, COFFEE)
+    put(mine, "메모.txt", "선인장은 물을 적게 준다.")
+    mine.post("/studio/prepare")
+    path = library / "메모.txt"
+    mtime = path.stat().st_mtime_ns
+    path.unlink()
+    assert state(mine)["status"] == "needs_prepare"  # this scan drops the entry
+    rewrite(path, "고양이는 잠을 많이 잔다.", mtime)
+    assert state(mine)["status"] == "needs_prepare"  # read again, so seen as other content
+
+
+# -- what the library holds ------------------------------------------------------------------------
+
+
+def link_folder(link: Path, target: Path) -> None:
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def test_nothing_below_the_library_is_indexed(
+    mine: TestClient, library: Path, tmp_path: Path
+) -> None:
+    (library / "sub" / "deeper").mkdir(parents=True)
+    (library / "sub" / "below.md").write_text(GARDEN, encoding="utf-8")
+    (library / "sub" / "deeper" / "below.md").write_text(GARDEN, encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "linked.md").write_text(GARDEN, encoding="utf-8")
+    link_folder(library / "link.md", elsewhere)
+
+    assert state(mine)["status"] == "empty" and state(mine)["files"] == []
+    refused(mine.post("/studio/prepare"), 409, "NO_FILES")
+    put(mine, COFFEE_NAME, COFFEE)
+    body = mine.post("/studio/prepare").json()
+    assert body["state"]["prepared"]["n_documents"] == 1
+    evidence = ask(mine, "선인장 에스프레소 커피 물").json()["evidence"]
+    assert {e["file"] for e in evidence} == {COFFEE_NAME}
+
+
+def test_example_sub_folders_are_still_indexed(client: TestClient, examples: Path) -> None:
+    (examples / "sub").mkdir()
+    (examples / "sub" / "garden.md").write_text(GARDEN, encoding="utf-8")
+    body = client.post("/studio/prepare").json()
+    assert body["state"]["prepared"]["n_documents"] == len(CORPUS) + 1
+    assert ask(client, "선인장 물").json()["evidence"][0]["file"] == "sub/garden.md"
+
+
+def names_in(folder: Path) -> list[str]:
+    return sorted(p.name for p in folder.iterdir())
+
+
+def test_the_first_spelling_of_a_name_survives_a_replacement(
+    mine: TestClient, library: Path
+) -> None:
+    put(mine, "Note.md", COFFEE)
+    assert put(mine, "note.MD", GARDEN).status_code == 200
+    assert names_in(library) == ["Note.md"]
+    assert (library / "Note.md").read_text(encoding="utf-8") == GARDEN
+
+
+def test_a_hand_placed_nfd_name_can_be_replaced_and_removed(
+    mine: TestClient, library: Path
+) -> None:
+    nfd = unicodedata.normalize("NFD", "한글.md")
+    (library / nfd).write_text(COFFEE, encoding="utf-8")
+    assert [f["name"] for f in state(mine)["files"]] == [nfd]
+    assert put(mine, "한글.md", GARDEN).status_code == 200
+    assert names_in(library) == [nfd]
+    assert mine.delete(f"/studio/files/{quote(nfd)}").status_code == 200
+    assert names_in(library) == []
+    refused(mine.delete(f"/studio/files/{quote(nfd)}"), 404, "NOT_FOUND")
+
+
+def test_a_short_name_does_not_reach_another_file(mine: TestClient, library: Path) -> None:
+    long_name = "longfilename-abcdefgh.md"
+    put(mine, long_name, COFFEE)
+    if not (library / "LONGFI~1.MD").exists():
+        pytest.skip("this file system has no 8.3 short names")
+    refused(put(mine, "LONGFI~1.MD", GARDEN), 400, "BAD_NAME")
+    refused(mine.delete("/studio/files/LONGFI~1.MD"), 404, "NOT_FOUND")
+    assert names_in(library) == [long_name]
+    assert (library / long_name).read_text(encoding="utf-8") == COFFEE
+
+
+# -- a file in use ---------------------------------------------------------------------------------
+
+
+def test_simultaneous_uploads_of_one_name(mine: TestClient, library: Path) -> None:
+    put(mine, "a.md", COFFEE)
+    mine.post("/studio/prepare")
+    data = (COFFEE * 2000).encode("utf-8")
+
+    def upload(responses: list[Response]) -> None:
+        responses.append(put(mine, "a.md", data))
+
+    for _ in range(3):
+        responses: list[Response] = []
+        threads = [threading.Thread(target=upload, args=(responses,)) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(60)
+        assert [r.status_code for r in responses] == [200] * 8, [r.text for r in responses]
+    assert names_in(library) == ["a.md"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to replace an open file")
+def test_a_file_read_for_a_moment_is_still_replaced(mine: TestClient, library: Path) -> None:
+    put(mine, "a.md", COFFEE)
+    reader = (library / "a.md").open("rb")
+    timer = threading.Timer(0.3, reader.close)
+    timer.start()
+    try:
+        assert put(mine, "a.md", GARDEN).status_code == 200
+    finally:
+        timer.join()
+        reader.close()
+    assert (library / "a.md").read_text(encoding="utf-8") == GARDEN
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to replace an open file")
+def test_a_file_that_stays_open_is_reported_as_in_use(mine: TestClient, library: Path) -> None:
+    put(mine, "a.md", COFFEE)
+    with (library / "a.md").open("rb"):
+        message = refused(put(mine, "a.md", GARDEN), 409, "FILE_PROBLEM")
+    assert "사용" in message and "다시" in message and "이름" not in message
+    assert names_in(library) == ["a.md"]  # no temporary file is left
+
+
+# -- wording ---------------------------------------------------------------------------------------
+
+
+def test_no_korean_message_has_a_backtick() -> None:
+    tree = ast.parse(Path(studio.__file__).read_text(encoding="utf-8"))
+    texts = [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    korean = [t for t in texts if any("가" <= c <= "힣" for c in t)]
+    assert korean and not [t for t in korean if "`" in t]
+
+
+# -- files without text ----------------------------------------------------------------------------
+
+
+def test_files_without_text_are_named(mine: TestClient, mini: Mini, examples: Path) -> None:
+    put(mine, COFFEE_NAME, COFFEE)
+    assert mine.post("/studio/prepare").json()["state"]["prepared"]["skipped"] == []
+    put(mine, "빈 파일.md", "")
+    put(mine, "공백.txt", "  \n\n ")
+    prepared = mine.post("/studio/prepare").json()["state"]["prepared"]
+    assert prepared["n_documents"] == 1
+    assert prepared["skipped"] == ["공백.txt", "빈 파일.md"]
+    with make_client(mini, examples) as restarted:  # read back from the stored output
+        assert state(restarted)["prepared"]["skipped"] == ["공백.txt", "빈 파일.md"]
+
+
+def test_skipped_example_files_are_relative_paths(client: TestClient, examples: Path) -> None:
+    (examples / "sub").mkdir()
+    (examples / "sub" / "empty.md").write_text("", encoding="utf-8")
+    prepared = client.post("/studio/prepare").json()["state"]["prepared"]
+    assert prepared["skipped"] == ["sub/empty.md"]
+
+
+# -- launchers -------------------------------------------------------------------------------------
+
+
+def test_the_batch_launcher_is_safe_for_cmd() -> None:
+    data = (Path(__file__).resolve().parent.parent / "start-lab.bat").read_bytes()
+    assert not data.startswith(b"\xef\xbb\xbf")  # a BOM breaks the first line
+    assert data.count(b"\n") == data.count(b"\r\n")
+    lines = data.decode("utf-8").split("\r\n")
+    assert lines[:2] == ["@echo off", "chcp 65001 >nul"]
+    for line in lines:
+        if any("가" <= c <= "힣" for c in line):
+            assert line.startswith("echo ") and not set(line) & set("()!%&|<>^"), line
+    assert any(line.endswith("serve %*") for line in lines)
 
 
 # -- the screen ------------------------------------------------------------------------------------

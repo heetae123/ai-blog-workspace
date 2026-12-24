@@ -18,7 +18,7 @@ from aibw_rag.core.errors import ArtifactError, DataError, StageFailed
 from aibw_rag.core.models import RESULTS_FILE
 from aibw_rag.core.stage import Lab, StageContext
 from aibw_rag.pipeline import QuerySession, run_experiment
-from aibw_rag.stages import evaluate, retrieve
+from aibw_rag.stages import evaluate, parse, retrieve
 
 from .conftest import QA, Mini
 
@@ -353,4 +353,66 @@ def test_compare_warns_when_the_evaluation_code_differs(
     monkeypatch.setattr(evaluate, "VERSION", evaluate.VERSION + "-next")
     run_experiment(lab, load_experiment(mini.experiment("second")))
     warnings = compare(lab, [])["warnings"]
-    assert len(warnings) == 1 and warnings[0].startswith("evaluation code versions differ")
+    assert len(warnings) == 1 and warnings[0].startswith("stage code versions differ")
+
+
+def test_compare_warns_when_an_earlier_stage_ran_with_other_code(
+    mini: Mini, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not only the evaluation: numbers computed from a text another parser produced are not
+    comparable either, although both runs carry the same evaluate version."""
+    lab = Lab(mini.data_dir)
+    run_experiment(lab, load_experiment(mini.experiment("first")))
+    assert compare(lab, [])["warnings"] == []
+    monkeypatch.setattr(parse, "VERSION", parse.VERSION + "-next")
+    run_experiment(lab, load_experiment(mini.experiment("second")))
+    table = compare(lab, [])
+    assert len(table["warnings"]) == 1
+    assert table["warnings"][0].startswith("stage code versions differ")
+    versions = {e["experiment"]: e["stage_versions"].split() for e in table["experiments"]}
+    assert f"parse.{parse.VERSION}" in versions["second"]
+    assert f"parse.{parse.VERSION}" not in versions["first"]
+    assert len(versions["first"]) == 8  # every stage of the chain
+
+
+def test_clean_returns_the_newest_of_two_interrupted_replacements(mini: Mini) -> None:
+    lab = Lab(mini.data_dir)
+    run = run_experiment(lab, load_experiment(mini.experiment()), until="chunk")
+    stored = run.result("chunk").artifact
+    tmp = stored.path.parent.parent / ".tmp"
+    tmp.mkdir(exist_ok=True)
+    newer = tmp / f"trash-chunk-{stored.path.name}-aaaaaaaa"  # sorts first by name
+    older = tmp / f"trash-chunk-{stored.path.name}-bbbbbbbb"
+    os.replace(stored.path, newer)
+    older.mkdir()
+    (older / "old.txt").write_text("an earlier copy", encoding="utf-8")
+    stray = tmp / "leftover.bin"
+    stray.write_bytes(b"x")
+    now = newer.stat().st_mtime
+    os.utime(newer, (now - 40 * 3600, now - 40 * 3600))
+    for path in (older, stray):
+        os.utime(path, (now - 90 * 3600, now - 90 * 3600))
+    os.utime(older, (now - 90 * 3600, now - 90 * 3600))
+    # Reversed names: the choice is by time, not by name.
+    assert lab.store.sweep() == {"removed": 2, "restored": 1}
+    assert lab.store.verify(stored) == [] and not stray.exists() and not older.exists()
+
+
+@pytest.mark.parametrize("edit", ['"inputs": null', '"inputs": []', '"stats": 3'])
+def test_an_output_with_a_hand_edited_manifest_is_built_again(mini: Mini, edit: str) -> None:
+    """The store's check and the reader of a manifest once disagreed: such an output passed the
+    check, was reused for ever, and every reader of it crashed."""
+    lab = Lab(mini.data_dir)
+    cfg = load_experiment(mini.experiment())
+    stored = run_experiment(lab, cfg, until="parse").result("parse").artifact
+    path = stored.path / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    name, value = edit.split(": ")
+    manifest[json.loads(name)] = json.loads(value)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert lab.store.find("parse", stored.key) is None
+    with pytest.raises(ArtifactError):
+        stored.manifest()
+    again = run_experiment(lab, cfg, until="parse").result("parse")
+    assert again.status == "succeeded" and isinstance(again.artifact.manifest()["stats"], dict)
