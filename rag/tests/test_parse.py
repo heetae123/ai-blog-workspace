@@ -341,19 +341,84 @@ def test_commented_out_fence_with_arrow_is_removed_whole() -> None:
 
 
 def test_a_stray_comment_opener_never_pairs_with_a_later_arrow() -> None:
-    # A multi-line comment closes only on a line that ends with "-->".
+    # An opener at the start of a line closes only on a later line that ends with "-->".
     raw = "<!-- TODO: fix\n\n## Section\n\nbody text\n\nA --> B is the flow\n\nend"
     text, sections, _ = parse.parse_markdown(raw, CFG)
     assert text == "<!-- TODO: fix\n\nSection\n\nbody text\n\nA --> B is the flow\n\nend"
     assert [s.heading_path for s in sections] == [(), ("Section",)]
+    # ... and not on such a line inside a code block.
+    assert md("<!-- stray\n\nPARA\n\n```\nx -->\n```\n\nEND") == (
+        "<!-- stray\n\nPARA\n\nx -->\n\nEND"
+    )
 
+    # An opener after other text closes only within its own paragraph.
+    raw = "Type <!-- to open a comment.\n\nPARA-A\n\n```text\nstep1 -->\nstep2\n```\n\nPARA-B"
+    assert md(raw) == "Type <!-- to open a comment.\n\nPARA-A\n\nstep1 -->\nstep2\n\nPARA-B"
     raw = "A <!-- note\nB\n```\na --> b\n```\nIMPORTANT\n\nlast --> end"
-    assert "IMPORTANT" in md(raw) and "last --> end" in md(raw)
+    assert md(raw) == "A <!-- note\nB\na --> b\nIMPORTANT\n\nlast --> end"
+    assert md("a <!-- start\nmore\nend --> b\nc") == "a\n b\nc"
 
-    # Another opener before the closing line means the first one was never closed.
-    assert md("x <!-- one\ny\n<!-- two -->\nz") == "x <!-- one\ny\nz"
-    # A real multi-line comment still goes, with everything on its closing line.
-    assert md("a <!-- start\nmore\nend -->\nb") == "a\nb"
+
+def test_inside_a_comment_nothing_is_content_until_the_first_closing_mark() -> None:
+    # Another "<!--" inside a comment is comment text; it neither nests nor cancels the comment.
+    assert md("<!--\nSECRET note about `<!--` syntax\n-->\nafter") == "after"
+    assert md("<!--\nSECRET draft\n<!-- todo -->\n-->\nafter") == "-->\nafter"
+    assert md("x <!-- one\ny\n<!-- two -->\nz") == "x\nz"
+    # The first "-->" on the closing line ends the comment; the rest of that line is text.
+    assert md("<!-- a\nb --> VISIBLE -->\nafter") == " VISIBLE -->\nafter"
+    # "<!-->" and "<!--->" are complete, empty comments.
+    assert md("<!-->x") == "x" and md("a <!---> b") == "a  b"
+    # The info string of a code fence is not searched for comments.
+    assert md("```html <!-- x\ncode\n```\nafter") == "code\nafter"
+
+
+def test_comment_rules_hold_on_generated_documents() -> None:
+    """Visible words stay and hidden words go, for documents built from well-formed comments,
+    stray inline openers, and code blocks whose lines end with arrows."""
+    import random
+
+    rng = random.Random(20261224)
+    for _ in range(400):
+        blocks: list[str] = []
+        visible: list[str] = []
+        hidden: list[str] = []
+
+        def word(
+            bucket: list[str], prefix: str, v: list[str] = visible, h: list[str] = hidden
+        ) -> str:
+            bucket.append(f"{prefix}{len(v) + len(h)}x")
+            return bucket[-1]
+
+        for _ in range(rng.randint(1, 8)):
+            kind = rng.choice(["para", "block", "inline", "fence", "stray", "heading"])
+            if kind == "para":
+                blocks.append(f"{word(visible, 'V')} plain text\n{word(visible, 'V')} more")
+            elif kind == "heading":
+                blocks.append(f"## {word(visible, 'V')}")
+            elif kind == "block":
+                inner = [f"{word(hidden, 'H')} draft"]
+                if rng.random() < 0.5:
+                    inner += ["", f"# {word(hidden, 'H')}", ""]
+                if rng.random() < 0.5:
+                    inner += ["```", f"{word(hidden, 'H')} -->", "```"]
+                if rng.random() < 0.5:
+                    inner.append(f"{word(hidden, 'H')} --> arrow in prose, `<!--` in code")
+                blocks.append("<!--\n" + "\n".join(inner) + "\n-->")
+            elif kind == "inline":
+                blocks.append(
+                    f"{word(visible, 'V')} <!-- {word(hidden, 'H')}\n"
+                    f"{word(hidden, 'H')} --> {word(visible, 'V')}"
+                )
+            elif kind == "fence":
+                blocks.append(f"```text\n{word(visible, 'V')} -->\n{word(visible, 'V')} <!--\n```")
+            else:
+                blocks.append(f"{word(visible, 'V')} then a stray <!-- opener {word(visible, 'V')}")
+        raw = "\n\n".join(blocks)
+        for newline in ("\n", "\r\n"):
+            text = md(raw.replace("\n", newline))
+            words = set(text.replace("#", " ").split())
+            assert not [w for w in visible if w not in words], raw
+            assert not [w for w in hidden if w in words], raw
 
 
 @pytest.mark.parametrize("raw", ["a<b 그리고 c>d", "x < y > z", "<a 값=1>", "</b 그리고>"])

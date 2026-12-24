@@ -9,6 +9,24 @@ parse → chunk → embed → index → retrieve → rerank → generate → eva
 파싱     청킹     임베딩   색인     검색       리랭킹    생성       평가
 ```
 
+## 화면으로 쓰기 (가장 쉬운 방법)
+
+설정 파일이나 명령어 없이 세 단계로 씁니다.
+
+1. `start-lab.bat`을 두 번 누릅니다(macOS·Linux는 `./start-lab.sh`). 처음 한 번은 필요한 것을 설치하느라 조금 걸리고, 끝나면 브라우저에 화면이 열립니다. Python 3.12 이상이 설치돼 있어야 합니다.
+2. **자료**를 고릅니다. 예제 자료로 바로 해 볼 수 있고, `내 자료`를 골라 파일(`.md` `.txt` `.html` `.pdf`)을 올릴 수도 있습니다. 올린 파일은 실험실 폴더에 복사되며 원본은 그대로입니다.
+3. **준비하기**를 누른 뒤 **질문**을 입력합니다. 자료에서 뽑은 문장과, 질문에 맞는 글(근거)이 순서대로 나옵니다.
+
+검색 방법은 추천값(낱말로 찾기)이 골라져 있고, 바꾸고 싶을 때만 "검색 방법 바꾸기"를 펼칩니다.
+
+알아 둘 점:
+
+- 언어 모델이 없으므로 "뽑은 문장"은 질문과 낱말이 많이 겹치는 문장을 그대로 옮긴 것입니다. 질문의 답이 아닌 문장이 자주 나오고, 자료에 없는 내용을 물어도 비슷한 낱말이 있으면 문장을 내놓습니다. **근거 목록 쪽을 믿고 읽으세요**(예제에서 정답이 든 글이 위 5개 안에 있던 비율은 약 94%, 뽑은 문장이 정답과 겹친 정도는 F1 0.11).
+- `빼기`는 실험실에 복사한 파일만 지웁니다. 이미 정리해 둔 결과와 질문 기록(`rag/var/`)에는 그 글이 남아 있으며, `rag/var/` 폴더를 지우면 모두 없어집니다.
+- 로그인이 없으므로 이 PC에서만 열립니다. 다른 사이트가 보내는 요청은 거절하지만, 같은 PC의 다른 프로그램은 접근할 수 있습니다.
+
+아래부터는 방법을 바꿔 가며 수치로 비교하는 **실험용(개발자용)** 사용법입니다.
+
 ## 설치
 
 Python 3.12 이상이 필요합니다. 이 폴더(`rag/`)에서 실행합니다.
@@ -31,7 +49,8 @@ aibw-rag compare bm25 tfidf lsa hybrid-rrf
 aibw-rag runs                        # 실행 기록 (실패 포함)
 aibw-rag show 12                     # 실행 하나의 설정·입력·수치·오류
 aibw-rag inspect 2 --file chunks.jsonl --limit 3   # 산출물 들여다보기
-aibw-rag serve                       # HTTP API (http://127.0.0.1:8590/docs)
+aibw-rag clean                       # 강제 종료가 남긴 임시 폴더 정리 (다른 실행이 없을 때만)
+aibw-rag serve                       # 화면과 HTTP API (http://127.0.0.1:8590/, API 문서는 /docs)
 ```
 
 `aibw-rag` 대신 `python -m aibw_rag.cli`로도 실행할 수 있습니다. 결과와 기록은 `rag/var/`에 쌓입니다(Git에 올리지 않음). 다른 곳에 두려면 `--data-dir` 또는 환경 변수 `AIBW_RAG_DATA_DIR`을 씁니다.
@@ -185,7 +204,10 @@ rag/
 │   ├── adapters/    Ollama 클라이언트 (선택)
 │   ├── pipeline.py  단계 순서와 질문 세션
 │   ├── cli.py       명령줄
-│   └── api.py       HTTP API (로컬 전용)
+│   ├── api.py       HTTP API (로컬 전용)
+│   ├── studio.py    화면용 API (/studio/*)
+│   └── web/         화면 (HTML·CSS·JS, 외부 자원 없음)
+├── start-lab.bat    화면 실행 (start-lab.sh)
 ├── examples/        corpus(학습 노트), eval(평가 질문), experiments(실험 설정)
 └── tests/
 ```

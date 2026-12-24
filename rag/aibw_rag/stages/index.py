@@ -26,10 +26,11 @@ from ..core.sparse import CSCMatrix, CSRMatrix, SparseVector
 from ..core.stage import StageContext
 from . import embed
 
-VERSION = "2"  # 2: IVF probes by the distance k-means assigns by; members are nearest-centroid
+VERSION = "3"  # 3: IVF probes tied clusters, exact euclidean scores; 2: probe = assignment rule
 INDEX_FILE = "index.json"
 KINDS = ("auto", "flat", "inverted", "ivf")
 IVF_DEFAULTS = {"nlist": 16, "nprobe": 4, "iters": 20, "seed": 0}
+_TIE_RTOL = 1e-6  # clusters this close to the last probed one count as tied with it
 _BLOCK_BYTES = 8 * 1024 * 1024  # size limit of a float64 temporary with one row per vector
 
 Positions = NDArray[np.int64]
@@ -366,10 +367,7 @@ class IVFIndex:
         if min(nlist, nprobe, iters) < 1:
             raise ConfigError("nlist, nprobe and iters must be at least 1")
         vectors = _check_dense(matrix, metric)
-        # Identical vectors cannot be told apart by distance: with more clusters than distinct
-        # vectors, copies of one vector would be split over clusters whose centroids are equal,
-        # and a single probe would reach only one of them.
-        k = min(nlist, np.unique(vectors, axis=0).shape[0])
+        k = min(nlist, vectors.shape[0])
         centroids, assign, steps = _kmeans(vectors.astype(np.float64), k, iters, seed)
         members = [np.flatnonzero(assign == c).astype(np.int64) for c in range(k)]
         return cls(
@@ -384,13 +382,24 @@ class IVFIndex:
         )
 
     def _probe(self, q: Scores) -> Positions:
-        """Positions (ascending) of the members of the ``nprobe`` closest clusters."""
+        """Positions (ascending) of the members of the ``nprobe`` closest clusters, plus the
+        clusters that tie with the last of them."""
         if self.metric == "dot":
             closeness = (self.centroids * q).sum(axis=1)
         else:
             closeness = -_sq_distances(q[None, :], self.centroids)[0]
-        order = np.lexsort((np.arange(self.nlist), -closeness))[: self.nprobe]
-        return np.sort(np.concatenate([self.members[int(c)] for c in order]))
+        order = np.lexsort((np.arange(self.nlist), -closeness))
+        chosen = order[: self.nprobe]
+        rest = order[self.nprobe :]
+        if rest.size:
+            # Clusters as close as the last chosen one are probed too. Copies of a vector (and
+            # vectors that differ only in the last float32 digit) can sit in clusters whose
+            # centroids are equal, or equal up to rounding; picking one of them by position
+            # would miss the others, including the stored vector that equals the question.
+            scale = max(float(np.abs(closeness).max()), float(q @ q))
+            cutoff = closeness[chosen[-1]] - _TIE_RTOL * scale
+            chosen = np.concatenate([chosen, rest[closeness[rest] >= cutoff]])
+        return np.sort(np.concatenate([self.members[int(c)] for c in chosen]))
 
     def search(self, query: QueryVector, top_k: int) -> tuple[Positions, Scores]:
         q = _dense_query(query, self.dim, self.metric)

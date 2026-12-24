@@ -1,0 +1,668 @@
+"""The lab screen: one page and the small API behind it (``docs/planning/B00_RAG_LAB.md`` 3.6).
+
+    GET    /  /assets/{name}           the screen (files in ``aibw_rag/web``)
+    GET    /studio/state               what is selected and whether it can answer
+    POST   /studio/settings            {"source": "example"|"mine", "method": "keyword"|...}
+    PUT    /studio/files/{name}        raw file content, copied into the library
+    DELETE /studio/files/{name}        removes the library copy only
+    POST   /studio/prepare             parse -> chunk -> embed -> index
+    POST   /studio/ask                 {"query": "..."}
+
+The user never sees a setting file: each (source, method) pair is written as an experiment TOML
+under ``<data_dir>/studio/experiments`` and run by the same pipeline as every other experiment.
+Every error of these routes carries a Korean ``message`` meant to be shown as it is.
+
+The local-only guard of the app (``api.create_app``) covers these routes too.
+"""
+
+from __future__ import annotations
+
+import codecs
+import json
+import logging
+import os
+import threading
+import unicodedata
+import uuid
+from collections import OrderedDict
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
+from pathlib import Path
+from time import perf_counter
+from typing import Any, Literal
+
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import ClientDisconnect
+
+from .core.artifacts import ArtifactRef
+from .core.config import ExperimentConfig, load_experiment
+from .core.errors import RagError
+from .core.stage import Lab
+from .pipeline import QuerySession, experiment_fingerprint, run_experiment
+from .stages.parse import SUPPORTED_SUFFIXES
+
+MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_FILES = 300
+EXTENSIONS = (".md", ".markdown", ".txt", ".html", ".htm", ".pdf")
+WEB_DIR = Path(__file__).resolve().parent / "web"
+
+_MAX_NAME_BYTES = 255  # the file name limit of common file systems
+_MAX_SESSIONS = 4
+_ASSETS = {
+    "app.js": "text/javascript; charset=utf-8",
+    "style.css": "text/css; charset=utf-8",
+}
+_PAGE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+}
+# Reserved on Windows with any extension. Checked on every OS, so a library stays portable.
+_RESERVED = frozenset(
+    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"}
+    | {f"{device}{digit}" for device in ("COM", "LPT") for digit in "0123456789¹²³"}
+)
+_FORBIDDEN_CHARS = frozenset('/\\:*?"<>|')
+
+Source = Literal["example", "mine"]
+Method = Literal["keyword", "meaning", "both"]
+
+_HEADING_CHUNKS = """[chunk]
+strategy = "heading"
+max_chars = 800
+"""
+_SENTENCE_CHUNKS = """[chunk]
+strategy = "sentence"
+max_chars = 400
+overlap_sentences = 1
+"""
+_BM25 = """[[retriever]]
+name = "bm25"
+weight = 1.0
+[retriever.embed]
+kind = "bm25"
+"""
+_LSA = """[[retriever]]
+name = "lsa"
+weight = 1.0
+[retriever.embed]
+kind = "lsa"
+dim = 24
+seed = 0
+[retriever.index]
+kind = "{index}"
+"""
+# Copied from examples/experiments: bm25-sentence, lsa and hybrid-rrf (without its reranker).
+_METHODS: dict[str, str] = {
+    "keyword": f"{_SENTENCE_CHUNKS}\n{_BM25}\n[retrieve]\ntop_k = 20\n",
+    "meaning": f"{_HEADING_CHUNKS}\n{_LSA.format(index='flat')}\n[retrieve]\ntop_k = 20\n",
+    "both": (
+        f"{_HEADING_CHUNKS}\n{_BM25}\n{_LSA.format(index='auto')}\n"
+        '[retrieve]\ntop_k = 20\nfusion = "rrf"\nrrf_k = 60\n'
+    ),
+}
+
+_STEP_LABELS = {
+    ("parse", ""): "자료 읽기",
+    ("chunk", ""): "글 나누기",
+    ("embed", "bm25"): "낱말 분석하기",
+    ("index", "bm25"): "낱말 색인 만들기",
+    ("embed", "lsa"): "뜻 분석하기",
+    ("index", "lsa"): "뜻 색인 만들기",
+}
+
+_log = logging.getLogger(__name__)
+
+
+class StudioError(Exception):
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+class _StudioRoute(APIRoute):
+    """Turns every failure of a studio route into the error shape with a Korean message."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        original = super().get_route_handler()
+
+        async def handler(request: Request) -> Response:
+            try:
+                return await original(request)
+            except StudioError as exc:
+                return _error(exc.status, exc.code, exc.message)
+            except (RequestValidationError, StarletteHTTPException, ClientDisconnect):
+                return _error(422, "INVALID_REQUEST", _invalid_message(request.url.path))
+            except OSError:
+                _log.warning("studio: file problem", exc_info=True)
+                return _error(500, "FILE_PROBLEM", _FILE_MESSAGE)
+            except Exception:
+                _log.exception("studio: request failed")
+                return _error(
+                    500,
+                    "LAB_PROBLEM",
+                    "처리하지 못했습니다. `준비하기`를 다시 누른 뒤 한 번 더 시도해 주세요.",
+                )
+
+        return handler
+
+
+_FILE_MESSAGE = (
+    "파일을 읽거나 쓰지 못했습니다. 다른 프로그램에서 열어 둔 파일이 있으면 닫고, "
+    "저장 공간을 확인한 뒤 다시 시도해 주세요."
+)
+
+
+def _invalid_message(path: str) -> str:
+    if path.endswith("/ask"):
+        return "질문을 1자 이상 2000자 이하로 입력해 주세요."
+    return "요청을 이해하지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요."
+
+
+class SettingsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: Source | None = None
+    method: Method | None = None
+
+
+class StudioAskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=2000)
+
+
+def check_name(raw: str) -> str:
+    """The NFC form of ``raw`` if it is a plain, portable file name of a supported type."""
+    name = unicodedata.normalize("NFC", raw)
+    bad = StudioError(
+        400,
+        "BAD_NAME",
+        '이 파일 이름은 쓸 수 없습니다. 이름에서 / \\ : * ? " < > | 를 빼고, '
+        "점이나 빈칸으로 시작하거나 끝나지 않게 바꿔 주세요.",
+    )
+    if not name or name != name.strip() or name.startswith(".") or name.endswith("."):
+        raise bad
+    if any(c in _FORBIDDEN_CHARS or unicodedata.category(c) in ("Cc", "Cs") for c in name):
+        raise bad
+    if name.split(".", 1)[0].rstrip(" ").upper() in _RESERVED:
+        raise StudioError(
+            400, "BAD_NAME", "Windows에서 쓸 수 없는 파일 이름입니다. 다른 이름으로 바꿔 주세요."
+        )
+    if len(name.encode("utf-8")) > _MAX_NAME_BYTES:
+        raise StudioError(400, "BAD_NAME", "파일 이름이 너무 깁니다. 이름을 줄여 주세요.")
+    if Path(name).suffix.lower() not in EXTENSIONS:
+        raise StudioError(
+            400,
+            "UNSUPPORTED_TYPE",
+            f"지원하지 않는 형식입니다. {', '.join(EXTENSIONS)} 파일만 넣을 수 있습니다.",
+        )
+    return name
+
+
+def _too_large() -> StudioError:
+    limit = (
+        f"{MAX_FILE_BYTES // (1024 * 1024)}MB"
+        if MAX_FILE_BYTES >= 1024 * 1024
+        else f"{MAX_FILE_BYTES}바이트"
+    )
+    return StudioError(
+        413, "FILE_TOO_LARGE", f"파일이 너무 큽니다. 파일 하나는 {limit}까지 넣을 수 있습니다."
+    )
+
+
+def _not_ready() -> StudioError:
+    return StudioError(409, "NOT_READY", "아직 질문할 수 없습니다. 먼저 `준비하기`를 눌러 주세요.")
+
+
+def _prepare_message(cause: BaseException, files: list[str]) -> str:
+    """What the user can do about a failed stage. The English detail stays in the run history."""
+    if isinstance(cause, OSError):
+        return _FILE_MESSAGE
+    detail = str(cause)
+    name = next((n for n in sorted(files, key=len, reverse=True) if n in detail), None)
+    if "changed during the run" in detail:
+        return "준비하는 동안 자료가 바뀌었습니다. `준비하기`를 다시 눌러 주세요."
+    if "needs pypdf" in detail:
+        which = f"'{name}' 파일을" if name else "PDF 파일을"
+        return f"PDF를 읽는 구성 요소(pypdf)가 설치되어 있지 않습니다. {which} 지워 주세요."
+    if name and "PDF" in detail:
+        return (
+            f"'{name}' PDF를 읽지 못했습니다. 암호가 걸렸거나 손상된 파일일 수 있습니다. "
+            "다른 파일로 바꾸거나 지운 뒤 다시 준비해 주세요."
+        )
+    if any(k in detail for k in ("no text found", "produced no chunks", "vocabulary is empty")):
+        return (
+            "자료에서 읽을 글을 찾지 못했습니다. 글이 들어 있는 파일을 넣어 주세요. "
+            "그림만 있는 PDF(스캔본)는 읽을 수 없습니다."
+        )
+    if "SVD" in detail:
+        return "자료가 너무 적습니다. 글을 더 넣거나 `낱말로 찾기`를 골라 주세요."
+    if name:
+        return (
+            f"'{name}' 파일을 읽지 못했습니다. 파일 내용을 고쳐 다시 올리거나 "
+            "지운 뒤 `준비하기`를 눌러 주세요."
+        )
+    return "준비하지 못했습니다. 최근에 넣은 파일을 지우고 `준비하기`를 다시 눌러 주세요."
+
+
+@dataclass
+class _Opened:
+    session: QuerySession
+    n_documents: int
+    n_chunks: int
+
+
+class _Studio:
+    def __init__(self, lab: Lab, run_lock: threading.Lock, examples_dir: Path | None) -> None:
+        self.lab = lab
+        self.run_lock = run_lock
+        self.examples_dir = None if examples_dir is None else examples_dir.resolve()
+        root = lab.data_dir.resolve() / "studio"
+        self.library = root / "library"
+        self.experiments = root / "experiments"
+        self.settings_file = root / "settings.json"
+        self.library.mkdir(parents=True, exist_ok=True)
+        self.experiments.mkdir(parents=True, exist_ok=True)
+        self._sessions: OrderedDict[str, _Opened] = OrderedDict()
+        self._sessions_lock = threading.Lock()
+        self._files_lock = threading.Lock()  # settings, experiment files and library changes
+
+    # -- sources -----------------------------------------------------------------------------
+
+    def example_files(self) -> list[str]:
+        folder = self.examples_dir
+        if folder is None or not folder.is_dir():
+            return []
+        names = (
+            p.relative_to(folder).as_posix()
+            for p in folder.rglob("*")
+            if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES
+        )
+        return sorted(n for n in names if not n.startswith("."))
+
+    def library_files(self) -> list[dict[str, Any]]:
+        files: list[dict[str, Any]] = []
+        for p in sorted(self.library.glob("*")):
+            if p.name.startswith(".") or p.suffix.lower() not in SUPPORTED_SUFFIXES:
+                continue
+            try:
+                if p.is_file():
+                    files.append({"name": p.name, "bytes": p.stat().st_size})
+            except FileNotFoundError:
+                continue  # deleted while listing
+        return files
+
+    # -- settings ----------------------------------------------------------------------------
+
+    def settings(self) -> tuple[str, str]:
+        """(source, method) in effect. A missing or damaged file means the defaults."""
+        try:
+            stored = json.loads(self.settings_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            stored = {}
+        if not isinstance(stored, dict):
+            stored = {}
+        source = stored.get("source")
+        if source not in ("example", "mine"):
+            source = "example"
+        if source == "example" and not self.example_files():
+            source = "mine"
+        method = stored.get("method")
+        if not isinstance(method, str) or method not in _METHODS:
+            method = "keyword"
+        return source, method
+
+    def change_settings(self, body: SettingsRequest) -> None:
+        if body.source == "example" and not self.example_files():
+            raise StudioError(
+                409, "NO_EXAMPLE", "예제 자료가 없습니다. `내 자료`를 골라 파일을 넣어 주세요."
+            )
+        with self._files_lock:
+            source, method = self.settings()
+            new = {"source": body.source or source, "method": body.method or method}
+            self._write(self.settings_file, json.dumps(new))
+        self.forget()
+
+    @staticmethod
+    def _write(path: Path, text: str) -> None:
+        tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    # -- experiments and sessions ------------------------------------------------------------
+
+    def experiment(self, source: str, method: str) -> ExperimentConfig:
+        corpus = self.examples_dir if source == "example" else self.library
+        assert corpus is not None  # settings() never selects a missing example folder
+        name = f"studio-{source}-{method}"
+        # A JSON string is a valid TOML basic string, so any folder path is quoted correctly.
+        text = (
+            f'name = "{name}"\n'
+            'description = "written by the lab screen"\n\n'
+            "[corpus]\n"
+            f"dir = {json.dumps(corpus.as_posix(), ensure_ascii=False)}\n"
+            'include = ["**/*"]\n'
+            'exclude = [".*"]\n\n'
+            f"{_METHODS[method]}\n"
+            '[rerank]\nkind = "none"\ntop_n = 5\n\n'
+            '[generate]\nkind = "extractive"\n'
+        )
+        path = self.experiments / f"{name}.toml"
+        with self._files_lock:
+            if not path.is_file() or path.read_text(encoding="utf-8") != text:
+                self._write(path, text)
+            return load_experiment(path)
+
+    def forget(self) -> None:
+        with self._sessions_lock:
+            self._sessions.clear()
+
+    def open(self, source: str, method: str) -> _Opened | None:
+        """The stored index of the current files, or ``None`` when it must be prepared first.
+        Same caching as ``/experiments/{name}/ask``: stale sessions are dropped."""
+        try:
+            cfg = self.experiment(source, method)
+            key = experiment_fingerprint(cfg)
+            with self._sessions_lock:
+                opened = self._sessions.get(key)
+                if opened is not None and not opened.session.is_current():
+                    del self._sessions[key]
+                    opened = None
+                if opened is not None:
+                    self._sessions.move_to_end(key)
+                    return opened
+            session = QuerySession(self.lab, cfg)
+            opened = _Opened(
+                session,
+                self._stat(session, "parse", "n_documents"),
+                self._stat(session, "chunk", "n_chunks"),
+            )
+        except (RagError, OSError):
+            return None
+        with self._sessions_lock:
+            self._sessions[key] = opened
+            while len(self._sessions) > _MAX_SESSIONS:
+                self._sessions.popitem(last=False)
+        return opened
+
+    def _stat(self, session: QuerySession, stage: str, name: str) -> int:
+        key = session.artifacts[stage]
+        ref = ArtifactRef(stage, key, self.lab.store.dir_for(stage, key))
+        return int(ref.manifest()["stats"][name])
+
+    # -- operations --------------------------------------------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        source, method = self.settings()
+        files = self.library_files()
+        n_examples = len(self.example_files())
+        opened: _Opened | None = None
+        if self.run_lock.locked():
+            status = "busy"
+        elif source == "mine" and not files:
+            status = "empty"
+        else:
+            opened = self.open(source, method)
+            status = "needs_prepare" if opened is None else "ready"
+        state: dict[str, Any] = {
+            "source": source,
+            "method": method,
+            "example": {"available": n_examples > 0, "n_files": n_examples},
+            "files": files,
+            "limits": {
+                "max_file_bytes": MAX_FILE_BYTES,
+                "max_files": MAX_FILES,
+                "extensions": list(EXTENSIONS),
+            },
+            "status": status,
+        }
+        if opened is not None:
+            state["prepared"] = {"n_documents": opened.n_documents, "n_chunks": opened.n_chunks}
+        return state
+
+    def prepare(self) -> dict[str, Any]:
+        if not self.run_lock.acquire(blocking=False):
+            raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
+        try:
+            source, method = self.settings()
+            names = (
+                self.example_files()
+                if source == "example"
+                else [f["name"] for f in self.library_files()]
+            )
+            if not names:
+                raise StudioError(409, "NO_FILES", "자료가 없습니다. 먼저 파일을 넣어 주세요.")
+            try:
+                run = run_experiment(self.lab, self.experiment(source, method), until="index")
+            except (RagError, OSError) as exc:
+                _log.warning("studio: prepare failed: %s", exc)
+                raise StudioError(409, "PREPARE_FAILED", _prepare_message(exc, names)) from exc
+            if run.failure is not None:
+                _log.warning("studio: prepare failed: %s", run.failure)
+                message = _prepare_message(run.failure.cause, names)
+                raise StudioError(409, "PREPARE_FAILED", message)
+        finally:
+            self.run_lock.release()
+        steps = [
+            {
+                "label": _STEP_LABELS[(r.stage, r.label)],
+                "reused": r.status == "reused",
+                "seconds": round(r.duration_ms / 1000, 2),
+            }
+            for r in run.results
+        ]
+        return {"state": self.state(), "steps": steps}
+
+    def ask(self, query: str) -> dict[str, Any]:
+        started = perf_counter()
+        if not query.strip():
+            raise StudioError(422, "INVALID_REQUEST", "질문을 입력해 주세요.")
+        source, method = self.settings()
+        opened = None
+        if source != "mine" or self.library_files():
+            opened = self.open(source, method)
+        if opened is None:
+            raise _not_ready()
+        try:
+            trace = opened.session.ask(query)
+        except (RagError, OSError) as exc:
+            _log.warning("studio: ask failed: %s", exc)
+            raise StudioError(
+                409,
+                "ASK_FAILED",
+                "답을 만들지 못했습니다. `준비하기`를 다시 누른 뒤 질문해 주세요.",
+            ) from exc
+        answer = trace["answer"]
+        cited = set() if answer is None else {c["chunk_id"] for c in answer["citations"]}
+        return {
+            "answer": None
+            if answer is None
+            else {"text": answer["text"], "abstained": answer["abstained"]},
+            "evidence": [
+                {
+                    "rank": hit["rank"],
+                    "file": hit["source_path"],
+                    "section": " › ".join(hit["heading_path"]),
+                    "text": hit["text"],
+                    "cited": hit["chunk_id"] in cited,
+                }
+                for hit in trace["reranked"]
+            ],
+            "seconds": round(perf_counter() - started, 3),
+        }
+
+    async def upload(self, raw_name: str, request: Request) -> None:
+        """Stream the body into a temporary file of the library, stopping at the first problem,
+        then move it into place."""
+        name = check_name(raw_name)
+        target = self.library / name
+        self._check_room(target)
+        declared = request.headers.get("content-length", "")
+        if declared.isdecimal() and int(declared) > MAX_FILE_BYTES:
+            raise _too_large()
+
+        is_pdf = target.suffix.lower() == ".pdf"
+        decoder = codecs.getincrementaldecoder("utf-8")()
+        not_text = StudioError(
+            400,
+            "NOT_UTF8",
+            f"'{name}' 파일이 UTF-8 글이 아닙니다. 편집기에서 UTF-8로 저장한 뒤 다시 올려 주세요.",
+        )
+        not_pdf = StudioError(
+            400, "NOT_PDF", f"'{name}' 파일은 PDF가 아닙니다. 원래 PDF 파일을 올려 주세요."
+        )
+
+        def check_text(data: bytes, *, final: bool = False) -> None:
+            try:
+                text = decoder.decode(data, final)
+            except UnicodeDecodeError as exc:
+                raise not_text from exc
+            if "\0" in text:  # binary or UTF-16; the parser would refuse it later
+                raise not_text
+
+        tmp = self.library / f".upload-{uuid.uuid4().hex}.tmp"
+        try:
+            size = 0
+            head = b""
+            try:
+                out = tmp.open("wb")
+            except OSError as exc:
+                raise StudioError(500, "FILE_PROBLEM", _FILE_MESSAGE) from exc
+            with out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > MAX_FILE_BYTES:
+                        raise _too_large()
+                    if is_pdf:
+                        head = (head + chunk[:5])[:5]
+                    else:
+                        check_text(chunk)
+                    out.write(chunk)
+            if is_pdf:
+                if head != b"%PDF-":
+                    raise not_pdf
+            else:
+                check_text(b"", final=True)
+            with self._files_lock:
+                self._check_room(target)  # other uploads may have finished meanwhile
+                try:
+                    os.replace(tmp, target)
+                except OSError as exc:
+                    raise StudioError(
+                        409,
+                        "FILE_PROBLEM",
+                        f"'{name}' 파일을 저장하지 못했습니다. 이름이 길면 줄이고, "
+                        "잠시 뒤 다시 올려 주세요.",
+                    ) from exc
+        finally:
+            tmp.unlink(missing_ok=True)
+        self.forget()
+
+    def _check_room(self, target: Path) -> None:
+        try:
+            exists = target.is_file()
+        except OSError as exc:  # e.g. a name the file system cannot hold
+            raise StudioError(
+                400, "BAD_NAME", "파일 이름이 너무 깁니다. 이름을 줄여 주세요."
+            ) from exc
+        if not exists and len(self.library_files()) >= MAX_FILES:
+            raise StudioError(
+                409,
+                "TOO_MANY_FILES",
+                f"파일은 {MAX_FILES}개까지 넣을 수 있습니다. 필요 없는 파일을 지워 주세요.",
+            )
+
+    def delete(self, raw_name: str) -> None:
+        name = check_name(raw_name)
+        with self._files_lock:
+            target = self.library / name
+            if not target.is_file():
+                raise StudioError(
+                    404,
+                    "NOT_FOUND",
+                    f"'{name}' 파일이 내 자료에 없습니다. 화면을 새로 고쳐 주세요.",
+                )
+            try:
+                target.unlink()
+            except OSError as exc:
+                raise StudioError(
+                    409,
+                    "FILE_PROBLEM",
+                    f"'{name}' 파일을 지우지 못했습니다. 다른 프로그램에서 닫은 뒤 "
+                    "다시 시도해 주세요.",
+                ) from exc
+        self.forget()
+
+
+def _web_file(name: str, content_type: str) -> Response:
+    try:
+        content = (WEB_DIR / name).read_bytes()
+    except OSError:
+        return _error(404, "NOT_FOUND", "화면 파일을 찾을 수 없습니다. 다시 설치해 주세요.")
+    return Response(content, media_type=content_type, headers=_PAGE_HEADERS)
+
+
+def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path | None) -> None:
+    """Register the screen and its ``/studio`` routes on ``app``. ``run_lock`` is the app's
+    one-pipeline-run-at-a-time lock; ``examples_dir`` is only ever read."""
+    studio = _Studio(lab, run_lock, examples_dir)
+    router = APIRouter(route_class=_StudioRoute)
+
+    @router.get("/")
+    def page() -> Response:
+        return _web_file("index.html", "text/html; charset=utf-8")
+
+    @router.get("/favicon.ico")
+    def favicon() -> Response:
+        return Response(status_code=204)  # no icon; keeps the browser console free of a 404
+
+    @router.get("/assets/{name:path}")
+    def asset(name: str) -> Response:
+        content_type = _ASSETS.get(name)  # fixed names only: never a path from the request
+        if content_type is None:
+            return _error(404, "NOT_FOUND", "화면 파일을 찾을 수 없습니다.")
+        return _web_file(name, content_type)
+
+    @router.get("/studio/state")
+    def state() -> dict[str, Any]:
+        return studio.state()
+
+    @router.post("/studio/settings")
+    def settings(body: SettingsRequest) -> dict[str, Any]:
+        studio.change_settings(body)
+        return studio.state()
+
+    # ":path" so that a name with an encoded separator reaches the check and is refused by it.
+    @router.put("/studio/files/{name:path}")
+    async def upload(name: str, request: Request) -> dict[str, Any]:
+        await studio.upload(name, request)
+        return await run_in_threadpool(studio.state)
+
+    @router.delete("/studio/files/{name:path}")
+    def delete(name: str) -> dict[str, Any]:
+        studio.delete(name)
+        return studio.state()
+
+    @router.post("/studio/prepare")
+    def prepare() -> dict[str, Any]:
+        return studio.prepare()
+
+    @router.post("/studio/ask")
+    def ask(body: StudioAskRequest) -> dict[str, Any]:
+        return studio.ask(body.query)
+
+    app.include_router(router)

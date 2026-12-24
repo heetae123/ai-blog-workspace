@@ -26,6 +26,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["aibw_rag*"]
 
+[tool.setuptools.package-data]
+aibw_rag = ["web/*"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

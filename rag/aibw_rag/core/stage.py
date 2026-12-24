@@ -86,7 +86,6 @@ class Lab:
         self.data_dir = data_dir
         data_dir.mkdir(parents=True, exist_ok=True)
         self.store = ArtifactStore(data_dir / "artifacts")
-        self.store.sweep()  # leftovers of killed runs, older than a day
         self.registry = Registry(data_dir / "lab.sqlite3")
 
     def close(self) -> None:

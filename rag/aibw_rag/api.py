@@ -19,16 +19,17 @@ from __future__ import annotations
 import threading
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Query, Request
+from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__
+from . import __version__, studio
 from .cli import compare, describe_run, list_experiment_files, preview_file
 from .core.config import NAME_RE, ExperimentConfig, load_experiment
 from .core.errors import ConfigError, DataError, RagError
@@ -37,6 +38,16 @@ from .pipeline import STAGES, QuerySession, build_plan, experiment_fingerprint, 
 
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
 _MAX_SESSIONS = 4
+_MAX_BODY_BYTES = 1024 * 1024  # every JSON body of this API is small
+_UPLOAD_PREFIX = "/studio/files/"
+RunId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]  # SQLite row ids
+
+
+def _origin_host(origin: str) -> str:
+    try:
+        return urlsplit(origin).hostname or ""
+    except ValueError:  # not a URL at all
+        return ""
 
 
 class RunRequest(BaseModel):
@@ -55,7 +66,9 @@ class NotFound(RagError):
     pass
 
 
-def create_app(data_dir: Path, experiments_dir: Path) -> FastAPI:
+def create_app(data_dir: Path, experiments_dir: Path, examples_dir: Path | None = None) -> FastAPI:
+    if examples_dir is None and (experiments_dir.parent / "corpus").is_dir():
+        examples_dir = experiments_dir.parent / "corpus"
     app = FastAPI(title="AI Blog Workspace RAG lab", version=__version__)
     lab = Lab(data_dir)
     run_lock = threading.Lock()  # one pipeline run at a time
@@ -70,8 +83,15 @@ def create_app(data_dir: Path, experiments_dir: Path) -> FastAPI:
         if host not in _LOCAL_HOSTS:
             return _error(403, "FORBIDDEN_HOST", "this API only answers on localhost")
         origin = request.headers.get("origin")
-        if origin is not None and (urlsplit(origin).hostname or "") not in _LOCAL_HOSTS:
+        if origin is not None and _origin_host(origin) not in _LOCAL_HOSTS:
             return _error(403, "FORBIDDEN_ORIGIN", "requests from other sites are refused")
+        length = request.headers.get("content-length")
+        if (
+            length is not None
+            and not request.url.path.startswith(_UPLOAD_PREFIX)  # uploads have their own limit
+            and (not length.isdigit() or int(length) > _MAX_BODY_BYTES)
+        ):
+            return _error(413, "TOO_LARGE", "the request body is too large")
         return await call_next(request)
 
     @app.exception_handler(NotFound)
@@ -103,6 +123,11 @@ def create_app(data_dir: Path, experiments_dir: Path) -> FastAPI:
     @app.exception_handler(RagError)
     async def _lab_error(request: Request, exc: RagError) -> JSONResponse:
         return _error(500, "LAB_PROBLEM", str(exc))
+
+    @app.exception_handler(Exception)
+    async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
+        # The details go to the server log, not to the caller.
+        return _error(500, "INTERNAL", "unexpected error; see the server log")
 
     def experiment(name: str) -> ExperimentConfig:
         # The name is checked before it becomes part of a path.
@@ -202,11 +227,11 @@ def create_app(data_dir: Path, experiments_dir: Path) -> FastAPI:
         }
 
     @app.get("/runs/{run_id}")
-    def run_detail(run_id: int) -> dict[str, Any]:
+    def run_detail(run_id: RunId) -> dict[str, Any]:
         return run_row(run_id)
 
     @app.get("/runs/{run_id}/files")
-    def run_files(run_id: int) -> dict[str, Any]:
+    def run_files(run_id: RunId) -> dict[str, Any]:
         row = run_row(run_id)
         ref = lab.store.find(row["stage"], row["key"]) if row["artifact_dir"] else None
         if ref is None:
@@ -215,7 +240,7 @@ def create_app(data_dir: Path, experiments_dir: Path) -> FastAPI:
 
     @app.get("/runs/{run_id}/files/{name:path}")
     def run_file(
-        run_id: int,
+        run_id: RunId,
         name: str,
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=20, ge=1, le=1000),
@@ -233,6 +258,8 @@ def create_app(data_dir: Path, experiments_dir: Path) -> FastAPI:
     def compare_experiments(experiments: str = "") -> dict[str, Any]:
         names = [n for n in (part.strip() for part in experiments.split(",")) if n]
         return compare(lab, names)
+
+    studio.attach(app, lab, run_lock, examples_dir)  # the lab screen: / and /studio/*
 
     return app
 

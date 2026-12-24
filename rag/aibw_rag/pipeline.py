@@ -324,7 +324,8 @@ class QuerySession:
         self._legs: list[retrieve.Leg] = []
         self._embedding: Embedding | None = None
         self.artifacts: dict[str, str] = {"parse": documents.key, "chunk": chunks_ref.key}
-        loaded = [documents, chunks_ref]
+        # Recorded before anything is read, so a replacement during loading is noticed afterwards.
+        loaded = [(ref, ref.content_digest()) for ref in (documents, chunks_ref)]
         for r in cfg.retrievers:
             emb = self._need(
                 lab.find("embed", embed.VERSION, plan.embed[r.name], {"chunks": chunks_ref}),
@@ -334,8 +335,8 @@ class QuerySession:
                 lab.find("index", index.VERSION, plan.index[r.name], {"embedding": emb}),
                 f"index[{r.name}]",
             )
+            loaded += [(ref, ref.content_digest()) for ref in (emb, idx)]
             self._legs.append(retrieve.load_leg(r.name, emb.path, idx.path))
-            loaded += [emb, idx]
             self.artifacts[f"embed:{r.name}"] = emb.key
             self.artifacts[f"index:{r.name}"] = idx.key
             if plan.rerank_leg == r.name:
@@ -346,7 +347,7 @@ class QuerySession:
         self._generator = (
             generate.make_generator(plan.generate) if generate.enabled(plan.generate) else None
         )
-        self._loaded = [(ref, ref.content_digest()) for ref in loaded]
+        self._loaded = loaded
         self._experiment_id = lab.registry.upsert_experiment(
             cfg.name, plan.summary(), digest(plan.summary())
         )
@@ -357,7 +358,7 @@ class QuerySession:
         must then open a new session instead of answering from what it has in memory."""
         try:
             return all(ref.content_digest() == content for ref, content in self._loaded)
-        except (OSError, ValueError, KeyError):
+        except Exception:  # unreadable or malformed in any way: not what was loaded
             return False
 
     def _need(self, ref: ArtifactRef | None, what: str) -> ArtifactRef:

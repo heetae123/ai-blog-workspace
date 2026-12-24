@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from aibw_rag.cli import compare
+from aibw_rag.cli import compare, main
 from aibw_rag.core.artifacts import ArtifactStore
 from aibw_rag.core.config import load_experiment
 from aibw_rag.core.errors import ArtifactError, DataError, StageFailed
@@ -280,8 +280,69 @@ def test_old_working_folders_are_swept_and_fresh_ones_kept(tmp_path: Path) -> No
     (old / "x.txt").write_text("x", encoding="utf-8")
     two_days_ago = old.stat().st_mtime - 2 * 24 * 3600
     os.utime(old, (two_days_ago, two_days_ago))
-    assert store.sweep() == 1
+    assert store.sweep() == {"removed": 1, "restored": 0}
     assert not old.exists() and fresh.exists()
+
+
+def test_opening_the_lab_never_clears_working_folders(mini: Mini) -> None:
+    # A folder's age says when it was made, not whether a long stage still writes into it, so
+    # clearing is an explicit command and not something that happens when a lab is opened.
+    lab = Lab(mini.data_dir)
+    working = lab.store.begin("embed", "c" * 64)
+    long_ago = working.stat().st_mtime - 30 * 24 * 3600
+    os.utime(working, (long_ago, long_ago))
+    Lab(mini.data_dir).close()
+    assert working.exists()
+
+
+def test_clean_restores_an_output_whose_replacement_never_arrived(mini: Mini) -> None:
+    """A forced re-run moves the old output aside before the new one is in place. If the process
+    dies in between, the moved folder is the only copy: clean puts it back, it does not delete."""
+    lab = Lab(mini.data_dir)
+    run = run_experiment(lab, load_experiment(mini.experiment()), until="chunk")
+    stored = run.result("chunk").artifact
+    before = stored.content_digest()
+    aside = stored.path.parent.parent / ".tmp" / f"trash-chunk-{stored.path.name}-deadbeef"
+    aside.parent.mkdir(exist_ok=True)
+    os.replace(stored.path, aside)
+    long_ago = aside.stat().st_mtime - 30 * 24 * 3600
+    os.utime(aside, (long_ago, long_ago))
+
+    assert main(["--data-dir", str(mini.data_dir), "clean"]) == 0
+    assert not aside.exists() and stored.content_digest() == before
+    assert lab.store.find("chunk", stored.key) is not None
+
+
+def test_a_manifest_of_the_wrong_shape_counts_as_replaced_not_as_a_crash(mini: Mini) -> None:
+    lab = Lab(mini.data_dir)
+    cfg = load_experiment(mini.experiment())
+    run = run_experiment(lab, cfg)
+    session = QuerySession(lab, cfg)
+    manifest = run.result("index", "bm25").artifact.path / "manifest.json"
+    original = manifest.read_bytes()
+    for broken in (
+        "[]",
+        "null",
+        '{"files": [1]}',
+        '{"files": "x"}',
+        '{"files": [], "inputs": [1]}',
+    ):
+        manifest.write_text(broken, encoding="utf-8")
+        assert not session.is_current(), broken
+        assert compare(lab, [])["experiments"][0]["stale"] == ["index"], broken
+    manifest.write_bytes(original)
+    assert session.is_current() and compare(lab, [])["warnings"] == []
+
+
+def test_a_reused_run_under_a_new_package_version_is_not_a_different_evaluation(
+    mini: Mini, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = Lab(mini.data_dir)
+    run_experiment(lab, load_experiment(mini.experiment("first")))
+    run_experiment(lab, load_experiment(mini.experiment("second")))
+    monkeypatch.setattr("aibw_rag.core.stage.__version__", "9.9.9")
+    run_experiment(lab, load_experiment(mini.experiment("second")))  # everything reused
+    assert compare(lab, [])["warnings"] == []
 
 
 def test_compare_warns_when_the_evaluation_code_differs(

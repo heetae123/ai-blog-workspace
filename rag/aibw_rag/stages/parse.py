@@ -19,6 +19,7 @@ import html
 import io
 import re
 import unicodedata
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Mapping
 from functools import partial
@@ -44,7 +45,7 @@ __all__ = [
     "run",
 ]
 
-VERSION = "2"  # 2: fixes silent loss/corruption of content; parsed text can differ
+VERSION = "3"  # 3: comment rules (block vs inline); 2: fixes silent loss of content
 SUPPORTED_SUFFIXES = frozenset({".md", ".markdown", ".txt", ".html", ".htm", ".pdf"})
 _FORMATS = {
     ".md": "markdown",
@@ -275,11 +276,15 @@ class _Inline:
         return line
 
 
-def _remove_comments(line: str, in_comment: bool, has_end: Callable[[], bool]) -> tuple[str, bool]:
+def _remove_comments(
+    line: str, in_comment: bool, has_end: Callable[[bool], bool]
+) -> tuple[str, bool]:
     """Cut HTML comments out of a line; inline code is left alone.
 
-    ``has_end`` says whether the comment can be closed on a later line. An opener that is never
-    closed is kept as ordinary text, so a stray ``<!--`` cannot silently delete later content.
+    A comment that is still open at the end of the line continues only if ``has_end`` finds its
+    closing line (the argument says whether the opener starts its line, see :class:`_CommentEnds`).
+    An opener that is never closed is kept as ordinary text, so a stray ``<!--`` cannot silently
+    delete later content. Inside a comment the first ``-->`` closes it, whatever stands between.
     """
     if not in_comment and "<!--" not in line:
         return line, False
@@ -302,11 +307,22 @@ def _remove_comments(line: str, in_comment: bool, has_end: Callable[[], bool]) -
             out.append(line[pos : code.end()])
             pos = code.end()
             continue
-        if start == len(line) or (line.find("-->", start + 4) < 0 and not has_end()):
+        if start == len(line):
             out.append(line[pos:])
             break
+        after = start + 4
+        if line.startswith(">", after) or line.startswith("->", after):
+            # "<!-->" and "<!--->" are complete, empty comments in HTML.
+            out.append(line[pos:start])
+            pos = after + (1 if line[after] == ">" else 2)
+            continue
+        if line.find("-->", after) < 0:
+            starts_line = not ("".join(out) + line[pos:start]).strip(" \t>")
+            if not has_end(starts_line):
+                out.append(line[pos:])
+                break
         out.append(line[pos:start])
-        pos, in_comment = start + 4, True
+        pos, in_comment = after, True
     return "".join(out), in_comment
 
 
@@ -386,40 +402,57 @@ def _fence_end(lines: list[str], start: int, marker: str, depth: int) -> int | N
     return None
 
 
-def _comment_end(lines: list[str], start: int) -> int | None:
-    """Line that closes a comment opened on line ``start`` and still open at its end.
-
-    It is the first later line that ends with ``-->``, unless a line with another ``<!--`` comes
-    first (comments do not nest, so the first opener was never closed). Requiring ``-->`` at the
-    end of a line keeps a stray ``<!--`` from pairing with an arrow in prose or in a diagram
-    ("A --> B") many paragraphs later and silently deleting everything in between. An opener
-    without such a closing line stays in the text as written.
-    """
-    for i in range(start + 1, len(lines)):
-        if "<!--" in lines[i]:
-            return None
-        if lines[i].rstrip().endswith("-->"):
-            return i
-    return None
-
-
 class _CommentEnds:
-    """Where a comment opened on a given line closes; each line is searched once."""
+    """Where a comment closes that is still open at the end of the line it starts on.
+
+    The two cases of CommonMark, read conservatively (a wrong guess must keep text rather than
+    delete it):
+
+    - The opener starts its line (a block comment, e.g. a commented-out section). It closes on
+      the first later line that ends with ``-->`` and is not inside a closed fenced code block.
+      Blank lines, headings and whole code blocks in between are part of the comment. A line that
+      merely contains an arrow ("A --> B is the flow") does not close it.
+    - The opener follows other text (an inline comment). It closes on the first later line with
+      ``-->`` in the same paragraph, i.e. before a blank line or a code fence.
+
+    Without such a line the opener is ordinary text. The lines are scanned once, so many stray
+    openers cost no more than one.
+    """
 
     def __init__(self, lines: list[str]) -> None:
-        self.lines = lines
         self.line = -1  # the closing line found last
-        self._asked = -1
-        self._found = False
+        self._arrows: list[int] = []  # lines with "-->", outside closed fences
+        self._closers: list[int] = []  # those that end with it
+        self._breaks: list[int] = []  # paragraph ends: blank lines and fence openers
+        i = 0
+        while i < len(lines):
+            body, depth = _strip_quotes(lines[i])
+            opening = _fence_opening(body)
+            if opening:
+                self._breaks.append(i)
+                end = _fence_end(lines, i, opening[1], depth)
+                if end is not None:
+                    i = end
+                    continue
+            elif not body.strip():
+                self._breaks.append(i)
+            if "-->" in lines[i]:
+                self._arrows.append(i)
+                if lines[i].rstrip().endswith("-->"):
+                    self._closers.append(i)
+            i += 1
 
-    def find(self, start: int) -> bool:
-        if start != self._asked:
-            self._asked = start
-            end = _comment_end(self.lines, start)
-            self._found = end is not None
-            if end is not None:
-                self.line = end
-        return self._found
+    def find(self, start: int, starts_line: bool) -> bool:
+        candidates = self._closers if starts_line else self._arrows
+        k = bisect_right(candidates, start)
+        if k == len(candidates):
+            return False
+        if not starts_line:
+            b = bisect_right(self._breaks, start)
+            if b < len(self._breaks) and self._breaks[b] < candidates[k]:
+                return False
+        self.line = candidates[k]
+        return True
 
 
 def parse_markdown(
@@ -463,12 +496,13 @@ def parse_markdown(
             fence = None  # the quote that contained the code block ended
 
         had_text = bool(line.strip())
-        if in_comment:
-            # Inside the comment up to and including its closing line; whatever the lines hold
-            # (a commented-out fence, an arrow) is not content.
-            line, in_comment = "", i < comment_ends.line
-        else:
-            line, in_comment = _remove_comments(line, False, partial(comment_ends.find, i))
+        if in_comment and i < comment_ends.line:
+            # Inside the comment: whatever the line holds (a commented-out fence, an arrow, another
+            # "<!--") is not content.
+            line = ""
+        elif in_comment or not _fence_opening(_strip_quotes(line)[0]):
+            # A line that opens a code fence is never searched for comments.
+            line, in_comment = _remove_comments(line, in_comment, partial(comment_ends.find, i))
         line, depth = _strip_quotes(line)
         if not line.strip():
             in_table = False

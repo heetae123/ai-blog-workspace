@@ -37,8 +37,18 @@ class ArtifactRef:
         return p
 
     def manifest(self) -> dict[str, Any]:
-        data: dict[str, Any] = json.loads((self.path / MANIFEST).read_text(encoding="utf-8"))
-        return data
+        data = json.loads((self.path / MANIFEST).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("files"), list):
+            raise ValueError(f"{self.path / MANIFEST} is not an output manifest")
+        if not all(
+            isinstance(f, dict)
+            and isinstance(f.get("name"), str)
+            and isinstance(f.get("sha256"), str)
+            for f in data["files"]
+        ) or not isinstance(data.get("inputs", {}), dict):
+            raise ValueError(f"{self.path / MANIFEST} is not an output manifest")
+        checked: dict[str, Any] = data
+        return checked
 
     def content_digest(self) -> str:
         """Digest of the stored files (names and content hashes, from the manifest).
@@ -56,22 +66,35 @@ class ArtifactStore:
         self.root = root
         self._tmp_root = root / ".tmp"
 
-    def sweep(self, older_than_s: float = 24 * 3600) -> int:
-        """Delete working folders left behind by runs that were killed. Only folders untouched
-        for ``older_than_s`` go, so a run in another process is never disturbed. Returns how many
-        were removed."""
+    def sweep(self, older_than_s: float = 24 * 3600) -> dict[str, int]:
+        """Clear what killed runs left in the working area. Call it only while no run is in
+        progress: the age of a working folder says when it was created, not whether a long stage
+        is still writing into it (writing into an existing file does not change the folder's
+        timestamp), so a stage running for longer than ``older_than_s`` would lose its folder.
+
+        A ``trash-*`` folder is an output that was being replaced. If its replacement never
+        arrived it is the only copy and is moved back; otherwise it is deleted.
+        """
+        counts = {"removed": 0, "restored": 0}
         if not self._tmp_root.is_dir():
-            return 0
+            return counts
         limit = time.time() - older_than_s
-        removed = 0
-        for entry in self._tmp_root.iterdir():
+        for entry in sorted(self._tmp_root.iterdir()):
             try:
+                parts = entry.name.split("-")
+                if parts[0] == "trash" and len(parts) == 4:
+                    final = self.root / parts[1] / parts[2]
+                    if not final.exists():
+                        final.parent.mkdir(parents=True, exist_ok=True)
+                        os.replace(entry, final)
+                        counts["restored"] += 1
+                        continue
                 if entry.stat().st_mtime < limit:
                     shutil.rmtree(entry, ignore_errors=True)
-                    removed += not entry.exists()
+                    counts["removed"] += not entry.exists()
             except OSError:
                 continue
-        return removed
+        return counts
 
     def dir_for(self, stage: str, key: str) -> Path:
         return self.root / stage / key[:KEY_DIR_CHARS]
@@ -132,6 +155,7 @@ class ArtifactStore:
             json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         final = self.dir_for(stage, key)
+        final.parent.mkdir(parents=True, exist_ok=True)  # before anything is moved away
         trash: Path | None = None
         if final.exists():
             if not replace and not self._problems(final, key, deep=True):
@@ -145,12 +169,17 @@ class ArtifactStore:
                     f"cannot replace the stored {stage} output {key[:12]}: {exc} "
                     "(is one of its files open in another program?)"
                 ) from exc
-        final.parent.mkdir(parents=True, exist_ok=True)
         try:
             os.replace(tmp, final)
-        except BaseException:  # also Ctrl+C between the two renames
+        except BaseException as exc:  # also Ctrl+C between the two renames
             if trash is not None and not final.exists():
-                os.replace(trash, final)  # put the old output back
+                try:
+                    os.replace(trash, final)  # put the old output back
+                except OSError as restore:
+                    raise ArtifactError(
+                        f"the stored {stage} output {key[:12]} was moved to {trash} and could "
+                        f"not be moved back ({restore}); 'aibw-rag clean' restores it"
+                    ) from exc
             raise
         if trash is not None:
             shutil.rmtree(trash, ignore_errors=True)

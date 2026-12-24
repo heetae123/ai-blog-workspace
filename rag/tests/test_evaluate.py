@@ -733,14 +733,72 @@ def test_duplicate_evidence_in_params_is_rejected(tmp_path):
     assert "'q1'" in message and "duplicate evidence" in message
 
 
-def test_the_same_passage_listed_twice_in_other_words_is_rejected():
-    # Exact duplicates are caught when the file is loaded; these differ only in spacing, resolve
-    # to the same span, and would otherwise count as two things to find (recall halved).
-    d = doc("d", "d.md", "alpha beta gamma. delta epsilon.")
+def test_a_passage_inside_another_evidence_is_not_counted_twice():
+    # Exact duplicates are caught when the file is loaded. These resolve to the same or a nested
+    # span and would otherwise count as two things to find while one chunk finds both.
+    d = doc("d", "d.md", "alpha beta gamma. delta epsilon. alpha beta gamma delta.")
     chunks = [chunk(d, 0, 0, len(d.text))]
-    quotes = ("alpha beta gamma.", "alpha  beta   gamma.")
-    twice = EvalItem("q", "?", tuple(Evidence("d.md", q) for q in quotes))
-    with pytest.raises(DataError, match="same passage is listed as two separate evidences"):
-        ev.resolve_evidence([twice], [d], chunks, 0.5)
-    grouped = EvalItem("q", "?", tuple(Evidence("d.md", q, "g") for q in quotes))
-    assert len(ev.resolve_evidence([grouped], [d], chunks, 0.5)["q"]) == 2
+
+    def problems(*quotes: str, group: str | None = None) -> str:
+        item = EvalItem("q", "?", tuple(Evidence("d.md", q, group) for q in quotes))
+        try:
+            ev.resolve_evidence([item], [d], chunks, 0.5)
+        except DataError as exc:
+            return str(exc)
+        return ""
+
+    assert "counted twice" in problems("delta epsilon.", "delta  epsilon.")  # spacing only
+    assert "counted twice" in problems("delta epsilon.", "epsilon")  # a part of the other
+    # One line per evidence, however often its quote occurs in the document: "alpha beta gamma"
+    # occurs twice, and each occurrence lies inside a passage of the other unit.
+    nested = EvalItem(
+        "q",
+        "?",
+        (
+            Evidence("d.md", "alpha beta gamma"),
+            Evidence("d.md", "alpha beta gamma. delta", "g"),
+            Evidence("d.md", "alpha beta gamma delta.", "g"),
+        ),
+    )
+    with pytest.raises(DataError, match=r"^1 evidence problem"):
+        ev.resolve_evidence([nested], [d], chunks, 0.5)
+    # Fine: the same alternatives in one group, quotes that only overlap, and a quote with an
+    # occurrence of its own outside the other evidence.
+    assert problems("delta epsilon.", "epsilon", group="g") == ""
+    assert problems("beta gamma. delta", "delta epsilon.") == ""
+    assert problems("alpha beta gamma", "gamma. delta epsilon.") == ""
+
+
+def test_ndcg_ideal_is_the_best_possible_order_not_the_greedy_one():
+    # Units A..D; d:10 holds B and C, d:9 holds A and B, d:11 holds C and D. Greedy takes one of
+    # the two-unit chunks first and, depending on the tie, ends with 3 units by rank 2; the best
+    # order (d:9 then d:11) finds all four. The score must not depend on how ids sort.
+    units = [{"d:9"}, {"d:9", "d:10"}, {"d:10", "d:11"}, {"d:11"}]
+    best = 2 + 2 / LOG2_3
+    assert ev.ideal_dcg(units, 2) == pytest.approx(best)
+    assert ev.ndcg_at_k(["d:9", "d:11"], units, 2) == pytest.approx(1.0)
+    assert ev.ndcg_at_k(["d:10", "d:9"], units, 2) == pytest.approx((2 + 1 / LOG2_3) / best)
+    renamed = [{"d:1"}, {"d:1", "d:2"}, {"d:2", "d:3"}, {"d:3"}]
+    assert ev.ndcg_at_k(["d:2", "d:1"], renamed, 2) == pytest.approx((2 + 1 / LOG2_3) / best)
+
+
+def test_ideal_dcg_matches_exhaustive_search():
+    import itertools
+    import random
+
+    rng = random.Random(7)
+    for _ in range(300):
+        n_units, n_chunks, k = rng.randint(1, 6), rng.randint(1, 5), rng.randint(1, 4)
+        ids = [f"c:{i}" for i in range(n_chunks)]
+        units = [set(rng.sample(ids, rng.randint(0, min(2, n_chunks)))) for _ in range(n_units)]
+        pool = ids + [f"orphan:{i}" for i, u in enumerate(units) if not u]
+        holders = [u or {f"orphan:{i}"} for i, u in enumerate(units)]
+        best = 0.0
+        for order in itertools.permutations(pool, min(k, len(pool))):
+            left, dcg = list(holders), 0.0
+            for rank, chunk_id in enumerate(order, start=1):
+                rest = [u for u in left if chunk_id not in u]
+                dcg += (len(left) - len(rest)) / math.log2(rank + 1)
+                left = rest
+            best = max(best, dcg)
+        assert ev.ideal_dcg(units, k) == pytest.approx(best), (units, k)

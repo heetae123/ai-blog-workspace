@@ -226,20 +226,18 @@ def test_ivf_converged_clusters_are_nearest_centroid_and_iters_is_a_limit() -> N
 
 def test_ivf_nlist_capped_and_duplicate_points_leave_no_empty_cluster() -> None:
     assert IVFIndex.build(random_dense(5, 4, seed=0), "dot", nlist=16).nlist == 5
-    # Six copies of one vector are one cluster, whatever nlist asks for.
     index = IVFIndex.build(np.ones((6, 3), np.float32), "euclidean", nlist=3, nprobe=3)
-    assert index.nlist == 1
+    assert index.nlist == 3
     assert min(m.size for m in index.members) >= 1
     assert index.search(np.ones(3, np.float32), 4)[0].tolist() == [0, 1, 2, 3]
 
 
 @pytest.mark.parametrize("metric", ["cosine", "euclidean"])
 def test_ivf_copies_of_a_vector_are_all_found_with_one_probe(metric: str) -> None:
-    # nlist above the number of distinct vectors used to scatter the copies over clusters with
-    # equal centroids; one probe then reached a single copy.
+    # With more clusters than distinct vectors the copies are spread over clusters with equal
+    # centroids; one probe used to reach a single copy. Tied clusters are now probed together.
     matrix = np.array([[1, 0], [1, 0], [1, 0], [0, 1]], np.float32)
     index = IVFIndex.build(matrix, metric, nlist=4, nprobe=1)
-    assert index.nlist == 2
     flat = FlatIndex.build(matrix, metric)
     for row in matrix:
         assert (
@@ -293,15 +291,37 @@ def test_ivf_cosine_single_probe_finds_every_stored_vector() -> None:
     assert sorted(np.concatenate(early.members).tolist()) == list(range(len(matrix)))
 
 
-def test_ivf_equal_centroids_tie_to_the_lowest_cluster() -> None:
+def test_ivf_clusters_with_equal_centroids_are_probed_together() -> None:
     vectors = random_dense(4, 3, seed=22)
     centroids = np.tile(np.array([0.1, 0.2, 0.3]), (3, 1))
     members = [np.array([2], np.int64), np.array([0, 3], np.int64), np.array([1], np.int64)]
-    for metric in ("cosine", "euclidean"):
+    for metric in ("cosine", "euclidean", "dot"):
         index = IVFIndex(
             vectors, metric, centroids, members, nprobe=1, iters=1, seed=0, iters_run=1
         )
-        assert index.search(np.ones(3, np.float32), 4)[0].tolist() == [2]
+        found = index.search(np.ones(3, np.float32), 4)[0].tolist()
+        assert (
+            found == FlatIndex.build(vectors, metric).search(np.ones(3, np.float32), 4)[0].tolist()
+        )
+
+
+@pytest.mark.parametrize("metric", ["cosine", "euclidean"])
+def test_ivf_finds_copies_that_differ_only_in_the_last_float_digit(metric: str) -> None:
+    """Texts that are the same, embedded twice, can differ by one float32 step (LSA does this).
+    Such vectors are distinct for a cluster count but not for a distance, so they can land in
+    clusters whose centroids are equal up to rounding."""
+    rng = np.random.default_rng(3)
+    missed = 0
+    for trial in range(60):
+        base = rng.standard_normal((int(rng.integers(3, 10)), 8)).astype(np.float32)
+        near = np.nextafter(base, np.float32(np.inf))
+        matrix = np.concatenate([base, base, near])
+        index = IVFIndex.build(matrix, metric, nlist=16, nprobe=1, seed=trial)
+        for row in range(matrix.shape[0]):
+            positions, _ = index.search(matrix[row], matrix.shape[0])
+            twins = {row % base.shape[0] + i * base.shape[0] for i in range(3)}
+            missed += not twins <= set(positions.tolist())
+    assert missed == 0
 
 
 def test_ivf_single_probe_only_returns_one_cluster() -> None:

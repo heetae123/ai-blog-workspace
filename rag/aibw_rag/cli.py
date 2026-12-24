@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import threading
+import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -36,7 +38,27 @@ from .pipeline import (
 )
 
 SCOPES = ("retrieve", "rerank", "answer", "latency", "data")
-_HEADLINE = ("hit@1", "hit@5", "recall@5", "coverage@5", "ndcg@5", "mrr")
+_HEADLINE_DEPTH = 5
+
+
+def _headline(rows: Sequence[dict[str, Any]]) -> list[str]:
+    """The few retrieval metrics shown by default: ``hit@1``, then hit, recall, coverage and nDCG
+    at one depth, then ``mrr``. The depth is one that every row has, so no row shows blanks and
+    rows are compared at the same depth: 5 if possible, else the deepest shared one below 5,
+    else the shallowest shared one above."""
+    filled = [set(r) for r in rows if r]
+    if not filled:
+        return []
+    shared = set.intersection(*filled)
+    depths = sorted(int(n[4:]) for n in shared if n.startswith("hit@") and n[4:].isdigit())
+    deeper = [k for k in depths if k > 1]
+    below = [k for k in deeper if k <= _HEADLINE_DEPTH]
+    depth = below[-1] if below else (deeper[0] if deeper else None)
+    names = ["hit@1"] if "hit@1" in shared else []
+    if depth is not None:
+        names += [f"{m}@{depth}" for m in ("hit", "recall", "coverage", "ndcg")]
+    names.append("mrr")
+    return [n for n in names if n in shared]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -62,6 +84,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "inspect": _cmd_inspect,
                 "compare": _cmd_compare,
                 "verify": _cmd_verify,
+                "clean": _cmd_clean,
             }[args.command]
             return handler(args, lab, experiments_dir)
         finally:
@@ -128,9 +151,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("verify", help="re-hash the output files of a run")
     p.add_argument("run_id", type=int)
 
+    p = sub.add_parser(
+        "clean",
+        help="clear leftovers of killed runs (run it only while no other run is in progress)",
+    )
+    p.add_argument("--older-than-hours", type=float, default=24.0)
+
     p = sub.add_parser("serve", help="HTTP API (local only)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8590)
+    p.add_argument(
+        "--no-open", action="store_true", help="do not open the lab screen in the browser"
+    )
     return parser
 
 
@@ -407,6 +439,7 @@ def compare(lab: Lab, names: list[str]) -> dict[str, Any]:
     else:
         explicit = True
     found, missing = [], []
+    seen: dict[tuple[str, str, Any], list[str]] = {}
     for name in names:
         latest = lab.registry.latest_metrics(name)
         if latest is None:
@@ -418,14 +451,17 @@ def compare(lab: Lab, names: list[str]) -> dict[str, Any]:
         latest["eval_sha256"] = settings.get("eval_sha256")
         latest["corpus_sha256"] = settings.get("corpus_sha256")
         latest["code_version"] = row.get("code_version")
-        latest["stale"] = sorted(set(_replaced_inputs(lab, row.get("inputs") or {})))
+        # The package version is not part of a cache key, the stage version is: a reused run
+        # carries today's package version although nothing was recomputed.
+        latest["evaluate_version"] = str(row.get("code_version") or "").rpartition("+")[2]
+        latest["stale"] = sorted(set(_replaced_inputs(lab, row.get("inputs") or {}, seen)))
         found.append(latest)
     warnings = [
         f"{what} differ, so these numbers are not comparable: {groups}"
         for what, field in (
             ("question sets", "eval_sha256"),
             ("source files", "corpus_sha256"),
-            ("evaluation code versions", "code_version"),
+            ("evaluation code versions", "evaluate_version"),
         )
         if (groups := _groups(found, field))
     ]
@@ -438,29 +474,35 @@ def compare(lab: Lab, names: list[str]) -> dict[str, Any]:
     return {"experiments": found, "missing": missing, "warnings": warnings}
 
 
-def _replaced_inputs(lab: Lab, inputs: dict[str, Any]) -> list[str]:
+def _replaced_inputs(
+    lab: Lab, inputs: dict[str, Any], seen: dict[tuple[str, str, Any], list[str]]
+) -> list[str]:
     """Stages whose stored output no longer matches what a run recorded as its input, followed
     through the whole chain (the evaluation read the ranking, which read the embedding, ...).
 
     A forced re-run replaces an output under the same key. Experiments that were not run again
-    still hold an evaluation of the old files; this is how that is noticed.
+    still hold an evaluation of the old files; this is how that is noticed. Only manifests are
+    read (``verify`` re-hashes the files themselves). ``seen`` keeps the answer per output, as
+    experiments share most of their chain.
     """
     replaced: list[str] = []
     for meta in inputs.values():
+        if not isinstance(meta, dict):
+            continue
         stage, key = meta.get("stage"), meta.get("key")
         if not isinstance(stage, str) or not isinstance(key, str):
             continue
-        ref = ArtifactRef(stage, key, lab.store.dir_for(stage, key))
-        try:
-            manifest = ref.manifest()
-            current = ref.content_digest()
-        except (OSError, ValueError, KeyError):
-            replaced.append(stage)
-            continue
-        if meta.get("content") not in (None, current):
-            replaced.append(stage)
-            continue
-        replaced += _replaced_inputs(lab, manifest.get("inputs") or {})
+        known = (stage, key, meta.get("content"))
+        if known not in seen:
+            ref = ArtifactRef(stage, key, lab.store.dir_for(stage, key))
+            try:
+                manifest = ref.manifest()
+                if meta.get("content") not in (None, ref.content_digest()):
+                    raise ValueError("replaced")
+                seen[known] = _replaced_inputs(lab, manifest.get("inputs") or {}, seen)
+            except Exception:  # missing, unreadable, malformed or different: not what was read
+                seen[known] = [stage]
+        replaced += seen[known]
     return replaced
 
 
@@ -468,7 +510,10 @@ def _groups(found: list[dict[str, Any]], field: str) -> str:
     """Experiments grouped by ``field`` when they do not all share one value, else ''."""
     by_value: dict[str, list[str]] = {}
     for entry in found:
-        by_value.setdefault(str(entry[field]), []).append(entry["experiment"])
+        value = entry[field]
+        by_value.setdefault("not recorded" if value is None else str(value), []).append(
+            entry["experiment"]
+        )
     if len(by_value) < 2:
         return ""
     # Digests are shortened for display only; grouping uses the whole value.
@@ -487,8 +532,7 @@ def _metric_names(table: dict[str, Any], scope: str, *, everything: bool) -> lis
     names = list(seen)
     if everything or scope not in ("retrieve", "rerank"):
         return names
-    headline = [n for n in _HEADLINE if n in seen]
-    return headline or names
+    return _headline([e["metrics"].get(scope, {}) for e in table["experiments"]]) or names
 
 
 def _cmd_verify(args: argparse.Namespace, lab: Lab, experiments_dir: Path) -> int:
@@ -503,6 +547,15 @@ def _cmd_verify(args: argparse.Namespace, lab: Lab, experiments_dir: Path) -> in
             print(f"  - {p}")
         return 1
     print(f"run {args.run_id}: output intact ({run['artifact_dir']})")
+    return 0
+
+
+def _cmd_clean(args: argparse.Namespace, lab: Lab, experiments_dir: Path) -> int:
+    counts = lab.store.sweep(max(0.0, args.older_than_hours) * 3600)
+    print(
+        f"removed {counts['removed']} leftover working folder(s), "
+        f"restored {counts['restored']} output(s) whose replacement never arrived"
+    )
     return 0
 
 
@@ -521,8 +574,23 @@ def _cmd_serve(args: argparse.Namespace, data_dir: Path, experiments_dir: Path) 
             "to the network",
             file=sys.stderr,
         )
+    host = f"[{args.host}]" if ":" in args.host else args.host
+    url = f"http://{host}:{args.port}/"
+    print(f"lab screen: {url}  (stop with Ctrl+C)")
+    if not args.no_open:
+        # Shortly after the server is up; a failure to open a browser must not stop the server.
+        opener = threading.Timer(1.0, _open_browser, [url])
+        opener.daemon = True
+        opener.start()
     uvicorn.run(create_app(data_dir, experiments_dir), host=args.host, port=args.port)
     return 0
+
+
+def _open_browser(url: str) -> None:
+    try:
+        webbrowser.open(url)
+    except Exception:  # no browser, headless machine: the printed address is enough
+        pass
 
 
 # -- small helpers -------------------------------------------------------------------------------
@@ -549,9 +617,12 @@ def _print_metrics(metrics: dict[str, dict[str, float]]) -> None:
     for scope in ("retrieve", "rerank"):
         values = metrics.get(scope)
         if values:
-            rows.append([scope, *[_fmt(values.get(n)) for n in _HEADLINE]])
+            rows.append((scope, values))
     if rows:
-        _print_table(["scope", *_HEADLINE], rows)
+        names = _headline([values for _, values in rows])
+        _print_table(
+            ["scope", *names], [[scope, *[_fmt(v.get(n)) for n in names]] for scope, v in rows]
+        )
     answer = metrics.get("answer")
     if answer:
         print("answer: " + "  ".join(f"{k}={_fmt(v)}" for k, v in answer.items()))

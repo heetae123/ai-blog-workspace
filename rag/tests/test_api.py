@@ -181,3 +181,29 @@ def test_ask_does_not_answer_from_outputs_that_were_replaced(
     # Building again from the new chunks makes it answer again.
     assert client.post("/experiments/mini/run", json={"until": "index"}).status_code == 200
     assert client.post("/experiments/mini/ask", json=ask).status_code == 200
+
+
+def test_unexpected_errors_and_odd_requests_keep_the_error_shape(mini: Mini) -> None:
+    with TestClient(
+        create_app(mini.data_dir, mini.experiments_dir), raise_server_exceptions=False
+    ) as quiet:
+        huge = quiet.get("/runs/9223372036854775808")  # beyond a SQLite row id
+        assert huge.status_code == 422 and huge.json()["error"]["code"] == "INVALID_REQUEST"
+        odd = quiet.get("/health", headers={"Origin": "http://[::1"})  # not a URL
+        assert odd.status_code == 403 and odd.json()["error"]["code"] == "FORBIDDEN_ORIGIN"
+        big = quiet.post(
+            "/experiments/mini/ask",
+            content=b'{"query": "' + b"x" * (1024 * 1024) + b'"}',
+            headers={"Content-Type": "application/json"},
+        )
+        assert big.status_code == 413 and big.json()["error"]["code"] == "TOO_LARGE"
+
+        assert quiet.post("/experiments/mini/run", json={"until": "index"}).status_code == 200
+        first = quiet.post("/experiments/mini/ask", json={"query": QA[0]["query"]})
+        key = first.json()["artifacts"]["index:bm25"]
+        manifest = Lab(mini.data_dir).store.dir_for("index", key) / "manifest.json"
+        manifest.write_text("[]", encoding="utf-8")  # valid JSON of the wrong shape
+        broken = quiet.post("/experiments/mini/ask", json={"query": QA[0]["query"]})
+        assert broken.status_code == 409 and broken.json()["error"]["code"] == "DATA_PROBLEM"
+        compared = quiet.get("/compare")
+        assert compared.status_code == 200

@@ -62,7 +62,7 @@ from ..core.stage import StageContext
 from ..core.textutil import collapse_whitespace, split_sentences
 from ..core.tokenize import Tokenizer, normalize_tokenizer_config
 
-VERSION = "2"  # 2: unit-level nDCG/recall, groups, all occurrences, coverage@k, depths
+VERSION = "3"  # 3: exact ideal ranking for nDCG, nested evidence refused; 2: unit-level metrics
 
 _SETTINGS = {"ks", "min_overlap", "groundedness_threshold", "tokenizer"}
 _MARKER = re.compile(r"\[(\d+)\]")
@@ -116,36 +116,20 @@ def precision_at_k(ranked: Sequence[str], relevant: Collection[str], k: int) -> 
     return sum(1 for c in ranked[:k] if c in relevant) / k
 
 
+_EXACT_IDEAL_UNITS = 12  # up to this many units the ideal ranking is found exactly
+
+
 def ndcg_at_k(ranked: Sequence[str], unit_chunk_sets: Sequence[Collection[str]], k: int) -> float:
     """``nDCG@k = DCG@k / IDCG@k`` over units.
 
     ``DCG@k = sum_{i=1..k} gain_i / log2(i + 1)`` where ``gain_i`` = number of units the chunk at
     rank ``i`` is relevant to and that no earlier rank found (a second chunk holding an evidence
-    that was already found gains nothing);
-    ``IDCG@k`` is the DCG of an ideal ranking built greedily from the chunks that exist: at each
-    rank take the chunk that finds the most units not found yet (a unit no chunk holds counts as
-    one rank of its own, so it still lowers the score). When no chunk holds two units this is
-    the usual ``sum_{i=1..min(k, U)} 1 / log2(i + 1)``. ``nDCG@k = min(1, DCG@k / IDCG@k)``; the
-    cap only guards against the rare case where greedy is not the best possible order.
+    that was already found gains nothing).
+    ``IDCG@k`` is the DCG of the best ranking the existing chunks allow (:func:`ideal_dcg`). When
+    no chunk holds two units this is the usual ``sum_{i=1..min(k, U)} 1 / log2(i + 1)``.
     0 when there are no units.
     """
-    open_units = [set(chunks) for chunks in unit_chunk_sets]
-    ideal = 0.0
-    for i in range(1, k + 1):
-        if not open_units:
-            break
-        counts: dict[str, int] = {}
-        for chunks in open_units:
-            for chunk_id in chunks:
-                counts[chunk_id] = counts.get(chunk_id, 0) + 1
-        if counts:
-            best = min(counts, key=lambda c: (-counts[c], c))
-            gain = counts[best]
-            open_units = [chunks for chunks in open_units if best not in chunks]
-        else:  # only units that no chunk holds are left
-            gain = 1
-            open_units = open_units[1:]
-        ideal += gain / math.log2(i + 1)
+    ideal = ideal_dcg(unit_chunk_sets, k)
     if ideal == 0:
         return 0.0
     remaining = list(unit_chunk_sets)
@@ -154,7 +138,59 @@ def ndcg_at_k(ranked: Sequence[str], unit_chunk_sets: Sequence[Collection[str]],
         left = [chunks for chunks in remaining if chunk_id not in chunks]
         dcg += (len(remaining) - len(left)) / math.log2(i + 1)
         remaining = left
-    return min(1.0, dcg / ideal)
+    return min(1.0, dcg / ideal)  # the cap matters only beyond _EXACT_IDEAL_UNITS
+
+
+def ideal_dcg(unit_chunk_sets: Sequence[Collection[str]], k: int) -> float:
+    """DCG of the best possible ranking of the chunks that exist.
+
+    A unit that no chunk holds counts as a rank of its own, so it still lowers the score. With at
+    most ``_EXACT_IDEAL_UNITS`` units the best order is found exactly, by trying every set of
+    found units rank by rank; taking the chunk with the most new units at each rank is not always
+    best (two chunks with fewer units each can cover more by rank 2). Beyond that the greedy
+    order is used, with ties decided by chunk id so the result does not depend on set order.
+    """
+    n = len(unit_chunk_sets)
+    covers: dict[str, int] = {}  # chunk id -> bit set of the units it holds
+    orphans: list[int] = []
+    for bit, chunks in enumerate(unit_chunk_sets):
+        if not chunks:
+            orphans.append(1 << bit)
+        for chunk_id in chunks:
+            covers[chunk_id] = covers.get(chunk_id, 0) | (1 << bit)
+    steps = min(k, n)
+    if n <= _EXACT_IDEAL_UNITS:
+        moves = sorted({*covers.values(), *orphans})
+        best = {0: 0.0}
+        top = 0.0
+        for rank in range(1, steps + 1):
+            discount = 1.0 / math.log2(rank + 1)
+            following: dict[int, float] = {}
+            for found, value in best.items():
+                for move in moves:
+                    both = found | move
+                    if both != found:
+                        gained = value + (both.bit_count() - found.bit_count()) * discount
+                        if gained > following.get(both, -1.0):
+                            following[both] = gained
+            if not following:
+                break
+            best = following
+            top = max(top, *following.values())
+        return top
+    found, total = 0, 0.0
+    candidates = sorted(covers.items(), key=lambda item: (len(item[0]), item[0]))
+    candidates += [(f"\x00{i}", mask) for i, mask in enumerate(orphans)]
+    for rank in range(1, steps + 1):
+        gain, pick = max(
+            (((mask | found).bit_count() - found.bit_count(), -position), mask)
+            for position, (_, mask) in enumerate(candidates)
+        )
+        if gain[0] == 0:
+            break
+        total += gain[0] / math.log2(rank + 1)
+        found |= pick
+    return total
 
 
 def covered_share(start: int, end: int, intervals: Iterable[tuple[int, int]]) -> float:
@@ -390,16 +426,28 @@ def resolve_evidence(
                 if any(is_relevant(start, end, c, min_overlap) for start, end in spans)
             )
             found.append(ResolvedEvidence(evidence, document.doc_id, tuple(spans), relevant))
-        seen: dict[tuple[str, tuple[int, int]], int] = {}
-        for unit, members in enumerate(group_units(found)):
-            for member in members:
-                for span in member.spans:
-                    if seen.setdefault((member.doc_id, span), unit) != unit:
-                        failures.append(
-                            f'{item.id}: {member.evidence.source_path}: "'
-                            f'{member.evidence.quote[:60]}" (the same passage is listed as two '
-                            "separate evidences; remove one or give both the same group)"
-                        )
+        # One passage must not count as two things to find: an evidence whose every occurrence
+        # lies inside the passages of another unit is found whenever that unit is.
+        placed = [
+            (unit, member) for unit, members in enumerate(group_units(found)) for member in members
+        ]
+        for unit, member in placed:
+            others = [
+                (m.doc_id, start, end)
+                for other, m in placed
+                if other != unit
+                for start, end in m.spans
+            ]
+            if all(
+                any(doc == member.doc_id and s <= start and end <= e for doc, s, e in others)
+                for start, end in member.spans
+            ):
+                failures.append(
+                    f'{item.id}: {member.evidence.source_path}: "{member.evidence.quote[:60]}" '
+                    "(this passage is part of another evidence of the question, so it would be "
+                    "counted twice; remove one or give both the same group)"
+                )
+    failures = list(dict.fromkeys(failures))
     if failures:
         raise DataError(
             f"{len(failures)} evidence problem(s); fix the evaluation file or "

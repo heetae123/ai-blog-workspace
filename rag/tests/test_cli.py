@@ -146,3 +146,29 @@ def test_unknown_experiment_and_bad_name(mini: Mini, capsys: pytest.CaptureFixtu
     assert main(_cli(mini, "run", "../../etc/passwd")) == 2
     assert "neither an experiment file nor a valid experiment name" in capsys.readouterr().err
     assert not mini.data_dir.joinpath("artifacts", "parse").exists()
+
+
+def test_serve_opens_the_lab_screen_unless_told_not_to(
+    mini: Mini, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import time
+
+    import uvicorn
+
+    opened: list[str] = []
+    served: list[tuple[str, int]] = []
+
+    def fake_run(app: object, host: str, port: int) -> None:
+        served.append((host, port))
+        time.sleep(1.5)  # the browser is opened shortly after the server starts
+
+    monkeypatch.setattr(uvicorn, "run", fake_run)
+    monkeypatch.setattr("aibw_rag.cli.webbrowser.open", lambda url: opened.append(url))
+    base = ["--data-dir", str(mini.data_dir), "--experiments-dir", str(mini.experiments_dir)]
+
+    assert main([*base, "serve", "--port", "8599"]) == 0
+    assert opened == ["http://127.0.0.1:8599/"] and served == [("127.0.0.1", 8599)]
+    assert "http://127.0.0.1:8599/" in capsys.readouterr().out
+
+    assert main([*base, "serve", "--port", "8599", "--no-open"]) == 0
+    assert opened == ["http://127.0.0.1:8599/"]  # not opened a second time
