@@ -3,6 +3,11 @@
 # Extra arguments go to "aibw-rag serve", for example --no-open --port 8791.
 set -eu
 cd "$(dirname "$0")"
+# Nothing is created or removed unless this is the lab's own folder.
+if [ ! -f pyproject.toml ] || [ ! -f aibw_rag/cli.py ]; then
+    echo "실험실 폴더를 열지 못했습니다. 이 파일을 rag 폴더 안에 둔 채로 다시 실행해 주세요."
+    exit 1
+fi
 
 find_venv_python() {
     PY=.venv/bin/python

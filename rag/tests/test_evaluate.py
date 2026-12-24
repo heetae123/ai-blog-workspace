@@ -799,3 +799,14 @@ def test_ideal_dcg_matches_exhaustive_search():
                 left = rest
             best = max(best, dcg)
         assert ev.ideal_dcg(units, k) == pytest.approx(best), (units, k)
+
+
+def test_a_quote_typed_in_decomposed_hangul_is_found():
+    import unicodedata
+
+    d = doc("d", "d.md", "커피는 높은 압력으로 추출한다.")
+    quote = unicodedata.normalize("NFD", "높은 압력")
+    assert quote != "높은 압력"
+    item = EvalItem("q", "?", (Evidence("d.md", quote),))
+    found = ev.resolve_evidence([item], [d], [chunk(d, 0, 0, len(d.text))], 0.5)["q"]
+    assert d.text[slice(*found[0].spans[0])] == "높은 압력"

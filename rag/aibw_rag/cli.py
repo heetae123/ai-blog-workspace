@@ -638,16 +638,30 @@ def _port_occupant(url: str, host: str, port: int) -> str | None:
             return None
         except OSError:
             pass
-    try:
-        # A local address only; no proxy is asked.
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(url + "health", timeout=2) as response:
-            answer = json.loads(response.read(4096))
-        if isinstance(answer, dict) and answer.get("app") == "aibw-rag":
-            return "lab"
-    except (OSError, ValueError):
-        pass
-    return "other"
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+            return None  # an answer that points elsewhere is not the lab
+
+    found: list[str] = []
+
+    def ask() -> None:
+        try:
+            # A local address only; no proxy is asked.
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+            with opener.open(url + "health", timeout=2) as response:
+                answer = json.loads(response.read(4096))
+            if isinstance(answer, dict) and answer.get("app") == "aibw-rag":
+                found.append("lab")
+        except Exception:  # whatever holds the port does not speak like the lab
+            pass
+
+    # Whatever holds the port may answer with anything, or a byte at a time: wait a few seconds
+    # in all, not per read.
+    asking = threading.Thread(target=ask, daemon=True)
+    asking.start()
+    asking.join(4)
+    return "lab" if found else "other"
 
 
 def _open_browser(url: str) -> None:

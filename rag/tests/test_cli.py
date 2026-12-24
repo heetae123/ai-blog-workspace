@@ -226,3 +226,43 @@ def test_serve_started_twice_shows_the_running_lab_instead_of_failing(
         assert main([*base, "serve", "--port", str(taken)]) == 2
     assert len(opened) == 1 and ran == []
     assert "다른 프로그램" in capsys.readouterr().err
+
+    # Occupants that answer, but not like a lab: no crash, no long wait, never taken for a lab.
+    def occupant(reply: bytes, drip: float = 0.0) -> tuple[socket.socket, int]:
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(4)
+
+        def serve() -> None:
+            while True:
+                try:
+                    conn, _ = listener.accept()
+                except OSError:
+                    return
+                try:
+                    for i in range(len(reply)) if drip else [None]:
+                        conn.sendall(reply[i : i + 1] if drip else reply)
+                        time.sleep(drip)
+                except OSError:
+                    pass
+                finally:
+                    conn.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        return listener, listener.getsockname()[1]
+
+    elsewhere = f"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port}/health\r\n\r\n"
+    for reply, drip in (
+        (b"SSH-2.0-OpenSSH_9.5\r\n", 0.0),
+        (b"HTTP/1.1 abc OK\r\n\r\n", 0.0),
+        (elsewhere.encode(), 0.0),
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 400\r\n\r\n" + b"x" * 400, 0.3),
+    ):
+        listener, taken = occupant(reply, drip)
+        started = time.perf_counter()
+        try:
+            assert main([*base, "serve", "--port", str(taken)]) == 2, reply
+        finally:
+            listener.close()
+        assert time.perf_counter() - started < 8
+    assert len(opened) == 1 and ran == []

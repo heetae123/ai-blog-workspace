@@ -18,7 +18,7 @@ from httpx2 import Response
 from aibw_rag import studio
 from aibw_rag.api import create_app
 
-from .conftest import CORPUS, Mini
+from .conftest import CORPUS, LOCAL, Mini
 
 COFFEE = "# 커피\n\n## 추출\n\n에스프레소는 높은 압력으로 짧은 시간에 커피를 추출한다.\n"
 GARDEN = "# 화분\n\n## 물 주기\n\n선인장은 흙이 완전히 마른 뒤에 물을 주어야 뿌리가 썩지 않는다.\n"
@@ -27,7 +27,7 @@ GARDEN_NAME = "화분.md"
 
 
 def make_client(mini: Mini, examples: Path | None) -> TestClient:
-    return TestClient(create_app(mini.data_dir, mini.experiments_dir, examples))
+    return TestClient(create_app(mini.data_dir, mini.experiments_dir, examples), base_url=LOCAL)
 
 
 @pytest.fixture
@@ -233,11 +233,11 @@ def test_settings_are_stored(mini: Mini, examples: Path) -> None:
 
 def test_the_default_example_folder_is_next_to_the_experiments(mini: Mini) -> None:
     folder = mini.root / "corpus"  # experiments_dir.parent / "corpus"
-    with TestClient(create_app(mini.data_dir, mini.experiments_dir)) as none:
+    with TestClient(create_app(mini.data_dir, mini.experiments_dir), base_url=LOCAL) as none:
         assert state(none)["example"] == {"available": False, "n_files": 0}
     folder.mkdir()
     (folder / "note.md").write_text(COFFEE, encoding="utf-8")
-    with TestClient(create_app(mini.data_dir, mini.experiments_dir)) as found:
+    with TestClient(create_app(mini.data_dir, mini.experiments_dir), base_url=LOCAL) as found:
         assert state(found)["example"] == {"available": True, "n_files": 1}
 
 
@@ -479,6 +479,37 @@ def test_a_stale_tab_is_told_instead_of_answered(client: TestClient, stale: dict
     assert client.post("/studio/ask", json={"query": "재현율", **current}).status_code == 200
     assert client.post("/studio/prepare").status_code == 200  # no body still works
     assert client.post("/studio/prepare", json={}).status_code == 200
+
+
+def test_a_tab_showing_other_files_is_told_instead_of_answered(mine: TestClient) -> None:
+    """Two windows on "내 자료": the other one removed a file and added another. The first still
+    lists the old files; its question must not be answered from the new ones."""
+    put(mine, COFFEE_NAME, COFFEE)
+    shown = mine.post("/studio/prepare").json()["state"]
+    seen = {"source": "mine", "method": "keyword", "revision": shown["revision"]}
+    assert shown["status"] == "ready"
+    assert mine.post("/studio/ask", json={"query": "에스프레소", **seen}).status_code == 200
+    assert state(mine)["revision"] == shown["revision"]  # asking and reading change nothing
+
+    mine.delete(f"/studio/files/{quote(COFFEE_NAME)}")  # the other window
+    put(mine, GARDEN_NAME, GARDEN)
+    now = mine.post("/studio/prepare").json()["state"]
+    assert now["status"] == "ready" and now["revision"] != shown["revision"]
+
+    stale = mine.post("/studio/ask", json={"query": "선인장", **seen})
+    assert refused(stale, 409, "CHANGED") == CHANGED
+    assert refused(mine.post("/studio/prepare", json=seen), 409, "CHANGED") == CHANGED
+    fresh = {**seen, "revision": now["revision"]}
+    answered = mine.post("/studio/ask", json={"query": "선인장", **fresh}).json()
+    assert answered["evidence"][0]["file"] == GARDEN_NAME
+
+    # A file replaced by one of the same length is another revision too.
+    put(mine, GARDEN_NAME, GARDEN.replace("선인장", "다육이"))
+    assert state(mine)["revision"] != now["revision"]
+    assert refused(mine.post("/studio/ask", json={"query": "선인장", **fresh}), 409, "CHANGED")
+    # Preparing does not change what is shown, only whether it can be asked.
+    before = state(mine)["revision"]
+    assert mine.post("/studio/prepare").json()["state"]["revision"] == before
 
 
 @pytest.mark.parametrize("body", [{"source": "web"}, {"top_k": 3}])

@@ -491,6 +491,9 @@ def test_empty_html_heading_does_not_claim_the_next_block() -> None:
         " *a",
         '{"a_b": "x\\n\\"y\\"", "c": [1, "*d"]}, ',
         '\\" <!-- ',
+        "<!-- x --> ",
+        "<!--> ",
+        "`c` <!-- x --> ",
     ],
 )
 def test_long_single_line_is_fast(unit: str) -> None:

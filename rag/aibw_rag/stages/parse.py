@@ -291,6 +291,10 @@ def _remove_comments(
     out: list[str] = []
     pos = 0
     start = -1
+    # The next code span or escape at or after ``pos``; searched again only once passed, so a
+    # line of many comments is read once instead of once per comment.
+    code: re.Match[str] | None = None
+    more_code = True
     while pos < len(line):
         if in_comment:
             end = line.find("-->", pos)
@@ -302,8 +306,10 @@ def _remove_comments(
             start = line.find("<!--", pos)
             if start < 0:
                 start = len(line)
-        code = _CODE_OR_ESCAPE.search(line, pos)
-        if code is not None and code.start() < start:
+        if more_code and (code is None or code.start() < pos):
+            code = _CODE_OR_ESCAPE.search(line, pos)
+            more_code = code is not None
+        if code is not None and pos <= code.start() < start:
             out.append(line[pos : code.end()])
             pos = code.end()
             continue

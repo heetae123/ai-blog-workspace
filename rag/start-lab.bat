@@ -3,7 +3,12 @@ chcp 65001 >nul
 rem Starts the RAG lab. The first run creates .venv and installs what it needs.
 rem Extra arguments go to "aibw-rag serve", for example --no-open --port 8791.
 rem Keep this file UTF-8 without BOM with CRLF lines. Korean text only on plain echo lines.
-cd /d "%~dp0"
+rem pushd, not cd: it also works when the file is started from a network path. If the folder
+rem cannot be entered, or is not the lab's, nothing is created or removed anywhere else.
+pushd "%~dp0" 2>nul
+if errorlevel 1 goto wrong_folder
+if not exist "pyproject.toml" goto wrong_folder
+if not exist "aibw_rag\cli.py" goto wrong_folder
 
 rem .lab-installed is written only after a successful install. A .venv without it is kept only
 rem when everything the lab needs can be imported; otherwise it is half made and is rebuilt.
@@ -45,6 +50,12 @@ rem -1073741510 is Ctrl+C, the normal way to stop.
 if "%CODE%"=="0" exit /b 0
 if "%CODE%"=="-1073741510" exit /b 0
 echo 실험실이 오류로 멈췄습니다. 위에 나온 내용을 확인해 주세요.
+pause
+exit /b 1
+
+:wrong_folder
+echo 실험실 폴더를 열지 못했습니다.
+echo 이 파일을 rag 폴더 안에 둔 채로 다시 실행해 주세요.
 pause
 exit /b 1
 

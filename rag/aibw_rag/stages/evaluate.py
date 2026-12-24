@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -411,7 +412,8 @@ def resolve_evidence(
             if document.doc_id not in collapsed:
                 collapsed[document.doc_id] = collapse_whitespace(document.text)
             text, offsets = collapsed[document.doc_id]
-            quote = collapse_whitespace(evidence.quote)[0]
+            # The parsed text is NFC; a quote typed on macOS may arrive decomposed.
+            quote = collapse_whitespace(unicodedata.normalize("NFC", evidence.quote))[0]
             spans: list[tuple[int, int]] = []
             at = text.find(quote) if quote else -1
             while at >= 0:

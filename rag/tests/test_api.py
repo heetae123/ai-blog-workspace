@@ -11,12 +11,12 @@ from fastapi.testclient import TestClient
 from aibw_rag.api import create_app
 from aibw_rag.core.stage import Lab
 
-from .conftest import QA, Mini
+from .conftest import LOCAL, QA, Mini
 
 
 @pytest.fixture
 def client(mini: Mini) -> Iterator[TestClient]:
-    with TestClient(create_app(mini.data_dir, mini.experiments_dir)) as c:
+    with TestClient(create_app(mini.data_dir, mini.experiments_dir), base_url=LOCAL) as c:
         yield c
 
 
@@ -158,8 +158,33 @@ def test_requests_from_other_sites_are_refused(client: TestClient) -> None:
 def test_this_machine_under_its_other_names_and_cross_site_fetches(client: TestClient) -> None:
     for host in ("[::1]", "[::1]:8590", "Localhost:8590", "localhost.:8590", "127.0.0.1"):
         assert client.get("/runs", headers={"Host": host}).status_code == 200, host
-    for host in ("localhost.evil.example", "127.0.0.1.evil.example:8590", "[::2]", ""):
+    for host in (
+        "localhost.evil.example",
+        "127.0.0.1.evil.example:8590",
+        "[::2]",
+        "",
+        "testserver",  # the test client's default name is not this machine
+        # Values no browser sends; no reading of them may decide who is local.
+        "[::1]evil.example",
+        "localhost#.evil.example",
+        "localhost:evil.example",
+        "evil.example@127.0.0.1",
+        "localhost:8590:1",
+        "local host",
+    ):
         assert client.get("/runs", headers={"Host": host}).status_code == 403, host
+    for origin in (
+        "http://evil.example\\@localhost",
+        "x://localhost",
+        "http://localhost@evil.example",
+        "http://evil.example#@localhost",
+        "localhost",
+        "null",
+    ):
+        refused = client.get("/runs", headers={"Origin": origin})
+        assert refused.status_code == 403, origin
+    for origin in ("http://localhost:5173", "https://LOCALHOST", "http://[::1]:8590"):
+        assert client.get("/runs", headers={"Origin": origin}).status_code == 200, origin
     # A request that names its origin only through the fetch metadata.
     crossed = client.post(
         "/experiments/mini/run", json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -207,7 +232,9 @@ def test_ask_does_not_answer_from_outputs_that_were_replaced(
 
 def test_unexpected_errors_and_odd_requests_keep_the_error_shape(mini: Mini) -> None:
     with TestClient(
-        create_app(mini.data_dir, mini.experiments_dir), raise_server_exceptions=False
+        create_app(mini.data_dir, mini.experiments_dir),
+        base_url=LOCAL,
+        raise_server_exceptions=False,
     ) as quiet:
         huge = quiet.get("/runs/9223372036854775808")  # beyond a SQLite row id
         assert huge.status_code == 422 and huge.json()["error"]["code"] == "INVALID_REQUEST"

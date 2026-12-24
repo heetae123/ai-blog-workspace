@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+LOCAL = "http://localhost"  # the API answers only under the names of this machine
+
 CORPUS = {
     "bm25.md": (
         "# BM25\n\n## 길이 정규화\n\n"

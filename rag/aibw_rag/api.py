@@ -16,11 +16,11 @@ The blog service (A) does not call this API; integration is a later, separate st
 
 from __future__ import annotations
 
+import re
 import threading
 from collections import OrderedDict
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Query, Request
 from fastapi import Path as PathParam
@@ -36,24 +36,29 @@ from .core.errors import ConfigError, DataError, RagError
 from .core.stage import Lab
 from .pipeline import STAGES, QuerySession, build_plan, experiment_fingerprint, run_experiment
 
-_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_HOST = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?")
 _MAX_SESSIONS = 4
 _MAX_BODY_BYTES = 1024 * 1024  # every JSON body of this API is small
 _UPLOAD_PREFIX = "/studio/files/"
 RunId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]  # SQLite row ids
 
 
-def _origin_host(origin: str) -> str:
-    try:
-        return (urlsplit(origin).hostname or "").rstrip(".")
-    except ValueError:  # not a URL at all
-        return ""
-
-
 def _request_host(header: str) -> str:
     """Host name of a ``Host`` header: lower case, without port, brackets or a final dot
-    (``[::1]``, ``Localhost:8590`` and ``localhost.:8590`` are this machine too)."""
-    return _origin_host("//" + header.strip())
+    (``[::1]``, ``Localhost:8590`` and ``localhost.:8590`` are this machine too). Anything that
+    is not plainly ``name`` or ``name:port`` gives '' and is refused, so that no reading of an
+    odd value ("evil.example@127.0.0.1", "localhost#.evil.example") decides who is local."""
+    match = _HOST.fullmatch(header.strip())
+    return match[1].strip("[]").lower().rstrip(".") if match else ""
+
+
+def _origin_host(origin: str) -> str:
+    """Host name of an ``Origin`` header (``scheme://host[:port]``, nothing else)."""
+    scheme, separator, rest = origin.strip().partition("://")
+    if not separator or scheme.lower() not in ("http", "https"):
+        return ""
+    return _request_host(rest)
 
 
 class RunRequest(BaseModel):

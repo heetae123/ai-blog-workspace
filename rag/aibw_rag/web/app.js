@@ -44,7 +44,7 @@ const TEXT = {
   prepareHint: "자료를 읽고, 질문에 맞는 글을 빨리 찾을 수 있게 정리합니다.",
   preparing: "준비 중입니다… 자료가 많으면 몇 분 걸릴 수 있습니다.",
   prepared: (docs, chunks) => `자료 ${docs}개를 ${chunks}조각으로 나눠 정리했습니다. 이제 질문할 수 있습니다.`,
-  changed: "자료나 방법이 바뀌었습니다. 다시 준비해 주세요.",
+  changed: "자료나 검색 방법이 바뀌었습니다. ‘준비하기’를 눌러 주세요.",
   skipped: (names) => {
     const rest = names.length > 3 ? ` 외 ${names.length - 3}개` : "";
     return `글이 없어서 빠진 파일: ${names.slice(0, 3).join(", ")}${rest}`;
@@ -74,6 +74,7 @@ const TEXT = {
   noEvidence: "질문과 맞는 내용을 자료에서 찾지 못했습니다",
   rephrase: "다른 낱말로 바꾸거나 더 구체적으로 물어보세요.",
   evidenceTitle: "근거",
+  evidenceWeak: "낱말이 조금 겹치는 글 (질문과 맞지 않을 수 있습니다)",
   cited: "위 문장의 출처",
   sourceOf: (file, section) => (section ? `${file} › ${section}` : file),
   more: "더 보기",
@@ -573,7 +574,12 @@ async function addDropped(files) {
 }
 
 // What this window is showing, so that the lab can tell when another window changed it.
-const shown = () => ({ source: ui.state.source, method: ui.state.method });
+// What this window shows; the server refuses the request if it has something else by now.
+const shown = () => ({
+  source: ui.state.source,
+  method: ui.state.method,
+  revision: ui.state.revision,
+});
 
 async function prepare() {
   if (isOff($("prepare"))) return;
@@ -643,6 +649,8 @@ function showResult({ answer, evidence }) {
   setText("answer-note", answered ? TEXT.answerNote : TEXT.rephrase);
   $("answer").hidden = false;
   $("evidence").hidden = !found;
+  // Without a sentence to show, the passages matched only weakly: do not call them evidence.
+  setText("evidence-title", answered ? TEXT.evidenceTitle : TEXT.evidenceWeak);
   $("evidence-list").replaceChildren(...evidence.map(evidenceItem));
   fitPassages();
   // On a narrow screen the answer would otherwise appear below the fold.

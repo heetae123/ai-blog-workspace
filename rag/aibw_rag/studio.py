@@ -47,6 +47,7 @@ from starlette.requests import ClientDisconnect
 from .core.artifacts import ArtifactRef
 from .core.config import ExperimentConfig, load_experiment
 from .core.errors import ArtifactError, RagError
+from .core.hashing import digest
 from .core.models import DOCUMENTS_FILE, read_jsonl
 from .core.stage import Lab
 from .pipeline import (
@@ -190,11 +191,14 @@ class SettingsRequest(BaseModel):
     method: Method | None = None
 
 
-class StudioAskRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class PrepareRequest(SettingsRequest):
+    # What the page shows (``revision`` of the state it rendered), so that a page left behind by
+    # a change made in another window is told instead of served.
+    revision: str | None = Field(default=None, max_length=64)
+
+
+class StudioAskRequest(PrepareRequest):
     query: str = Field(min_length=1, max_length=2000)
-    source: Source | None = None
-    method: Method | None = None
 
 
 def check_name(raw: str) -> str:
@@ -240,15 +244,13 @@ def _retry_in_use(action: Callable[[], None]) -> None:
     action()
 
 
-def _check_unchanged(current: tuple[str, str], source: str | None, method: str | None) -> None:
-    """Refuse a request of a page that still shows another source or method."""
-    if source not in (None, current[0]) or method not in (None, current[1]):
-        raise StudioError(
-            409,
-            "CHANGED",
-            "다른 창에서 자료나 검색 방법이 바뀌었습니다. "
-            "화면을 지금 상태에 맞췄으니 이어서 진행해 주세요.",
-        )
+def _changed() -> StudioError:
+    return StudioError(
+        409,
+        "CHANGED",
+        "다른 창에서 자료나 검색 방법이 바뀌었습니다. "
+        "화면을 지금 상태에 맞췄으니 이어서 진행해 주세요.",
+    )
 
 
 def _too_large() -> StudioError:
@@ -433,6 +435,25 @@ class _Studio:
                         del self._digests[path]
         return sources
 
+    def revision(self, source: str, method: str) -> str:
+        """Names what a page shows: the source, the method and the content of every file.
+        Readiness is not part of it, so preparing does not change it."""
+        try:
+            sources = self._scan(self.experiment(source, method))
+        except (RagError, OSError):  # no files yet
+            sources = []
+        return digest({"source": source, "method": method, "sources": sources})[:32]
+
+    def check_unchanged(self, request: PrepareRequest) -> tuple[str, str]:
+        """The current source and method; refuses a request of a page that shows another
+        source, method or set of files than the server has now."""
+        source, method = self.settings()
+        if request.source not in (None, source) or request.method not in (None, method):
+            raise _changed()
+        if request.revision not in (None, self.revision(source, method)):
+            raise _changed()
+        return source, method
+
     def open(self, source: str, method: str) -> _Opened | None:
         """The stored index of the current files, or ``None`` when it must be prepared first.
         Same caching as ``/experiments/{name}/ask``: stale sessions are dropped."""
@@ -507,6 +528,7 @@ class _Studio:
                 "extensions": list(EXTENSIONS),
             },
             "status": status,
+            "revision": self.revision(source, method),
         }
         if opened is not None:
             state["prepared"] = {
@@ -516,13 +538,11 @@ class _Studio:
             }
         return state
 
-    def prepare(self, expected: SettingsRequest | None = None) -> dict[str, Any]:
+    def prepare(self, expected: PrepareRequest | None = None) -> dict[str, Any]:
         if not self.run_lock.acquire(blocking=False):
             raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
         try:
-            source, method = self.settings()
-            if expected is not None:
-                _check_unchanged((source, method), expected.source, expected.method)
+            source, method = self.check_unchanged(expected or PrepareRequest())
             names = (
                 self.example_files()
                 if source == "example"
@@ -573,8 +593,7 @@ class _Studio:
         query = request.query
         if not query.strip():
             raise StudioError(422, "INVALID_REQUEST", "질문을 입력해 주세요.")
-        source, method = self.settings()
-        _check_unchanged((source, method), request.source, request.method)
+        source, method = self.check_unchanged(request)
         opened = None
         if source != "mine" or self.library_files():
             opened = self.open(source, method)
@@ -803,7 +822,7 @@ def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path 
         return studio.state()
 
     @router.post("/studio/prepare")
-    def prepare(body: SettingsRequest | None = None) -> dict[str, Any]:
+    def prepare(body: PrepareRequest | None = None) -> dict[str, Any]:
         return studio.prepare(body)
 
     @router.post("/studio/ask")
