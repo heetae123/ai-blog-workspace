@@ -12,7 +12,7 @@
 
 | 구분 | 문서 | 버전 | 상태 | 최종 수정 |
 |---|---|:---:|:---:|:---:|
-| 결정 | [`decisions/DECISION_REGISTER.md`](./decisions/DECISION_REGISTER.md) 최종 결정·검토 목록 | — | ✅ 최신 (AUD-01~12, B-01~04 반영) | 2026-12-24 |
+| 결정 | [`decisions/DECISION_REGISTER.md`](./decisions/DECISION_REGISTER.md) 최종 결정·검토 목록 | — | ✅ 최신 (AUD-01~12, B-01~06 반영) | 2026-12-24 |
 | 결정 | [`decisions/AUDIT_FINAL_DECISIONS.md`](./decisions/AUDIT_FINAL_DECISIONS.md) 감사 후 최종 사용자 결정서 | — | ✅ 사용자 승인 | 2026-12-11 |
 | 감사 | [`audit/`](./audit/) 기획서·선행 계약 감사 보고서와 결정 반영 대응표 | — | 📝 v1.4.0 기준 감사 | 2026-12-11 |
 | 상위 | [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md) 프로젝트 개요 | 1.3 | ✅ 최신 결정 반영 (B-01·04) | 2026-12-24 |
