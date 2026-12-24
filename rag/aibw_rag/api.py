@@ -1,0 +1,241 @@
+"""HTTP API of the lab (FastAPI). Local use only: there is no login, so the server is meant to
+listen on 127.0.0.1 and it refuses requests that come from another site's page.
+
+    GET  /health
+    GET  /experiments                       experiment files and their last run
+    GET  /experiments/{name}                normalized settings of every stage
+    POST /experiments/{name}/run            {"until": "chunk", "force_from": null}
+    POST /experiments/{name}/ask            {"query": "...", "top_k": 5}
+    GET  /runs  /runs/{id}                  run history, one run with settings and error
+    GET  /runs/{id}/files                   output files of a run
+    GET  /runs/{id}/files/{name}?offset&limit   lines of an output file
+    GET  /compare?experiments=a,b           latest metrics side by side
+
+The blog service (A) does not call this API; integration is a later, separate step.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import __version__
+from .cli import compare, describe_run, list_experiment_files, preview_file
+from .core.config import NAME_RE, ExperimentConfig, load_experiment
+from .core.errors import ConfigError, DataError, RagError
+from .core.stage import Lab
+from .pipeline import STAGES, QuerySession, build_plan, experiment_fingerprint, run_experiment
+
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+_MAX_SESSIONS = 4
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    until: str | None = None
+    force_from: str | None = None
+
+
+class AskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=2000)
+    top_k: int | None = Field(default=None, ge=1, le=1000)
+
+
+class NotFound(RagError):
+    pass
+
+
+def create_app(data_dir: Path, experiments_dir: Path) -> FastAPI:
+    app = FastAPI(title="AI Blog Workspace RAG lab", version=__version__)
+    lab = Lab(data_dir)
+    run_lock = threading.Lock()  # one pipeline run at a time
+    sessions: OrderedDict[str, QuerySession] = OrderedDict()
+    sessions_lock = threading.Lock()
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next: Any) -> Any:
+        """Refuse requests a web page on another site could make the browser send here:
+        a foreign ``Origin``, or a ``Host`` that is not this machine (DNS rebinding)."""
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
+        if host not in _LOCAL_HOSTS:
+            return _error(403, "FORBIDDEN_HOST", "this API only answers on localhost")
+        origin = request.headers.get("origin")
+        if origin is not None and (urlsplit(origin).hostname or "") not in _LOCAL_HOSTS:
+            return _error(403, "FORBIDDEN_ORIGIN", "requests from other sites are refused")
+        return await call_next(request)
+
+    @app.exception_handler(NotFound)
+    async def _not_found(request: Request, exc: NotFound) -> JSONResponse:
+        return _error(404, "NOT_FOUND", str(exc))
+
+    @app.exception_handler(ConfigError)
+    async def _config_error(request: Request, exc: ConfigError) -> JSONResponse:
+        return _error(422, "INVALID_SETTINGS", str(exc))
+
+    @app.exception_handler(DataError)
+    async def _data_error(request: Request, exc: DataError) -> JSONResponse:
+        return _error(409, "DATA_PROBLEM", str(exc))
+
+    # Every error leaves in the same shape, also those raised by the framework itself.
+    @app.exception_handler(RequestValidationError)
+    async def _invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        problems = [
+            f"{'.'.join(str(part) for part in e.get('loc', ()))}: {e.get('msg', 'invalid')}"
+            for e in exc.errors()
+        ]
+        return _error(422, "INVALID_REQUEST", "; ".join(problems) or "invalid request")
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        code = "NOT_FOUND" if exc.status_code == 404 else "BAD_REQUEST"
+        return _error(exc.status_code, code, str(exc.detail))
+
+    @app.exception_handler(RagError)
+    async def _lab_error(request: Request, exc: RagError) -> JSONResponse:
+        return _error(500, "LAB_PROBLEM", str(exc))
+
+    def experiment(name: str) -> ExperimentConfig:
+        # The name is checked before it becomes part of a path.
+        if not NAME_RE.match(name):
+            raise NotFound(f"experiment {name!r} does not exist")
+        path = experiments_dir / f"{name}.toml"
+        if not path.is_file():
+            raise NotFound(f"experiment {name!r} does not exist")
+        return load_experiment(path)
+
+    def run_row(run_id: int) -> dict[str, Any]:
+        row = lab.registry.get_run(run_id)
+        if row is None:
+            raise NotFound(f"run {run_id} does not exist")
+        return row
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        return {"status": "ok", "version": __version__}
+
+    @app.get("/experiments")
+    def experiments() -> dict[str, Any]:
+        recorded = {e["name"]: e for e in lab.registry.list_experiments()}
+        items = []
+        for entry in list_experiment_files(experiments_dir):
+            last = recorded.get(entry["name"])
+            items.append(
+                {
+                    "name": entry["name"],
+                    "valid": entry["valid"],
+                    "error": entry.get("error"),
+                    "description": entry.get("description"),
+                    "retrievers": entry.get("retrievers", []),
+                    "last_run": None
+                    if last is None
+                    else {
+                        "stage": last["last_stage"],
+                        "status": last["last_status"],
+                        "at": last["last_run_at"],
+                        "settings_versions": last["versions"],
+                    },
+                }
+            )
+        return {"experiments": items}
+
+    @app.get("/experiments/{name}")
+    def experiment_detail(name: str) -> dict[str, Any]:
+        cfg = experiment(name)
+        return {
+            "name": cfg.name,
+            "description": cfg.description,
+            "settings": build_plan(cfg).summary(),
+        }
+
+    @app.post("/experiments/{name}/run")
+    def run(name: str, body: RunRequest) -> JSONResponse:
+        cfg = experiment(name)
+        for field, value in (("until", body.until), ("force_from", body.force_from)):
+            if value is not None and value not in STAGES:
+                raise ConfigError(f"{field} must be one of {list(STAGES)}")
+        with run_lock:
+            result = run_experiment(lab, cfg, until=body.until, force_from=body.force_from)
+        summary = describe_run(lab, result)
+        # A failed stage is a recorded outcome of the request, not a server fault.
+        return JSONResponse(summary, status_code=200 if result.ok else 409)
+
+    @app.post("/experiments/{name}/ask")
+    def ask(name: str, body: AskRequest) -> dict[str, Any]:
+        cfg = experiment(name)
+        key = experiment_fingerprint(cfg)
+        with sessions_lock:
+            session = sessions.get(key)
+            if session is not None and not session.is_current():
+                del sessions[key]  # its outputs were replaced by a forced re-run
+                session = None
+            if session is not None:
+                sessions.move_to_end(key)
+        if session is None:
+            session = QuerySession(lab, cfg)
+            with sessions_lock:
+                sessions[key] = session
+                while len(sessions) > _MAX_SESSIONS:
+                    sessions.popitem(last=False)
+        return session.ask(body.query, top_k=body.top_k)
+
+    @app.get("/runs")
+    def runs(
+        experiment: str | None = None,
+        stage: str | None = None,
+        status: str | None = None,
+        limit: int = Query(default=50, ge=1, le=1000),
+    ) -> dict[str, Any]:
+        return {
+            "runs": lab.registry.list_runs(
+                experiment=experiment, stage=stage, status=status, limit=limit
+            )
+        }
+
+    @app.get("/runs/{run_id}")
+    def run_detail(run_id: int) -> dict[str, Any]:
+        return run_row(run_id)
+
+    @app.get("/runs/{run_id}/files")
+    def run_files(run_id: int) -> dict[str, Any]:
+        row = run_row(run_id)
+        ref = lab.store.find(row["stage"], row["key"]) if row["artifact_dir"] else None
+        if ref is None:
+            raise NotFound(f"run {run_id} has no stored output")
+        return {"run_id": run_id, "files": ref.manifest()["files"]}
+
+    @app.get("/runs/{run_id}/files/{name:path}")
+    def run_file(
+        run_id: int,
+        name: str,
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=20, ge=1, le=1000),
+    ) -> dict[str, Any]:
+        row = run_row(run_id)
+        ref = lab.store.find(row["stage"], row["key"]) if row["artifact_dir"] else None
+        if ref is None:
+            raise NotFound(f"run {run_id} has no stored output")
+        try:
+            return preview_file(ref, name, offset=offset, limit=limit)
+        except DataError as exc:
+            raise NotFound(str(exc)) from exc
+
+    @app.get("/compare")
+    def compare_experiments(experiments: str = "") -> dict[str, Any]:
+        names = [n for n in (part.strip() for part in experiments.split(",")) if n]
+        return compare(lab, names)
+
+    return app
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
