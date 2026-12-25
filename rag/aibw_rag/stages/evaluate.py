@@ -63,7 +63,9 @@ from ..core.stage import StageContext
 from ..core.textutil import collapse_whitespace, split_sentences
 from ..core.tokenize import Tokenizer, normalize_tokenizer_config
 
-VERSION = "4"  # 4: only repeated evidence is refused; 3: exact ideal ranking for nDCG
+# 5: quote_precision / quote_recall of extractive answers; 4: only repeated evidence is refused;
+# 3: exact ideal ranking for nDCG
+VERSION = "5"
 
 _SETTINGS = {"ks", "min_overlap", "groundedness_threshold", "tokenizer"}
 _MARKER = re.compile(r"\[(\d+)\]")
@@ -295,6 +297,55 @@ def _quoted_sentences(answer: Answer) -> list[tuple[str, list[int]]] | None:
     if answer.generator.get("kind") != "extractive" or not records:
         return None
     return [(str(s["text"]), [int(s["marker"])]) for s in records]
+
+
+def _quoted_spans(answer: Answer, chunks: Mapping[str, Chunk]) -> list[tuple[str, int, int]] | None:
+    """``(doc_id, start, end)`` of every sentence an extractive answer quotes, or ``None`` when
+    the answer is not extractive or does not record where its sentences stand. An abstained
+    answer quotes nothing (``[]``); an answered one without a sentence record is ``None``."""
+    if answer.generator.get("kind") != "extractive":
+        return None
+    records = answer.generator.get("sentences") or []
+    if not records and not answer.abstained:
+        return None
+    cited = {c.marker: c.chunk_id for c in answer.citations}
+    spans: list[tuple[str, int, int]] = []
+    for record in records:
+        start, end, chunk_id = record.get("start"), record.get("end"), cited.get(record["marker"])
+        if not isinstance(start, int) or not isinstance(end, int):
+            return None
+        if chunk_id is None or chunk_id not in chunks:
+            return None
+        spans.append((chunks[chunk_id].doc_id, start, end))
+    return spans
+
+
+def quote_metrics(
+    quotes: Sequence[tuple[str, int, int]],
+    unit_spans: Sequence[Sequence[tuple[str, int, int]]],
+    min_overlap: float,
+) -> tuple[float, float]:
+    """``(quote_precision, quote_recall)`` of the quoted sentences against the evidence.
+
+    A sentence and an evidence span of the same document match when they share at least
+    ``min_overlap * min(len(sentence), len(evidence))`` characters and at least one (the rule of
+    :func:`is_relevant`). ``precision`` = matching sentences / sentences; ``recall`` = units with
+    a matching span / units. Both are 0 without sentences or without units.
+    """
+
+    def match(quote: tuple[str, int, int], span: tuple[str, int, int]) -> bool:
+        if quote[0] != span[0]:
+            return False
+        overlap = min(quote[2], span[2]) - max(quote[1], span[1])
+        needed = min_overlap * min(quote[2] - quote[1], span[2] - span[1])
+        return overlap > 0 and overlap >= needed - _EPS
+
+    if not quotes or not unit_spans:
+        return 0.0, 0.0
+    spans = [span for unit in unit_spans for span in unit]
+    precise = sum(1 for quote in quotes if any(match(quote, span) for span in spans))
+    found = sum(1 for unit in unit_spans if any(match(q, span) for q in quotes for span in unit))
+    return precise / len(quotes), found / len(unit_spans)
 
 
 def groundedness(
@@ -535,11 +586,31 @@ def _mean(rows: Sequence[Mapping[str, float]]) -> dict[str, float]:
     return out
 
 
+def _answer_means(rows: Sequence[Mapping[str, Any]]) -> dict[str, float]:
+    """The means of the answer metrics over ``rows`` of ``per_query.jsonl``.
+
+    When there are answers to answerable questions and the quotes of none of them could be
+    measured, the quote means are left out: the 0 of the abstained questions alone would read
+    as the score of the answers.
+    """
+    means = _mean([row["answer"]["metrics"] for row in rows])
+    answered = [
+        row["answer"]["metrics"]
+        for row in rows
+        if row["answerable"] and not row["answer"]["abstained"]
+    ]
+    if answered and not any("quote_recall" in metrics for metrics in answered):
+        means.pop("quote_precision", None)
+        means.pop("quote_recall", None)
+    return means
+
+
 def _answer_metrics(
     item: EvalItem,
     answer: Answer,
     relevant: Collection[str],
     unit_sets: Sequence[Collection[str]],
+    unit_spans: Sequence[Sequence[tuple[str, int, int]]],
     chunks: Mapping[str, Chunk],
     cfg: Mapping[str, Any],
     tokenizer: Tokenizer,
@@ -548,6 +619,8 @@ def _answer_metrics(
 
     ``citation_precision`` = relevant cited chunks / cited chunks (0 without citations);
     ``citation_recall`` = units with a relevant chunk among the cited / units;
+    ``quote_precision`` / ``quote_recall``: see :func:`quote_metrics` (extractive answers that
+    record where their sentences stand, others are left out; 0 when abstained);
     ``groundedness``: see :func:`groundedness` (answered questions only);
     ``answer_f1``: see :func:`token_f1` (needs a gold answer; 0 when abstained).
     Unanswerable questions only have ``abstain_accuracy`` = 1 if the generator abstained.
@@ -563,6 +636,11 @@ def _answer_metrics(
         "citation_precision": good / len(cited) if cited else 0.0,
         "citation_recall": recall_at_k(cited, unit_sets, len(cited)),
     }
+    quotes = _quoted_spans(answer, chunks)
+    if quotes is not None:
+        metrics["quote_precision"], metrics["quote_recall"] = quote_metrics(
+            quotes, unit_spans, cfg["min_overlap"]
+        )
     if not answer.abstained:
         metrics["groundedness"] = groundedness(
             answer.answer,
@@ -620,7 +698,7 @@ def run(ctx: StageContext) -> None:
     order = {c.chunk_id: i for i, c in enumerate(chunk_list)}
 
     rows: list[dict[str, Any]] = []
-    scores: dict[str, list[dict[str, float]]] = {"retrieve": [], "rerank": [], "answer": []}
+    scores: dict[str, list[dict[str, float]]] = {"retrieve": [], "rerank": []}
     for item in items:
         evidence = resolved[item.id]
         units = group_units(evidence)
@@ -650,9 +728,8 @@ def run(ctx: StageContext) -> None:
         if answers is not None:
             answer = answers[item.id]
             cited, metrics = _answer_metrics(
-                item, answer, relevant, unit_sets, chunks, cfg, tokenizer
+                item, answer, relevant, unit_sets, unit_spans, chunks, cfg, tokenizer
             )
-            scores["answer"].append(metrics)
             row["answer"] = {
                 "abstained": answer.abstained,
                 "cited_chunk_ids": cited,
@@ -678,7 +755,7 @@ def run(ctx: StageContext) -> None:
         "rerank": _mean(scores["rerank"]),
     }
     if answers is not None:
-        summary["answer"] = _mean(scores["answer"])
+        summary["answer"] = _answer_means(rows)
     sources = [
         ("retrieve", "total", [r.timing_ms for r in results["retrieve"].values()]),
         ("rerank", "rerank", [r.timing_ms for r in results["rerank"].values()]),

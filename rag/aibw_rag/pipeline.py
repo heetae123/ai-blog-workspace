@@ -20,12 +20,14 @@ from .core.errors import ConfigError, DataError, StageFailed
 from .core.hashing import digest, file_sha256
 from .core.models import (
     CHUNKS_FILE,
+    DOCUMENTS_FILE,
     METRICS_FILE,
     Chunk,
     EvalItem,
     Hit,
     load_eval_items,
     read_chunks,
+    read_documents,
 )
 from .core.protocols import Embedding
 from .core.stage import Lab, StageResult
@@ -275,7 +277,10 @@ def run_experiment(
         answers: ArtifactRef | None = None
         if generate.enabled(plan.generate):
             answers = step(
-                "generate", generate, plan.generate, {"ranking": ranking, "chunks": chunks}
+                "generate",
+                generate,
+                plan.generate,
+                {"ranking": ranking, "chunks": chunks, "documents": documents},
             )
         else:
             run.skipped.append("generate")
@@ -365,8 +370,16 @@ class QuerySession:
             c.chunk_id: c for c in read_chunks(chunks_ref.file(CHUNKS_FILE))
         }
         self._generator = (
-            generate.make_generator(plan.generate) if generate.enabled(plan.generate) else None
+            generate.make_generator(
+                plan.generate,
+                corpus=list(self._chunks.values()),
+                headings=generate.heading_titles(read_documents(documents.file(DOCUMENTS_FILE))),
+            )
+            if generate.enabled(plan.generate)
+            else None
         )
+        if isinstance(self._generator, generate.ExtractiveGenerator):
+            self._generator.prepare()  # so that the first question does not wait for it
         self._loaded = loaded
         self._experiment_id = lab.registry.upsert_experiment(
             cfg.name, plan.summary(), digest(plan.summary())

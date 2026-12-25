@@ -26,6 +26,13 @@ for f in examples/experiments/*.toml; do
 done
 "$PY" -m aibw_rag.cli --data-dir "$TMP/var" compare
 
+step "rag: the same on questions the rules were not made with (examples/eval/qa-unseen.jsonl)"
+for f in examples/experiments/unseen/*.toml; do
+  "$PY" -m aibw_rag.cli --data-dir "$TMP/unseen" run "$f" > "$TMP/last.log" 2>&1 || { cat "$TMP/last.log"; exit 1; }
+  printf 'ok  %s\n' "$f"
+done
+"$PY" -m aibw_rag.cli --data-dir "$TMP/unseen" compare
+
 if [ "$AUDIT" = 1 ]; then
   step "rag: dependency audit (high+ blocks release)"
   "$PY" -m pip_audit --skip-editable

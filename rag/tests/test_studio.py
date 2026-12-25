@@ -104,8 +104,8 @@ def test_my_files_full_journey(mine: TestClient, library: Path) -> None:
     assert [s["label"] for s in body["steps"]] == [
         "자료 읽기",
         "글 나누기",
-        "낱말 분석하기",
-        "낱말 색인 만들기",
+        "낱말 세기",
+        "낱말 찾아보기 만들기",
     ]
     assert not any(s["reused"] for s in body["steps"])
     assert all(s["seconds"] >= 0 for s in body["steps"])
@@ -118,10 +118,22 @@ def test_my_files_full_journey(mine: TestClient, library: Path) -> None:
     result = ask(client, "선인장 물은 언제 주나?").json()
     assert result["seconds"] >= 0 and not result["answer"]["abstained"]
     assert "선인장" in result["answer"]["text"]
+    # the passage as plain text (no "[1]" markers), and which evidence it was taken from
+    assert "[" not in result["answer"]["text"] and result["answer"]["from"] == 1
+    assert result["answer"]["text"] in " ".join(result["evidence"][0]["text"].split())
+    assert result["answer"]["missing_words"] == []
+    assert set(result["answer"]) == {"text", "abstained", "from", "missing_words"}
     top = result["evidence"][0]
     assert top["file"] == GARDEN_NAME and top["rank"] == 1 and top["cited"]
     assert top["section"] == "화분" and "선인장" in top["text"]
     assert set(top) == {"rank", "file", "section", "text", "cited"}
+
+    # a question about something the files never mention is declined, and the words are named
+    other = ask(client, "Pinecone 요금제는 얼마인가요?").json()["answer"]
+    assert other["abstained"] and other["from"] is None
+    assert other["missing_words"] == ["Pinecone", "요금제는"]
+    many = ask(client, "서울 부산 대구 인천 광주 대전 울산 날씨").json()["answer"]
+    assert many["abstained"] and len(many["missing_words"]) == 5
 
     deleted = client.delete(f"/studio/files/{quote(GARDEN_NAME)}").json()
     assert deleted["status"] == "needs_prepare" and "prepared" not in deleted
@@ -196,8 +208,11 @@ def test_example_journey(client: TestClient, examples: Path) -> None:
 def test_method_switching(client: TestClient) -> None:
     client.post("/studio/prepare")
     for method, labels in (
-        ("meaning", ["뜻 분석하기", "뜻 색인 만들기"]),
-        ("both", ["낱말 분석하기", "뜻 분석하기", "낱말 색인 만들기", "뜻 색인 만들기"]),
+        ("meaning", ["비슷한 내용 살피기", "내용 찾아보기 만들기"]),
+        (
+            "both",
+            ["낱말 세기", "비슷한 내용 살피기", "낱말 찾아보기 만들기", "내용 찾아보기 만들기"],
+        ),
     ):
         switched = client.post("/studio/settings", json={"method": method}).json()
         assert switched["method"] == method and switched["source"] == "example"
@@ -344,12 +359,85 @@ def test_too_many_files(mine: TestClient, monkeypatch: pytest.MonkeyPatch) -> No
 
 @pytest.mark.parametrize(
     "body",
-    ["한글".encode("cp949"), b"\xff\xfea\x00", b"abc\x00def", "가".encode()[:2]],
-    ids=["cp949", "utf-16", "nul", "cut"],
+    [
+        b"abc\x00def",
+        "가나다라마".encode()[:-1],
+        b"\x89PNG\r\n\x1a\n\x00\x00",
+        b"\xff\xfea",
+        "한글".encode("cp949") + b"\xff\xff",
+        "한글".encode("cp949") + b"\x01",
+    ],
+    ids=["nul", "damaged utf-8", "picture", "damaged utf-16", "damaged cp949", "control"],
 )
-def test_text_that_is_not_utf8(mine: TestClient, library: Path, body: bytes) -> None:
-    assert "메모.txt" in refused(put(mine, "메모.txt", body), 400, "NOT_UTF8")
+def test_text_that_cannot_be_read(mine: TestClient, library: Path, body: bytes) -> None:
+    message = refused(put(mine, "메모.txt", body), 400, "NOT_UTF8")
+    assert "메모.txt" in message and "메모장" in message
     assert list(library.iterdir()) == []
+
+
+@pytest.mark.parametrize("encoding", ["cp949", "utf-16", "utf-16-be"])
+def test_older_korean_text_file_is_kept_as_utf8(
+    mine: TestClient, library: Path, encoding: str
+) -> None:
+    """A file saved by an older Notepad is not UTF-8. It is taken as it is and can be asked."""
+    body = COFFEE.encode(encoding)
+    if encoding == "utf-16-be":
+        body = b"\xfe\xff" + body
+    assert put(mine, "옛 메모.txt", body).status_code == 200
+    assert (library / "옛 메모.txt").read_text(encoding="utf-8-sig") == COFFEE
+    assert mine.post("/studio/prepare", json={}).status_code == 200
+    assert state(mine)["prepared"]["n_documents"] == 1
+
+
+@pytest.mark.parametrize(
+    "text, encoding",
+    [
+        ("It’s the bank’s turn.", "cp1252"),
+        ("He said “yes”and left.", "cp1252"),
+        ("中国是一个发展中国家，经济发展很快。", "gb2312"),
+        ("谢谢你的帮助", "gb2312"),
+        ("今日はとてもいい天気ですから、一緒に公園へ散歩に行きましょう。", "euc_jp"),
+        ("ありがとうございます", "euc_jp"),
+        ("今日はいい天気ですね。", "shift_jis"),
+    ],
+    ids=["apostrophes", "quotes", "chinese", "short chinese", "euc-jp", "kana", "shift-jis"],
+)
+def test_text_in_a_foreign_encoding_is_not_read_as_korean(
+    mine: TestClient, library: Path, text: str, encoding: str
+) -> None:
+    body = text.encode(encoding)
+    body.decode("cp949")  # decodes without an error: only the content gives it away
+    refused(put(mine, "메모.txt", body), 400, "NOT_UTF8")
+    assert list(library.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "大韓民國의 수도는 ‘서울’이다. “한강”은 서울을 지난다 … ㈜한빛 → 3층 ㅋㅋ\n",
+        "커피 원두",  # a memo of a few words is Korean too
+        "우유\n달걀\n",
+        "병원 예약 3월",
+        "TODO: 빨래",
+        "ㅋㅋㅋ 진짜 웃기다",
+    ],
+)
+def test_korean_cp949_text_is_accepted(mine: TestClient, library: Path, text: str) -> None:
+    assert put(mine, "메모.txt", text.encode("cp949")).status_code == 200
+    assert (library / "메모.txt").read_bytes() == text.encode("utf-8")
+
+
+def test_other_encoding_is_cut_off_at_the_size_limit(
+    mine: TestClient, library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The limit is for the file as it is, not for the larger UTF-8 copy the lab keeps."""
+    text = "한글" * 40
+    body = text.encode("cp949")  # 160 bytes, 240 as UTF-8
+    monkeypatch.setattr(studio, "MAX_FILE_BYTES", 200)
+    assert put(mine, "메모.txt", body).status_code == 200
+    assert (library / "메모.txt").read_bytes() == text.encode("utf-8")
+    refused(put(mine, "큰 메모.txt", ("한글" * 51).encode("cp949")), 413, "FILE_TOO_LARGE")
+    assert [p.name for p in library.iterdir()] == ["메모.txt"]
 
 
 def test_utf8_split_across_chunks_is_accepted(mine: TestClient, library: Path) -> None:
@@ -463,7 +551,7 @@ def test_same_origin_browser_requests_pass(client: TestClient) -> None:
 
 
 CHANGED = (
-    "다른 창에서 자료나 검색 방법이 바뀌었습니다. 화면을 지금 상태에 맞췄으니 이어서 진행해 주세요."
+    "다른 창에서 자료나 찾는 방법이 바뀌었습니다. 화면을 지금 상태에 맞췄으니 이어서 진행해 주세요."
 )
 
 
@@ -803,3 +891,55 @@ def test_the_shipped_screen_is_served_and_loads_nothing_from_elsewhere(client: T
     for path in ("/studio/state", "/studio/settings", "/studio/files/", "/studio/prepare"):
         assert path in script.text
     assert "/studio/ask" in script.text
+
+
+# --- the guide ---
+
+PRACTICE = Path(__file__).resolve().parents[1] / "examples" / "practice" / "고양이 노트.txt"
+
+
+@pytest.mark.parametrize("method", ["keyword", "meaning", "both"])
+def test_the_walk_through_of_the_guide(mine: TestClient, method: str) -> None:
+    """GUIDE.md walks a first-time user through these questions on the practice file. What it
+    promises must happen, whichever way of finding is chosen."""
+    assert put(mine, PRACTICE.name, PRACTICE.read_bytes()).status_code == 200
+    mine.post("/studio/settings", json={"method": method})
+    assert mine.post("/studio/prepare", json={}).status_code == 200
+
+    def answer(query: str) -> dict[str, Any]:
+        response = ask(mine, query)
+        assert response.status_code == 200, response.text
+        shown: dict[str, Any] = response.json()["answer"]
+        return shown
+
+    found = answer("나비는 아침에 무엇을 먹나요?")
+    assert found["text"] == "나비는 아침 7시에 참치 캔을 먹는다." and found["from"] == 1
+    for casual in ("나비는 아침에 뭐 먹어?", "안녕하세요. 나비는 아침에 뭘 먹나요?"):
+        same = answer(casual)  # "말투는 편하게 해도 됩니다"
+        assert same["text"] == found["text"] and same["missing_words"] == [], casual
+
+    other_word = answer("밥은 언제 줘요?")  # the file says 사료, not 밥
+    assert other_word["abstained"] and other_word["missing_words"] == ["밥은"]
+    reworded = answer("사료는 언제 먹나요?")
+    assert reworded["text"] == "저녁 6시에는 건식 사료를 먹는다."
+
+    partly = answer("고양이에게 위험한 음식은 뭐야?")  # 음식 is not in the file, the rest is
+    assert partly["text"] == "초콜릿과 양파는 고양이에게 위험해서 절대 주지 않는다."
+    assert not partly["abstained"] and partly["missing_words"] == ["음식은"]
+
+    not_there = answer("목욕은 언제 시켜?")  # nothing of the question is in the file
+    assert not_there["abstained"] and not_there["missing_words"] == ["목욕은"]
+    off_topic = answer("오늘 날씨 어때?")
+    assert off_topic["abstained"] and off_topic["missing_words"] == ["오늘", "날씨"]
+    # one word is there (나비), one is not: the nearest part is shown and the word is named
+    half = answer("나비의 몸무게는 얼마인가요?")
+    assert not half["abstained"] and half["missing_words"] == ["몸무게는"]
+    assert half["text"] == "나비는 아침 7시에 참치 캔을 먹는다."
+
+    # section 7 of the guide: what the computer cannot do yet, and how to ask instead
+    asleep = answer("어디서 자?")  # the file says "낮잠을 잔다"
+    assert asleep["abstained"] and asleep["missing_words"] == []
+    assert (
+        answer("낮잠은 어디서 자나요?")["text"] == "높은 곳을 좋아해서 창가 선반에서 낮잠을 잔다."
+    )
+    assert answer("놀이")["text"] == "놀이는 저녁을 먹기 전에 15분 정도 한다."  # not the label

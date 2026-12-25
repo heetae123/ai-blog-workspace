@@ -12,6 +12,15 @@
     <header class="intro">
       <h1 data-text="title"></h1>
       <p data-text="tagline"></p>
+      <details class="help" id="help">
+        <summary data-text="helpSummary"></summary>
+        <h2 data-text="helpWhatTitle"></h2>
+        <div data-lines="helpWhat"></div>
+        <h2 data-text="helpHowTitle"></h2>
+        <ol data-lines="helpHow"></ol>
+        <h2 data-text="helpKnowTitle"></h2>
+        <ul data-lines="helpKnow"></ul>
+      </details>
     </header>
 
     <ol class="steps" id="steps">
@@ -25,6 +34,7 @@
 
     <section class="card" id="card-source" aria-labelledby="h-source">
       <h2 id="h-source"><span class="num" aria-hidden="true">1</span><span data-text="stepSource"></span></h2>
+      <p class="lead" data-text="leadSource"></p>
 
       <fieldset class="choice" id="source-choice" hidden>
         <legend class="sr-only" data-text="sourceLegend"></legend>
@@ -53,12 +63,14 @@
 
     <section class="card" id="card-prepare" aria-labelledby="h-prepare">
       <h2 id="h-prepare"><span class="num" aria-hidden="true">2</span><span data-text="stepPrepare"></span></h2>
+      <p class="lead" data-text="leadPrepare"></p>
       <button type="button" class="button primary" id="prepare" data-text="prepare" aria-describedby="prepare-status"></button>
       <p class="status" aria-live="polite"><span class="spinner" id="prepare-spinner" aria-hidden="true" hidden></span><span id="prepare-status"></span><span id="prepare-skipped"></span></p>
       <div class="alert" id="alert-prepare" role="alert"></div>
 
       <details class="method">
         <summary data-text="methodSummary"></summary>
+        <p class="hint" data-text="methodNote"></p>
         <fieldset id="method-choice">
           <legend class="sr-only" data-text="methodLegend"></legend>
           <label for="method-keyword"><input type="radio" name="method" id="method-keyword" value="keyword"><span><strong data-text="methodKeyword"></strong><small data-text="methodKeywordHelp"></small></span></label>
@@ -70,6 +82,7 @@
 
     <section class="card" id="card-ask" aria-labelledby="h-ask">
       <h2 id="h-ask"><span class="num" aria-hidden="true">3</span><span data-text="stepAsk"></span></h2>
+      <p class="lead" data-text="leadAsk"></p>
       <form id="ask-form" novalidate>
         <label for="query" data-text="queryLabel"></label>
         <div class="ask-row">
@@ -78,17 +91,22 @@
         </div>
       </form>
       <p class="status" aria-live="polite"><span class="spinner" id="ask-spinner" aria-hidden="true" hidden></span><span id="ask-status"></span></p>
-      <div class="chips" id="chips" hidden></div>
+      <div id="examples" hidden>
+        <p class="hint" data-text="examplesLabel"></p>
+        <div class="chips" id="chips"></div>
+      </div>
       <div class="alert" id="alert-ask" role="alert"></div>
 
       <div aria-live="polite">
         <div class="answer" id="answer" hidden>
           <h3 id="answer-title"></h3>
           <p id="answer-text"></p>
+          <p class="hint" id="answer-partly" hidden></p>
           <p class="hint" id="answer-note"></p>
         </div>
       </div>
       <div id="evidence" hidden>
+        <button type="button" class="button secondary" id="evidence-toggle" aria-controls="evidence-list" hidden></button>
         <h3 id="evidence-title" data-text="evidenceTitle"></h3>
         <ol class="evidence" id="evidence-list"></ol>
       </div>

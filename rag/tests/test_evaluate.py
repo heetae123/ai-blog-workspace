@@ -810,3 +810,86 @@ def test_a_quote_typed_in_decomposed_hangul_is_found():
     item = EvalItem("q", "?", (Evidence("d.md", quote),))
     found = ev.resolve_evidence([item], [d], [chunk(d, 0, 0, len(d.text))], 0.5)["q"]
     assert d.text[slice(*found[0].spans[0])] == "높은 압력"
+
+
+def test_quote_metrics_compare_quoted_sentences_with_the_evidence():
+    first, second = ("a", 0, 17), ("a", 18, 37)  # "Alpha beta gamma." / "Delta epsilon zeta."
+    units = [[("a", 0, 17)], [("b", 0, 16)]]
+    assert ev.quote_metrics([first], units, 0.5) == (1.0, 0.5)
+    assert ev.quote_metrics([first, second], units, 0.5) == (0.5, 0.5)
+    assert ev.quote_metrics([second], units, 0.5) == (0.0, 0.0)
+    assert ev.quote_metrics([("b", 0, 17)], units, 0.5) == (1.0, 0.5)  # same numbers, other file
+    assert ev.quote_metrics([], units, 0.5) == (0.0, 0.0)
+    assert ev.quote_metrics([first], [], 0.5) == (0.0, 0.0)
+    # 8 shared characters of a 17-character evidence: below one half, at 8.5 it would count
+    assert ev.quote_metrics([("a", 9, 30)], units, 0.5) == (0.0, 0.0)
+    assert ev.quote_metrics([("a", 8, 30)], units, 0.5) == (1.0, 0.5)
+    # two spans of one unit (the same fact said twice) are one thing to find
+    assert ev.quote_metrics([first], [[("a", 0, 17), ("a", 38, 53)]], 0.5) == (1.0, 1.0)
+
+
+def extractive(qid: str, records: list[dict], cited: list[str]) -> Answer:
+    text = " ".join(f"{r['text']} [{r['marker']}]" for r in records)
+    return Answer(
+        qid, qid, text or "none", not records,
+        tuple(Citation(i, c) for i, c in enumerate(cited, start=1)), tuple(cited), "",
+        {"kind": "extractive", "sentences": records},
+    )  # fmt: skip
+
+
+def test_quote_metrics_of_extractive_answers_reach_the_report(tmp_path):
+    hit = {"marker": 1, "score": 1.0, "text": "Alpha beta gamma.", "start": 0, "end": 17}
+    miss = {"marker": 1, "score": 1.0, "text": "Eta theta iota.", "start": 38, "end": 53}
+    answers = [
+        extractive("q1", [hit], ["a:0"]),  # one of the two things to find
+        extractive("q2", [miss], ["a:2"]),  # quotes a sentence that is not the evidence
+        extractive("q3", [], []),
+    ]
+    lab, path = run_evaluate(tmp_path, answers=answers)
+    metrics, rows = read_outputs(path)
+    lab.close()
+    assert rows["q1"]["answer"]["metrics"]["quote_precision"] == 1.0
+    assert rows["q1"]["answer"]["metrics"]["quote_recall"] == 0.5
+    assert rows["q2"]["answer"]["metrics"]["quote_precision"] == 0.0
+    assert rows["q2"]["answer"]["metrics"]["quote_recall"] == 0.0
+    assert "quote_recall" not in rows["q3"]["answer"]["metrics"]  # no answer exists: only abstain
+    assert metrics["answer"]["quote_precision"] == 0.5 and metrics["answer"]["quote_recall"] == 0.25
+
+
+def test_quote_metrics_are_left_out_when_positions_are_not_recorded(tmp_path):
+    old = {"marker": 1, "score": 1.0, "text": "Alpha beta gamma."}  # an answer of an older version
+    declined = extractive("q2", [], [])  # an extractive answer that quotes nothing scores 0
+    lab, path = run_evaluate(
+        tmp_path, answers=[extractive("q1", [old], ["a:0"]), declined, ANSWERS[2]]
+    )
+    _, rows = read_outputs(path)
+    lab.close()
+    assert "quote_recall" not in rows["q1"]["answer"]["metrics"]
+    assert rows["q2"]["answer"]["metrics"]["quote_recall"] == 0.0
+    assert rows["q2"]["answer"]["metrics"]["quote_precision"] == 0.0
+
+
+def test_unmeasured_answers_do_not_turn_the_quote_means_into_zero(tmp_path):
+    """Abstentions alone must not stand for answers whose quotes cannot be located."""
+    old = {"marker": 1, "score": 1.0, "text": "Alpha beta gamma."}
+    answers = [extractive("q1", [old], ["a:0"]), extractive("q2", [], []), ANSWERS[2]]
+    lab, path = run_evaluate(tmp_path, answers=answers)
+    metrics, rows = read_outputs(path)
+    lab.close()
+    assert rows["q2"]["answer"]["metrics"]["quote_recall"] == 0.0  # the row keeps its 0
+    assert "quote_precision" not in metrics["answer"] and "quote_recall" not in metrics["answer"]
+
+
+@pytest.mark.parametrize("info", [{}, {"sentences": []}], ids=["no record", "empty record"])
+def test_an_answer_without_a_sentence_record_is_not_scored_as_zero(tmp_path, info):
+    unrecorded = Answer(
+        "q1", "q1", "Alpha beta gamma. [1]", False, (Citation(1, "a:0"),), ("a:0",), "",
+        {"kind": "extractive", **info},
+    )  # fmt: skip
+    hit = {"marker": 1, "score": 1.0, "text": "Delta epsilon zeta.", "start": 18, "end": 37}
+    answers = [unrecorded, extractive("q2", [hit], ["a:1"]), ANSWERS[2]]
+    lab, path = run_evaluate(tmp_path, answers=answers)
+    metrics, rows = read_outputs(path)
+    lab.close()
+    assert "quote_recall" not in rows["q1"]["answer"]["metrics"]
+    assert metrics["answer"]["quote_precision"] == 1.0 and metrics["answer"]["quote_recall"] == 1.0

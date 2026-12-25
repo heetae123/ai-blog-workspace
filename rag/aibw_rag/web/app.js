@@ -2,7 +2,32 @@
 
 const TEXT = {
   title: "RAG 실험실",
-  tagline: "질문하면 내 자료에서 관련 있는 글을 찾아 줍니다.",
+  tagline: "글이 많을 때, 궁금한 내용이 어디에 적혀 있는지 찾아 주는 도구입니다.",
+  helpSummary: "처음이신가요? 1분 설명 보기",
+  helpWhatTitle: "이 도구는 무엇을 하나요?",
+  helpWhat: [
+    "글이 아주 많으면 궁금한 내용이 어디에 적혀 있는지 찾기 어렵습니다. 이 도구는 넣어 준 글을 미리 읽어 둡니다. 그리고 질문을 하면 그 질문과 가장 가까운 부분을 찾아서 보여 줍니다.",
+    "도서관에서 사서 선생님이 “그 내용은 이 책 몇 쪽에 있어요” 하고 펼쳐 주는 것과 비슷합니다.",
+    "이렇게 ‘답하기 전에 먼저 찾아보는 방식’을 RAG(래그)라고 부릅니다. 이 도구는 그 가운데 ‘찾아보기’를 합니다.",
+  ],
+  helpHowTitle: "쓰는 순서",
+  helpHow: [
+    "자료 — 찾아볼 글을 고릅니다. 처음에는 들어 있는 ‘예제 자료’로 해 보세요.",
+    "준비 — ‘준비하기’를 누릅니다. 컴퓨터가 글을 읽고 작은 조각으로 나눈 뒤, 나중에 빨리 찾을 수 있게 정리합니다. 책 맨 뒤의 ‘찾아보기’를 만드는 일과 같습니다. 자료를 바꾸면 한 번 더 누릅니다.",
+    "질문 — 궁금한 것을 적고 ‘질문하기’를 누릅니다.",
+  ],
+  helpKnowTitle: "꼭 알아 둘 것",
+  helpKnow: [
+    "이 도구는 글을 새로 지어내지 않습니다. 자료에 적힌 문장을 그대로 보여 줍니다.",
+    "그래서 자료에 없는 내용은 찾지 못합니다. 그럴 때는 “자료에서 찾지 못했습니다”라고 알려 줍니다.",
+    "컴퓨터는 글의 뜻을 알지 못합니다. 질문과 같은 낱말이 많이 있는 곳을 ‘가까운 부분’으로 봅니다. 그래서 자료에 나오는 낱말로 물어볼수록 잘 찾습니다.",
+    "말투는 편하게 해도 됩니다. “언제 해?”처럼 물어도 되고 “알려 주세요”라고 해도 됩니다.",
+    "보여 준 부분이 정답이 아닐 수도 있습니다. 아래에 함께 나오는 글 조각을 읽고 직접 확인하세요.",
+    "넣은 글은 이 컴퓨터 안에만 있습니다. 인터넷으로 보내지 않습니다.",
+  ],
+  leadSource: "찾아볼 글을 고릅니다. 처음이라면 ‘예제 자료’ 그대로 두세요.",
+  leadPrepare: "아래 단추를 눌러, 컴퓨터가 글을 미리 읽어 두게 합니다.",
+  leadAsk: "궁금한 것을 적으면 자료에서 가장 가까운 부분을 찾아 보여 줍니다.",
   stepSource: "자료",
   stepPrepare: "준비",
   stepAsk: "질문",
@@ -12,13 +37,21 @@ const TEXT = {
   sourceLegend: "어떤 자료를 쓸까요?",
   sourceExample: "예제 자료",
   sourceMine: "내 자료",
-  exampleLine: (n) => `학습 노트 ${n}개가 들어 있습니다.`,
-  mineEmpty: "아직 파일이 없습니다. 파일을 추가해 주세요.",
+  exampleLine: (n) => `연습용 글 ${n}개가 들어 있습니다. ‘RAG가 무엇이고 어떻게 만드는지’를 설명하는 글입니다.`,
+  mineEmpty: "아직 넣은 글이 없습니다. ‘파일 추가’를 눌러 글이 든 파일을 넣어 주세요.",
   addFiles: "파일 추가",
   dropHint: "또는 파일을 이 칸에 끌어다 놓으세요.",
-  limitHint: (kinds, size) => `${kinds} 파일, 하나에 ${size} 이하`,
-  kinds: { ".md": "마크다운", ".markdown": "마크다운", ".txt": "텍스트", ".html": "HTML", ".htm": "HTML", ".pdf": "PDF" },
-  bytes: "바이트",
+  limitHint: (kinds, size) =>
+    `넣을 수 있는 파일: ${kinds}. 파일 하나는 ${size}까지. 한글(.hwp)·워드(.docx) 파일은 내용을 메모장에 붙여 넣어 저장한 뒤 넣어 주세요.`,
+  kinds: {
+    ".txt": "메모장 글(.txt)",
+    ".md": "마크다운(.md)",
+    ".markdown": "마크다운(.md)",
+    ".html": "웹 문서(.html)",
+    ".htm": "웹 문서(.html)",
+    ".pdf": "PDF(.pdf)",
+  },
+  tiny: "1KB보다 작음",
   fileCount: (n) => `파일 ${n}개 (목록을 내리면 모두 볼 수 있습니다)`,
   remove: "빼기",
   removeLabel: (name) => `${name} 빼기`,
@@ -33,55 +66,62 @@ const TEXT = {
   },
   interrupted: (done, left) =>
     done ? `파일 ${done}개를 올렸고, ${left}개는 올리지 못했습니다.` : `파일 ${left}개를 올리지 못했습니다.`,
-  moreRefused: (n) => `넣지 못한 파일이 더 있습니다: 외 ${n}개`,
+  moreRefused: (n) => `넣지 못한 파일이 ${n}개 더 있습니다.`,
   refused: (name, reason) => (reason.includes(name) ? reason : `${name} — ${reason}`),
-  badType: "지원하지 않는 형식입니다.",
+  badType: "읽을 수 없는 종류의 파일입니다. 내용을 메모장에 붙여 넣어 저장한 뒤 그 파일을 넣어 주세요.",
   tooBig: (size) => `파일이 너무 큽니다. ${size} 이하만 넣을 수 있습니다.`,
 
   prepare: "준비하기",
   prepareFirst: "먼저 1단계에서 파일을 추가해 주세요.",
   prepareUploading: "파일을 올리는 중입니다. 끝나면 준비할 수 있습니다.",
-  prepareHint: "자료를 읽고, 질문에 맞는 글을 빨리 찾을 수 있게 정리합니다.",
+  prepareHint: "글을 읽고 작은 조각으로 나눈 뒤, 질문에 맞는 부분을 빨리 찾을 수 있게 정리합니다.",
   preparing: "준비 중입니다… 자료가 많으면 몇 분 걸릴 수 있습니다.",
-  prepared: (docs, chunks) => `자료 ${docs}개를 ${chunks}조각으로 나눠 정리했습니다. 이제 질문할 수 있습니다.`,
-  changed: "자료나 검색 방법이 바뀌었습니다. ‘준비하기’를 눌러 주세요.",
+  prepared: (docs, chunks) => `글 ${docs}개를 ${chunks}조각으로 나눠 정리했습니다. 이제 질문할 수 있습니다.`,
+  changed: "자료나 찾는 방법이 바뀌었습니다. ‘준비하기’를 눌러 주세요.",
   skipped: (names) => {
     const rest = names.length > 3 ? ` 외 ${names.length - 3}개` : "";
     return `글이 없어서 빠진 파일: ${names.slice(0, 3).join(", ")}${rest}`;
   },
 
-  methodSummary: "검색 방법 바꾸기 (선택)",
-  methodLegend: "검색 방법",
+  methodSummary: "찾는 방법 바꾸기 (안 바꿔도 됩니다)",
+  methodLegend: "찾는 방법",
+  methodNote: "처음에는 바꾸지 않아도 됩니다. 방법을 바꾸면 ‘준비하기’를 한 번 더 눌러야 합니다.",
   methodKeyword: "낱말로 찾기 (추천)",
-  methodKeywordHelp: "질문의 낱말이 들어 있는 글을 찾습니다. 자료가 적어도 잘 됩니다.",
-  methodMeaning: "뜻이 비슷한 글 찾기",
-  methodMeaningHelp: "낱말이 달라도 내용이 가까운 글을 찾습니다. 자료가 적으면 효과가 작습니다.",
-  methodBoth: "둘을 함께",
-  methodBothHelp: "위의 두 방법으로 찾은 결과를 합칩니다.",
+  methodKeywordHelp: "질문에 쓴 낱말이 들어 있는 글을 찾습니다. 대부분 이것으로 충분합니다.",
+  methodMeaning: "비슷한 내용으로 찾기",
+  methodMeaningHelp: "함께 자주 나오는 낱말을 묶어서, 낱말이 조금 달라도 비슷한 글을 찾아 봅니다. 뜻을 아는 것은 아닙니다. 글이 아주 많을 때 써 볼 만하고, 글이 적으면 ‘낱말로 찾기’보다 못할 수 있습니다.",
+  methodBoth: "두 방법 함께 쓰기",
+  methodBothHelp: "두 방법이 찾은 결과를 합칩니다. 어느 쪽이 나은지 모를 때 써 보세요.",
 
   queryLabel: "궁금한 것을 적어 주세요",
   askButton: "질문하기",
   askFirst: "2단계에서 준비를 마치면 질문할 수 있습니다.",
   asking: "자료에서 찾는 중입니다…",
-  applying: "바꾼 내용을 적용하는 중입니다. 잠시 뒤에 질문해 주세요.",
-  dropped: "찾는 동안 자료나 방법이 바뀌어 결과를 보여 주지 않았습니다. 다시 질문해 주세요.",
+  applying: "바꾼 것을 맞추는 중입니다. 잠시 뒤에 질문해 주세요.",
+  dropped: "찾는 동안 자료나 찾는 방법이 바뀌었습니다. 그래서 결과를 보여 주지 않았습니다. 다시 질문해 주세요.",
   emptyQuery: "질문을 입력해 주세요.",
-  examples: ["청킹에서 겹침을 두는 목적은?", "LSA는 행렬을 어떤 분해로 근사하나?", "IVF에서 nprobe를 nlist와 같게 하면?"],
+  examplesLabel: "이렇게 물어볼 수 있습니다. 눌러 보세요.",
+  examples: ["긴 문서를 왜 작은 조각으로 나누나요?", "조각이 너무 크면 어떤 문제가 있나요?", "한국어 글은 왜 두 글자씩 잘라서 비교하나요?"],
 
-  answerTitle: "자료에서 뽑은 문장",
-  answerNote: "질문과 낱말이 겹치는 문장을 옮긴 것이라 답이 아닐 수 있습니다. [ ] 안의 숫자는 아래 근거의 번호입니다.",
-  noAnswer: "뽑을 만한 문장을 찾지 못했습니다",
-  noEvidence: "질문과 맞는 내용을 자료에서 찾지 못했습니다",
-  rephrase: "다른 낱말로 바꾸거나 더 구체적으로 물어보세요.",
-  evidenceTitle: "근거",
-  evidenceWeak: "낱말이 조금 겹치는 글 (질문과 맞지 않을 수 있습니다)",
-  cited: "위 문장의 출처",
+  answerTitle: "질문과 가장 가까운 부분",
+  answerNote: (n) =>
+    `${n ? `아래 ${n}번 조각에` : "아래 조각에"} 적힌 문장을 그대로 옮겼습니다. 컴퓨터는 뜻을 알고 고른 것이 아닙니다. 질문과 같은 낱말이 많은 곳을 골랐을 뿐이라 답이 아닐 수 있습니다. 아래 조각도 함께 읽어 보세요.`,
+  answerPartly: "나머지 낱말로 찾은 부분입니다.",
+  noAnswer: "자료에서 찾지 못했습니다",
+  missing: (words) => `질문의 이 낱말이 자료에 나오지 않습니다: ${words.map((word) => `‘${word}’`).join(", ")}.`,
+  rephrase: "자료에 나오는 낱말로 바꿔서 다시 물어보세요.",
+  noMatch: "질문에 쓴 낱말이 든 문장을 자료에서 찾지 못했습니다. 자료에 적힌 낱말을 넣어서 다시 물어보세요.",
+  evidenceTitle: "찾은 글 조각 (질문과 가까운 순서)",
+  evidenceWeak: "그나마 가까운 글 조각 (질문과 맞지 않을 수 있습니다)",
+  evidenceWeakShow: "그나마 가까운 글 조각 보기",
+  evidenceWeakHide: "그나마 가까운 글 조각 접기",
+  cited: "위 부분이 나온 조각",
   sourceOf: (file, section) => (section ? `${file} › ${section}` : file),
   more: "더 보기",
   less: "접기",
 
   network: "실험실 프로그램과 연결이 끊겼습니다. 프로그램이 꺼졌거나 멈췄습니다. start\u2011lab.bat 파일을 다시 실행한 뒤 ‘다시 시도’를 눌러 주세요.",
-  failed: "요청을 처리하지 못했습니다. 다시 시도해 주세요.",
+  failed: "하려던 일을 마치지 못했습니다. 다시 시도해 주세요.",
   retry: "다시 시도",
 };
 
@@ -219,6 +259,7 @@ async function fail(slot, error, retry) {
     return;
   }
   showError(slot, error, retry);
+  render(); // what the message asks for (e.g. 준비하기) is on screen together with it
   // The server stays the source of truth, also after a refused request.
   if (!error.offline) {
     try {
@@ -353,7 +394,7 @@ function renderSource(state) {
 
   const { extensions, max_file_bytes: maxBytes } = state.limits;
   $("file-input").accept = extensions.join(",");
-  const kinds = [...new Set(extensions.map((ext) => TEXT.kinds[ext] || ext))].join(" · ");
+  const kinds = [...new Set(extensions.map((ext) => TEXT.kinds[ext] || ext))].join(", ");
   setText("limit-hint", TEXT.limitHint(kinds, humanSize(maxBytes)));
   setOff($("add-files"), locked);
   $("mine-empty").hidden = state.files.length > 0;
@@ -449,11 +490,11 @@ function renderAsk(state) {
   if (ready && changing) line = TEXT.applying;
   if (ui.asking) line = TEXT.asking;
   setText("ask-status", line);
-  $("chips").hidden = !(ready && state.source === "example");
+  $("examples").hidden = !(ready && state.source === "example");
 }
 
 function humanSize(bytes) {
-  if (bytes < 1024) return `${bytes}${TEXT.bytes}`;
+  if (bytes < 1024) return TEXT.tiny;
   const units = ["KB", "MB", "GB"];
   let value = bytes / 1024;
   let unit = 0;
@@ -635,6 +676,8 @@ async function ask() {
 function clearResult() {
   ui.askSeq += 1;
   ui.resultSignature = "";
+  // A button about to be hidden must not keep the keyboard: hand it to the question field.
+  if ($("evidence").contains(document.activeElement)) $("query").focus();
   $("answer").hidden = true;
   $("evidence").hidden = true;
   $("evidence-list").replaceChildren();
@@ -644,17 +687,33 @@ function showResult({ answer, evidence }) {
   ui.resultSignature = signature(ui.state);
   const found = evidence.length > 0;
   const answered = found && answer !== null && !answer.abstained && Boolean(answer.text);
-  setText("answer-title", answered ? TEXT.answerTitle : found ? TEXT.noAnswer : TEXT.noEvidence);
+  // Words of the question that the material never uses, as the server named them.
+  const words = answer !== null && Array.isArray(answer.missing_words) ? answer.missing_words : [];
+  const missing = words.length > 0 ? `${TEXT.missing(words)} ` : "";
+  setText("answer-title", answered ? TEXT.answerTitle : TEXT.noAnswer);
   setText("answer-text", answered ? answer.text : "");
-  setText("answer-note", answered ? TEXT.answerNote : TEXT.rephrase);
+  setText("answer-partly", answered && words.length > 0 ? missing + TEXT.answerPartly : "");
+  $("answer-partly").hidden = !(answered && words.length > 0);
+  setText("answer-note", answered ? TEXT.answerNote(answer.from) : missing ? missing + TEXT.rephrase : TEXT.noMatch);
   $("answer").hidden = false;
   $("evidence").hidden = !found;
-  // Without a sentence to show, the passages matched only weakly: do not call them evidence.
+  // Without a part to show, the passages matched only weakly: do not present them as found,
+  // and keep them folded until asked for.
   setText("evidence-title", answered ? TEXT.evidenceTitle : TEXT.evidenceWeak);
   $("evidence-list").replaceChildren(...evidence.map(evidenceItem));
-  fitPassages();
+  $("evidence-toggle").hidden = answered;
+  foldEvidence(!answered);
   // On a narrow screen the answer would otherwise appear below the fold.
   $("answer").scrollIntoView({ block: "nearest" });
+}
+
+function foldEvidence(folded) {
+  const toggle = $("evidence-toggle");
+  $("evidence-title").hidden = folded;
+  $("evidence-list").hidden = folded;
+  toggle.textContent = folded ? TEXT.evidenceWeakShow : TEXT.evidenceWeakHide;
+  toggle.setAttribute("aria-expanded", String(!folded));
+  if (!folded) fitPassages();
 }
 
 function evidenceItem(item) {
@@ -688,7 +747,12 @@ function start() {
   for (const node of document.querySelectorAll("[data-text]")) {
     node.textContent = TEXT[node.dataset.text];
   }
+  for (const node of document.querySelectorAll("[data-lines]")) {
+    const tag = node.tagName === "DIV" ? "p" : "li";
+    node.replaceChildren(...TEXT[node.dataset.lines].map((line) => element(tag, "", line)));
+  }
 
+  $("evidence-toggle").addEventListener("click", () => foldEvidence(!$("evidence-list").hidden));
   for (const radio of document.querySelectorAll('input[name="source"]')) {
     radio.addEventListener("change", () => {
       ui.confirming = null;

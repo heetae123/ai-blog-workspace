@@ -29,7 +29,7 @@ import time
 import unicodedata
 import uuid
 from collections import OrderedDict
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
@@ -83,6 +83,11 @@ _RESERVED = frozenset(
     | {f"{device}{digit}" for device in ("COM", "LPT") for digit in "0123456789¹²³"}
 )
 _FORBIDDEN_CHARS = frozenset('/\\:*?"<>|')
+# Text decoded as CP949 is taken as Korean only if this share of its non-ASCII letters is
+# everyday Hangul (the KS X 1001 syllables) ...
+_MIN_HANGUL_SHARE = 0.7
+# ... and single consonants and vowels ("ㅋㅋ") are fewer than the syllables: Japanese kana
+# read as CP949 are such letters, and there they outnumber everything else.
 
 Source = Literal["example", "mine"]
 Method = Literal["keyword", "meaning", "both"]
@@ -125,13 +130,36 @@ _METHODS: dict[str, str] = {
 _STEP_LABELS = {
     ("parse", ""): "자료 읽기",
     ("chunk", ""): "글 나누기",
-    ("embed", "bm25"): "낱말 분석하기",
-    ("index", "bm25"): "낱말 색인 만들기",
-    ("embed", "lsa"): "뜻 분석하기",
-    ("index", "lsa"): "뜻 색인 만들기",
+    ("embed", "bm25"): "낱말 세기",
+    ("index", "bm25"): "낱말 찾아보기 만들기",
+    ("embed", "lsa"): "비슷한 내용 살피기",
+    ("index", "lsa"): "내용 찾아보기 만들기",
 }
 
+_MAX_MISSING_WORDS = 5
+_MAX_MISSING_WORD_CHARS = 20
+
 _log = logging.getLogger(__name__)
+
+
+def _shown_answer(answer: Mapping[str, Any]) -> dict[str, Any]:
+    """What the screen shows of an answer: the quoted passage as plain text, the number of the
+    evidence it comes from, and the words of the question that the material does not have."""
+    info = answer["generator"]
+    sentences = info.get("sentences") or []
+    text = ""
+    for sentence in sentences:  # lines of a list stay lines
+        text += ("\n" if sentence.get("new_line") else " ") + sentence["text"].strip()
+    words = [
+        word if len(word) <= _MAX_MISSING_WORD_CHARS else word[:_MAX_MISSING_WORD_CHARS] + "…"
+        for word in list(info.get("missing_words") or [])[:_MAX_MISSING_WORDS]
+    ]
+    return {
+        "text": text.strip() or answer["text"],
+        "abstained": answer["abstained"],
+        "from": sentences[0]["marker"] if sentences else None,
+        "missing_words": words,
+    }
 
 
 class StudioError(Exception):
@@ -224,7 +252,7 @@ def check_name(raw: str) -> str:
         raise StudioError(
             400,
             "UNSUPPORTED_TYPE",
-            f"지원하지 않는 형식입니다. {', '.join(EXTENSIONS)} 파일만 넣을 수 있습니다.",
+            f"읽을 수 없는 종류의 파일입니다. {', '.join(EXTENSIONS)} 파일만 넣을 수 있습니다.",
         )
     return name
 
@@ -232,6 +260,49 @@ def check_name(raw: str) -> str:
 def _name_key(name: str) -> str:
     """Two names with the same key are the same library file."""
     return unicodedata.normalize("NFC", name).casefold()
+
+
+def _looks_korean(text: str) -> bool:
+    """Whether text decoded as CP949 reads as Korean. Files in other encodings often decode
+    too, into Hanja, single consonants and vowels, or syllables nobody writes. Punctuation,
+    symbols and full-width forms are not counted. A few characters of Chinese can still pass:
+    the bytes of common Chinese characters are those of Hangul syllables."""
+    letters = [c for c in text if c > "\x7f" and c.isalpha() and not "\uff00" <= c <= "\uffef"]
+    jamo = sum(1 for c in letters if "\u3130" <= c <= "\u318f")
+    # KS X 1001 syllables are the CP949 byte pairs B0A1-C8FE; the rest are rarely written.
+    everyday = sum(
+        1
+        for c in letters
+        if "가" <= c <= "힣" and (b := c.encode("cp949"))[0] >= 0xB0 and b[1] >= 0xA1
+    )
+    return (
+        everyday > 0 and everyday >= _MIN_HANGUL_SHARE * (len(letters) - jamo) and jamo < everyday
+    )
+
+
+def _read_other_encoding(data: bytes) -> str | None:
+    """The text of a file that is not UTF-8, when it is plainly text in one of the two other
+    encodings Korean Windows programs save: UTF-16 with a byte order mark, or CP949. ``None``
+    for anything else: binary data, UTF-8 that is merely damaged, and text that decodes as
+    CP949 without being Korean."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        encoding = "utf-16"
+    else:
+        # Damaged UTF-8 still reads mostly as UTF-8; CP949 read as UTF-8 is mostly errors.
+        as_utf8 = data.decode("utf-8", "replace")
+        bad = as_utf8.count("\ufffd")
+        if sum(ord(c) > 127 for c in as_utf8) - bad > bad:
+            return None
+        encoding = "cp949"
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        return None
+    if any((c < " " and c not in "\t\n\r\f\v") or c == "\x7f" for c in text):
+        return None  # control characters: not a text file
+    if encoding == "cp949" and not text.isascii() and not _looks_korean(text):
+        return None
+    return text
 
 
 def _retry_in_use(action: Callable[[], None]) -> None:
@@ -248,7 +319,7 @@ def _changed() -> StudioError:
     return StudioError(
         409,
         "CHANGED",
-        "다른 창에서 자료나 검색 방법이 바뀌었습니다. "
+        "다른 창에서 자료나 찾는 방법이 바뀌었습니다. "
         "화면을 지금 상태에 맞췄으니 이어서 진행해 주세요.",
     )
 
@@ -611,9 +682,7 @@ class _Studio:
         answer = trace["answer"]
         cited = set() if answer is None else {c["chunk_id"] for c in answer["citations"]}
         return {
-            "answer": None
-            if answer is None
-            else {"text": answer["text"], "abstained": answer["abstained"]},
+            "answer": None if answer is None else _shown_answer(answer),
             "evidence": [
                 {
                     "rank": hit["rank"],
@@ -638,22 +707,34 @@ class _Studio:
 
         is_pdf = Path(name).suffix.lower() == ".pdf"
         decoder = codecs.getincrementaldecoder("utf-8")()
+        other_encoding = False
         not_text = StudioError(
             400,
             "NOT_UTF8",
-            f"'{name}' 파일이 UTF-8 글이 아닙니다. 편집기에서 UTF-8로 저장한 뒤 다시 올려 주세요.",
+            f"'{name}' 파일의 글자를 읽지 못했습니다. 파일을 메모장에서 열어 "
+            "‘다른 이름으로 저장’을 누르고, 아래쪽 ‘인코딩’에서 UTF-8을 고른 뒤 "
+            "저장해서 다시 넣어 주세요.",
         )
         not_pdf = StudioError(
             400, "NOT_PDF", f"'{name}' 파일은 PDF가 아닙니다. 원래 PDF 파일을 올려 주세요."
         )
 
         def check_text(data: bytes, *, final: bool = False) -> None:
+            """Notes when the text is not UTF-8; what it is instead is decided at the end."""
+            nonlocal other_encoding
+            if other_encoding:
+                return
             try:
-                text = decoder.decode(data, final)
-            except UnicodeDecodeError as exc:
-                raise not_text from exc
-            if "\0" in text:  # binary or UTF-16; the parser would refuse it later
+                other_encoding = "\0" in decoder.decode(data, final)
+            except UnicodeDecodeError:
+                other_encoding = True
+
+        def rewrite_as_utf8() -> None:
+            text = _read_other_encoding(tmp.read_bytes())
+            if text is None:
                 raise not_text
+            # The size limit is for the file the person has; this copy may be larger.
+            tmp.write_bytes(text.encode("utf-8"))
 
         tmp = self.library / f".upload-{uuid.uuid4().hex}.tmp"
         try:
@@ -678,6 +759,12 @@ class _Studio:
                     raise not_pdf
             else:
                 check_text(b"", final=True)
+                if other_encoding:
+                    # An older Korean text file: the lab keeps its copy as UTF-8.
+                    try:
+                        await run_in_threadpool(rewrite_as_utf8)
+                    except OSError as exc:
+                        raise StudioError(500, "FILE_PROBLEM", _FILE_MESSAGE) from exc
             # In a worker thread: it may have to wait for the file to be free.
             await run_in_threadpool(self._commit, tmp, name)
         finally:
