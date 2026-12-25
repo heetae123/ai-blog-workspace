@@ -29,7 +29,8 @@ export class SearchStory {
       drawnTexts: view.texts.length,
       pieces: view.n_pieces,
       drawnPieces: pieces.length,
-      titled: pieces.some(({ titled }) => titled),
+      titled: pieces.some(({ above }) => above === "title"),
+      paged: pieces.some(({ above }) => above === "page"),
       repeats: pieces.some(({ repeated: [from, to] }) => to > from),
       entries: view.n_entries,
       cards: view.cards.length,
@@ -38,6 +39,7 @@ export class SearchStory {
       colored: words.filter(({ n_pieces: n }) => n).length - plainWords,
       plainWords,
       nowhere: words.filter(({ n_pieces: n }) => n === 0).map(({ text }) => text),
+      hidden: this.#hidden(),
       matched: view.n_matched,
       drawnMatched: matched,
       stray: this.#stray(),
@@ -74,16 +76,31 @@ export class SearchStory {
     return parts[step]();
   }
 
-  /** A word of a text that got a stroke of the highlighter although it is another word: it only
-   * begins with the same letter. The longer the word of the question, the clearer the example.
-   * Words that may be the same one with another ending are no example. */
+  /** A word of one letter finds only words that begin with it: 밥 does not lead to 아침밥. If the
+   * texts have such a word, the reader who looks for it there has to be told. */
+  #hidden() {
+    for (const { text, cut } of this.view.words) {
+      if (cut.length > 1 || text.length > 1 || !HANGUL.test(text)) continue;
+      for (const { body } of this.view.pieces) {
+        const other = body.match(/[가-힣]+/g)?.find((word) => word.indexOf(text) > 0);
+        if (other) return { word: text, other };
+      }
+    }
+    return null;
+  }
+
+  /** A word of a text that got a stroke of the highlighter only because it begins with the same
+   * letter. Nobody can tell whether it means the same (받나요, 받습니다) or not (어디서, 어묵); the
+   * same noun with another particle is no example. The longer the word of the question, the
+   * clearer. */
   #stray() {
     const { words, pieces } = this.view;
     let best = null;
     for (const { body, marks } of pieces) {
       for (const [from, to, w] of marks) {
         const word = words[w].text;
-        if (to - from > 1 || word.length < 3 || (from > 0 && LETTER.test(body[from - 1]))) continue;
+        // 9시에 is cut into 9 and 시에, so the letter of the stroke need not be its first one.
+        if (to - from > 1 || word.length < 3 || body[from] !== word[0] || (from > 0 && LETTER.test(body[from - 1]))) continue;
         let end = to;
         while (end < body.length && LETTER.test(body[end])) end += 1;
         const other = body.slice(from, end);
@@ -94,16 +111,17 @@ export class SearchStory {
     return best;
   }
 
-  /** Letters that got a stroke of the highlighter for a word that no text has: 우 for 우주선. */
+  /** Letters that got a stroke of the highlighter for a word that no text has: 우 for 우주선. Of
+   * several such words the one in the most pieces, which needs an explanation most. */
   #overlap(missing) {
     const { words, pieces } = this.view;
-    for (const word of missing) {
+    const found = missing.flatMap((word) => {
       const w = words.findIndex(({ text, n_pieces: n }) => n && text.startsWith(word));
       const strokes = pieces.flatMap(({ body, marks }) => marks.filter((mark) => mark[2] === w).map(([from, to]) => body.slice(from, to)));
       const [letters] = strokes.sort((one, other) => other.length - one.length);
-      if (letters && !letters.includes(word)) return { word, letters };
-    }
-    return null;
+      return letters && !letters.includes(word) ? [{ word, letters, n: words[w].n_pieces }] : [];
+    });
+    return found.sort((one, other) => other.n - one.n)[0] ?? null;
   }
 
   /** The pieces by name, to look at one closely: not everybody can press the picture. */
@@ -167,7 +185,7 @@ export class SearchStory {
     this.renew = () => {
       buttons.forEach((chip, k) => chip.setAttribute("aria-pressed", String(scene.card === k)));
       const card = view.cards[scene.card];
-      where.textContent = card ? `‘${card.text}’: ${SEARCH.inPieces(card.n_pieces)}` : "";
+      where.textContent = card ? `${SEARCH.card(card.text)}: ${SEARCH.inPieces(card.n_pieces)}` : "";
     };
     this.renew();
     return box;

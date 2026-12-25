@@ -1,7 +1,7 @@
 // What stands beside the stage while the network learns: the text of each step and its numbers.
 import { element, HUES } from "/assets/sim/kit.js";
 import { bar, bars, legend, pressable, table } from "/assets/sim/panel.js";
-import { likenesses, mostAlike, ranked, STEP, think } from "/assets/sim/learn.js";
+import { EXAGGERATED, likenesses, mostAlike, ranked, STEP, think } from "/assets/sim/learn.js";
 import { count, LEARN, percent } from "/assets/sim/text.js";
 
 export class LearnStory {
@@ -15,8 +15,13 @@ export class LearnStory {
     const [start, once, end] = [history[0], history[1], history.at(-1)].map((net) => think(net, first.shown).chances);
     const [guess] = ranked(start);
     const best = find.passages[0];
-    const alike = words.map((word, w) => [word, words[mostAlike(view.likeness, w)]]);
-    const wrong = alike.find(([word, other]) => word.group !== other.group);
+    const [before, after] = [history[0], history.at(-1)].map(({ a }) => {
+      const likeness = likenesses(a);
+      return words.map((word, w) => [word, words[mostAlike(likeness, w)]]);
+    });
+    this.nearest = { before, after }; // every word with the one that is most like it
+    const sameKind = (pairs) => pairs.filter(([word, other]) => word.group === other.group).length;
+    const wrong = after.find(([word, other]) => word.group !== other.group);
     this.facts = {
       picture,
       words: words.length,
@@ -34,10 +39,11 @@ export class LearnStory {
       rightBefore: history[0].right,
       sentences: view.sentences.length,
       rounds: view.rounds,
-      exaggerated: 40,
+      exaggerated: EXAGGERATED,
       fresh: view.new,
       rightFresh: history.at(-1).right_new,
-      alikeRight: alike.filter(([word, other]) => word.group === other.group).length,
+      alikeRight: sameKind(after),
+      alikeBefore: sameKind(before),
       alikeWrong: wrong?.map(({ text }) => text),
       question: find.question.map(name).join(" "),
       found: best.text,
@@ -56,7 +62,7 @@ export class LearnStory {
       [STEP.meet]: () => this.#wireLegend(),
       [STEP.problem]: () => element("p", "sim-problem", this.facts.problem),
       [STEP.signal]: () => this.#wireLegend(),
-      [STEP.guess]: () => this.#noted(this.#guesses(0), LEARN.brighter),
+      [STEP.guess]: () => this.#guesses(0),
       [STEP.correct]: () => this.#correction(),
       [STEP.train]: () => this.#training(),
       [STEP.ask]: () => this.#asking(),
@@ -78,14 +84,6 @@ export class LearnStory {
     return bars(rows.map(({ word, chance }, i) => ({
       name: this.view.words[word].text, part: chance, value: percent(chance), on: i === 0, mark: word === answer ? LEARN.rightAnswer : "",
     })));
-  }
-
-  /** `node` with what it does not say itself; about the picture only where there is one. */
-  #noted(node, text) {
-    const box = element("div");
-    box.append(node);
-    if (this.picture) box.append(element("p", "sim-note", text));
-    return box;
   }
 
   #guesses(moment) {
@@ -190,7 +188,7 @@ export class LearnStory {
       return row;
     }));
     const closer = element("p", "sim-note", LEARN.closer);
-    box.append(choice, closer, groups, legend([["alike", LEARN.legendAlike]]), element("p", "sim-note", LEARN.flattened(this.view.cells, this.view.places_share)));
+    box.append(choice, closer, groups, legend([["alike", LEARN.legendAlike]]), element("p", "sim-note", LEARN.flattened));
     this.renew = () => {
       closer.hidden = scene.mapAt !== 0;
       for (const [one, at] of buttons) one.setAttribute("aria-pressed", String(scene.mapAt === at));
@@ -201,12 +199,9 @@ export class LearnStory {
 
   /** Instead of the picture: the word that is most like each word. */
   #alikeTable() {
-    const { words, history } = this.view;
-    const [before, after] = [history[0], history.at(-1)].map(({ a }) => {
-      const likeness = likenesses(a);
-      return words.map((_, w) => words[mostAlike(likeness, w)].text);
-    });
-    return table([LEARN.word, `${LEARN.nearest} (${LEARN.before})`, `${LEARN.nearest} (${LEARN.after})`], words.map(({ text }, w) => [text, before[w], after[w]]));
+    const { before, after } = this.nearest;
+    return table([LEARN.word, `${LEARN.nearest} (${LEARN.before})`, `${LEARN.nearest} (${LEARN.after})`],
+      before.map(([word, other], w) => [word.text, other.text, after[w][1].text]));
   }
 
   #passages() {

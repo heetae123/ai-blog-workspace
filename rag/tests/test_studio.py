@@ -70,7 +70,7 @@ def refused(response: Response, status: int, code: str) -> str:
     """Checks the error shape and that the message is Korean, without a traceback."""
     assert response.status_code == status, response.text
     error = response.json()["error"]
-    assert set(error) == {"code", "message"} and error["code"] == code
+    assert set(error) - {"file"} == {"code", "message"} and error["code"] == code
     message: str = error["message"]
     assert any("가" <= c <= "힣" for c in message), message
     assert "Traceback" not in message and "Error" not in message, message
@@ -479,6 +479,9 @@ def test_damaged_pdf_fails_preparation_naming_the_file(mine: TestClient) -> None
     # The simulation prepares the texts as well, so it says the same.
     simulated = mine.post("/studio/simulate/search", json={})
     assert refused(simulated, 409, "PREPARE_FAILED") == message
+    # Both name the file on its own, for the list to mark it.
+    for answer in (mine.post("/studio/prepare"), simulated):
+        assert answer.json()["error"]["file"] == "깨진.pdf"
     assert state(mine)["status"] == "needs_prepare"
     mine.delete(f"/studio/files/{quote('깨진.pdf')}")
     assert mine.post("/studio/prepare").status_code == 200
@@ -486,8 +489,9 @@ def test_damaged_pdf_fails_preparation_naming_the_file(mine: TestClient) -> None
 
 def test_files_without_any_text(mine: TestClient) -> None:
     put(mine, "빈.md", "")
-    message = refused(mine.post("/studio/prepare"), 409, "PREPARE_FAILED")
-    assert "글" in message
+    response = mine.post("/studio/prepare")
+    assert "글" in refused(response, 409, "PREPARE_FAILED")
+    assert "file" not in response.json()["error"]  # no single file is to blame
 
 
 def test_prepare_without_files(mine: TestClient) -> None:

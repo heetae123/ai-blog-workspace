@@ -224,15 +224,14 @@ def train(seed: int) -> list[tuple[int, Network]]:
     return history
 
 
-def _axes(points: Matrix) -> tuple[Matrix, Matrix, float]:
-    """The three directions in which the points differ most (principal components), with their
-    mean and the share of the variance they keep. The sign of each direction is fixed so that
-    its largest entry is positive."""
+def _axes(points: Matrix) -> tuple[Matrix, Matrix]:
+    """The mean of the points and the three directions in which they differ most (principal
+    components). The sign of each direction is fixed so that its largest entry is positive."""
     mean = points.mean(axis=0)
-    _, s, vt = np.linalg.svd(points - mean, full_matrices=False)
+    _, _, vt = np.linalg.svd(points - mean, full_matrices=False)
     axes = vt[:3]
     signs = np.where(axes[np.arange(3), np.abs(axes).argmax(axis=1)] < 0, -1.0, 1.0)
-    return mean, axes * signs[:, None], float((s[:3] ** 2).sum() / (s**2).sum())
+    return mean, axes * signs[:, None]
 
 
 def likeness(net: Network) -> Matrix:
@@ -291,9 +290,8 @@ def learning_view(seed: int = DEFAULT_SEED) -> dict[str, Any]:
     history = train(seed)
     last = history[-1][1]
     practice, new = problems(PRACTICE), new_problems()
-    mean, axes, share = _axes(last.a)
+    mean, axes = _axes(last.a)
     size = float(np.abs((last.a - mean) @ axes.T).max())
-    alike = likeness(last)
     return {
         "seed": seed,
         "groups": list(GROUPS),
@@ -329,7 +327,5 @@ def learning_view(seed: int = DEFAULT_SEED) -> dict[str, Any]:
             }
             for done, net in history
         ],
-        "places_share": round(share, 3),
-        "likeness": _rounded(alike, 3),
-        "find": find(alike),
+        "find": find(likeness(last)),
     }

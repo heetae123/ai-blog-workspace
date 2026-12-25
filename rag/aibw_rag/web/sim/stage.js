@@ -48,8 +48,18 @@ export class Stage {
     this.calm = 0; // seconds without a camera move, for "settled"
     if (!picture) return;
     this.#listen();
-    new ResizeObserver(() => this.#resize()).observe(host);
+    this.observer = new ResizeObserver(() => this.#resize());
+    this.observer.observe(host);
     this.#resize();
+  }
+
+  /** This stage is over; another one takes its place. */
+  close() {
+    this.stop();
+    this.observer?.disconnect();
+    this.renderer?.domElement.remove();
+    this.renderer?.dispose();
+    this.renderer = null;
   }
 
   #prepare() {
@@ -67,6 +77,7 @@ export class Stage {
     this.scene.environmentIntensity = 0.5;
     renderer.domElement.addEventListener("webglcontextlost", () => this.onLost(true));
     renderer.domElement.addEventListener("webglcontextrestored", () => {
+      if (!this.renderer) return; // too late, another stage was made
       this.scene.environment = softboxes(renderer); // the only picture that three.js cannot send again
       this.onLost(false);
     });

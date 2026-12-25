@@ -6,18 +6,18 @@ import { SEARCH, SHELL } from "/assets/sim/text.js";
 const FIRST = "도서관은 몇 시에 닫아?"; // about the example texts, when nobody has asked anything yet
 const LONGEST = 200; // letters of a question; the server accepts no more
 
-/** `view` is given when the question was asked on this page: the server has answered it already. */
+/** `view` is given when the question was asked on this page: the server has answered it already.
+ * Which texts it is about is what the server says: they may have been changed in another window. */
 export async function create({ stage, api, refresh, options, view: answered, restart }) {
   const look = (query) => api("POST", "/studio/simulate/search", { query });
-  const own = options.source === "mine";
   const asked = [...(options.query || "")]; // letters, so that no emoji is cut in two
+  let view = answered ?? (await look(asked.slice(0, LONGEST).join("") || null));
   // Nobody can guess a question that fits the reader's own texts: they are shown without one.
-  let view = answered ?? (await look(asked.slice(0, LONGEST).join("") || (own ? null : FIRST)));
-  if (!view.query && view.source === "example") view = await look(FIRST); // there are no own texts
+  if (!view.query && view.source === "example") view = await look(FIRST);
   const scene = new SearchScene(stage, view, { refresh });
   const story = new SearchStory(view, view.source, scene, stage.renderer !== null);
 
-  const notes = [!own ? SEARCH.usesExample : view.source === "mine" ? SEARCH.usesMine : SEARCH.noneOfMine];
+  const notes = [view.source === "mine" ? SEARCH.usesMine : view.chosen === "mine" ? SEARCH.noneOfMine : SEARCH.usesExample];
   if (!view.query) notes.push(SEARCH.askOwn);
   if (view.method !== "keyword") notes.push(SEARCH.onlyKeyword);
   if (!answered && asked.length > LONGEST) notes.push(SEARCH.shortened(LONGEST));

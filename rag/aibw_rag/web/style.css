@@ -274,6 +274,8 @@ body.not-loaded .stepper { display: none; }
 }
 .file-name { flex: 1 1 160px; min-width: 0; }
 .file-size { color: var(--muted); font-size: var(--small); white-space: nowrap; }
+.files .broken { border-radius: 8px; background: var(--error-soft); color: var(--error); }
+.files .broken > p { order: 1; flex-basis: 100%; margin: 0; }
 .confirm { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: center; gap: 8px; }
 .confirm p { flex: 1 1 240px; margin: 0; }
 
@@ -372,6 +374,14 @@ body.not-loaded .stepper { display: none; }
 #answer-text, .passage { white-space: pre-line; }
 #answer-text:empty { display: none; }
 .answer .hint { margin-bottom: 0; }
+.answer #answer-query {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
 /* The word that is missing decides how far the passage can be trusted: not small print. */
 #answer-partly { color: var(--text); font-weight: 700; }
 

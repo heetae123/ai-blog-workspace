@@ -14,7 +14,7 @@ const APART = 6.4;
 const RAISED = [4.9, 6.5];
 const RACK = -4.3;
 const LAMPS_IN_ROW = 5;
-export const SHEET_LETTERS = 13; // letters that one sheet of a stack stands for
+const SHEET_LETTERS = 13; // letters that one sheet of a stack stands for
 const FIRST = "#0aac23";
 const IN_FIVE = "#fbb315";
 
@@ -296,9 +296,10 @@ export class SettingsScene {
     });
   }
 
+  /** -1: the reader wants to look at no question any more. */
   choose(question) {
-    this.picked = this.pressable;
-    if (question === this.question) {
+    this.picked = this.pressable && question >= 0;
+    if (question < 0 || question === this.question) {
       this.panel.refresh();
       return;
     }

@@ -72,6 +72,7 @@ const TEXT = glued({
   removeConfirm: "실험실에 복사한 파일만 지웁니다. 원래 파일은 그대로 남습니다.",
   cancel: "취소",
   removed: (name) => `${name} 파일을 뺐습니다.`,
+  brokenFile: "이 파일은 읽지 못했습니다. ‘빼기’를 눌러 주세요.",
   progress: (now, total) => `파일 ${now} / ${total}개 올리는 중…`,
   uploaded: (added, replaced) => {
     if (added && replaced) return `파일 ${added}개를 추가하고 ${replaced}개를 바꿨습니다.`;
@@ -142,6 +143,7 @@ const TEXT = glued({
   outsideLabel: "글에 없는 것도 물어보세요.",
   outside: "우주선 요금은 얼마야?",
 
+  answerTo: (query) => `질문: ${query}`,
   answerTitle: "질문과 가장 가까운 부분",
   answerNote: (n) =>
     `함께 나온 ${n ? `${n}번 ` : ""}조각에 적힌 문장을 그대로 옮겼습니다. 컴퓨터는 뜻을 알고 고른 것이 아닙니다. 질문과 같은 낱말이 많은 곳을 골랐을 뿐이라 답이 아닐 수 있습니다. 함께 나온 조각도 읽어 보세요.`,
@@ -189,6 +191,8 @@ const ui = {
   removing: false,
   // The lab asked for another 준비하기 although it still calls the material ready.
   repair: false,
+  // The user's file that the lab could not read; it has to be taken out.
+  broken: null,
   version: 0,
   rechecking: false,
   askSeq: 0,
@@ -219,10 +223,11 @@ const ui = {
 };
 
 class ApiError extends Error {
-  constructor(message, offline, code) {
+  constructor(message, offline, code, file) {
     super(message);
     this.offline = offline;
     this.code = code;
+    this.file = file;
   }
 }
 
@@ -249,8 +254,8 @@ async function api(method, path, body) {
     data = null;
   }
   if (!response.ok || data === null) {
-    const { message, code } = (data && data.error) || {};
-    throw new ApiError(message ? glued(message) : TEXT.failed, false, code);
+    const { message, code, file } = (data && data.error) || {};
+    throw new ApiError(message ? glued(message) : TEXT.failed, false, code, file);
   }
   return data;
 }
@@ -435,6 +440,7 @@ function forgetFailures() {
   clearAlert("prepare");
   clearAlert("ask");
   ui.repair = false;
+  ui.broken = null;
 }
 
 function applyState(state) {
@@ -530,6 +536,7 @@ function showStep(step) {
   // Hidden text cannot be measured, so this waits until the step is on screen.
   if (step === "ask") fitResult();
   window.scrollTo(0, fromSim && ui.left?.step === step ? ui.left.y : 0);
+  if (step === "source") $("file-list").querySelector(".broken")?.scrollIntoView({ block: "center" });
   if (ui.booted) $(`h-${step}`).focus({ preventScroll: true });
   if (fromSim) recheck();
 }
@@ -593,7 +600,10 @@ async function openSim() {
     const asked = (query) => {
       ui.lastQuery = query;
     };
-    await ui.sim.open($("sim"), { scene: ui.scene, query: ui.lastQuery, source, revision, asked });
+    const broken = (file) => {
+      ui.broken = file;
+    };
+    await ui.sim.open($("sim"), { scene: ui.scene, query: ui.lastQuery, source, revision, asked, broken });
   } catch (error) {
     if (seq !== ui.simSeq) return;
     if (!error.offline) console.error(error);
@@ -715,12 +725,16 @@ function renderNames(names) {
 }
 
 function renderFiles(state, locked) {
-  const key = JSON.stringify([state.files, ui.confirming, locked]);
+  const key = JSON.stringify([state.files, ui.confirming, ui.broken, locked]);
   if (key === ui.fileListKey) return;
   ui.fileListKey = key;
   const rows = state.files.map((file, index) => {
     const row = element("li");
     row.append(element("span", "file-name", file.name), element("span", "file-size", humanSize(file.bytes)));
+    if (file.name === ui.broken) {
+      row.className = "broken";
+      row.append(element("p", "", TEXT.brokenFile));
+    }
     if (ui.confirming === file.name && !locked) {
       const box = element("div", "confirm");
       const cancel = button("secondary", TEXT.cancel, () => {
@@ -956,10 +970,12 @@ async function prepare() {
     const result = await api("POST", "/studio/prepare", shown());
     ui.preparing = false;
     ui.repair = false;
+    ui.broken = null;
     clearAlert("ask");
     applyState(result.state);
   } catch (error) {
     ui.preparing = false;
+    ui.broken = error.file ?? ui.broken;
     await fail("prepare", error, prepare);
   }
 }
@@ -1017,6 +1033,7 @@ function showResult({ answer, evidence }, query) {
   // Words of the question that the material never uses, as the server named them.
   const words = answer !== null && Array.isArray(answer.missing_words) ? answer.missing_words : [];
   const missing = words.length > 0 ? `${TEXT.missing(words)} ` : "";
+  setText("answer-query", TEXT.answerTo(query)); // another one may be typed above by now
   setText("answer-title", answered ? TEXT.answerTitle : TEXT.noAnswer);
   setText("answer-text", answered ? answer.text : "");
   setText("answer-partly", answered && words.length > 0 ? missing + TEXT.answerPartly : "");

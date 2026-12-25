@@ -2,7 +2,7 @@
 import { element } from "/assets/sim/kit.js";
 import { bars, legend, pressable, table } from "/assets/sim/panel.js";
 import { SETTINGS } from "/assets/sim/text.js";
-import { SHEET_LETTERS, SIZES, spotsOf, STEP } from "/assets/sim/settings.js";
+import { SIZES, spotsOf, STEP } from "/assets/sim/settings.js";
 
 export class SettingsStory {
   constructor(view, scene, picture) {
@@ -15,7 +15,6 @@ export class SettingsStory {
       picture,
       texts: view.texts.length,
       questions: view.questions.length,
-      sheet: SHEET_LETTERS,
       pieces: SIZES.map((size) => view.pieces[size].length),
       sizes: scene.bySize.map(facts),
       methods: scene.byMethod.map(facts),
@@ -75,16 +74,7 @@ export class SettingsStory {
   #ask() {
     const { scene, view } = this;
     const box = element("div");
-    const label = element("label", "sim-note", SETTINGS.choose);
-    const select = element("select", "sim-select");
-    select.id = "sim-question";
-    label.htmlFor = select.id;
-    select.append(...view.questions.map(({ text }, q) => {
-      const option = element("option", "", `${q + 1}. ${text}`);
-      option.value = String(q);
-      return option;
-    }));
-    select.addEventListener("change", () => scene.choose(Number(select.value)));
+    const [label, select] = this.#questions(SETTINGS.choose);
     const list = element("ul", "sim-results");
     const rows = SIZES.map((size, t) => {
       const item = element("li");
@@ -127,6 +117,23 @@ export class SettingsStory {
     return box;
   }
 
+  /** A list to choose a question from, with its label. */
+  #questions(text, first = "") {
+    const label = element("label", "sim-note", text);
+    const select = element("select", "sim-select");
+    select.id = "sim-question";
+    label.htmlFor = select.id;
+    const option = (name, value) => {
+      const one = element("option", "", name);
+      one.value = String(value);
+      return one;
+    };
+    if (first) select.append(option(first, -1));
+    select.append(...this.view.questions.map((question, q) => option(`${q + 1}. ${question.text}`, q)));
+    select.addEventListener("change", () => this.scene.choose(Number(select.value)));
+    return [label, select];
+  }
+
   /** The piece a setting puts first, with the sentences that hold an answer marked. */
   #quoted({ size, results }) {
     const { first } = results[this.scene.question];
@@ -141,23 +148,23 @@ export class SettingsStory {
     return [...parts, body.slice(done)];
   }
 
-  /** What the lamps mean, and the question of the lamp that was pressed. */
+  /** What the lamps mean, and which question a lamp is: not everybody can press the picture. */
   #lamp() {
-    const { scene, view } = this;
+    const { scene } = this;
     if (!this.picture) return "";
-    const box = this.#with(legend([["lamp first", SETTINGS.lampFirst], ["lamp five", SETTINGS.lampFive], ["lamp none", SETTINGS.lampNone]]));
-    const text = element("div", "sim-picked");
-    text.append(element("p", "sim-note", SETTINGS.pressLamp));
-    box.append(text);
+    const [label, select] = this.#questions(SETTINGS.pressLamp, SETTINGS.noLamp);
+    const ranks = element("p", "sim-picked");
+    ranks.setAttribute("aria-live", "polite");
     this.renew = () => {
-      if (!scene.picked) return;
-      const { question: q } = scene;
-      const names = scene.compared.map(({ size, method }) => (scene.step === STEP.methods ? SETTINGS.methods[method] : SETTINGS.sizes[size]));
-      text.replaceChildren(
-        element("p", "sim-asked", SETTINGS.asked(q + 1, view.questions[q].text)),
-        element("p", "sim-note", scene.compared.map(({ results }, t) => `${names[t]} ${SETTINGS.rank(results[q].rank)}`).join(", ")),
-      );
+      const { question: q, picked, compared, step } = scene;
+      select.value = String(picked ? q : -1);
+      const names = compared.map(({ size, method }) => (step === STEP.methods ? SETTINGS.methods[method] : SETTINGS.sizes[size]));
+      const places = picked ? compared.map(({ results }, t) => `${names[t]} ${SETTINGS.rank(results[q].rank)}`).join(", ") : "";
+      if (places === ranks.textContent) return;
+      ranks.textContent = places;
+      ranks.scrollIntoView({ block: "nearest" }); // on a small laptop it is below the edge
     };
-    return box;
+    this.renew();
+    return this.#with(legend([["lamp first", SETTINGS.lampFirst], ["lamp five", SETTINGS.lampFive], ["lamp none", SETTINGS.lampNone]]), label, select, ranks);
   }
 }

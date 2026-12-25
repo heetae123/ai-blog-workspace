@@ -45,13 +45,15 @@ class _Word:
 
 
 class _Page:
-    """What the sheet of a piece shows: the headings the piece stands under, which count for its
-    score like its own words, and then its text. JavaScript counts a character beyond U+FFFF
-    (most emoji) as two, so every place goes through :meth:`at` or :meth:`in_piece`."""
+    """What the sheet of a piece shows: the headings the piece stands under (of a PDF: its page),
+    which count for its score like its own words, and then its text. JavaScript counts a character
+    beyond U+FFFF (most emoji) as two, so every place goes through :meth:`at` or
+    :meth:`in_piece`."""
 
     def __init__(self, chunk: Chunk) -> None:
         title = " › ".join(chunk.heading_path)
-        self.titled = bool(title)
+        pdf = chunk.source_path.lower().endswith(".pdf")
+        self.above = ("page" if pdf else "title") if title else None
         self.text = f"{title}\n{chunk.text}" if title else chunk.text
         self._shift = len(self.text) - len(chunk.text)
         self._wide = [i for i, char in enumerate(self.text) if char > "\uffff"]
@@ -167,7 +169,7 @@ def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, An
             "text": texts.index(chunk.source_path),
             "number": chunk.index + 1,
             "body": page.text,
-            "titled": page.titled,
+            "above": page.above,
             "marks": page.marks(owner, embedder.tokenizer),
             "repeated": [page.in_piece(0), page.in_piece(repeated)],
             "score": round(float(own.sum()), 6),

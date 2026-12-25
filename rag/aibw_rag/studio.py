@@ -185,15 +185,19 @@ _NO_ANSWER = {"text": "", "abstained": True, "from": None, "missing_words": []}
 
 
 class StudioError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
+    """``file`` is the user's file that has to go, if it is known which one."""
+
+    def __init__(self, status: int, code: str, message: str, file: str | None = None) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.file = file
 
 
-def _error(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+def _error(status: int, code: str, message: str, file: str | None = None) -> JSONResponse:
+    about = {} if file is None else {"file": file}
+    return JSONResponse({"error": {"code": code, "message": message, **about}}, status_code=status)
 
 
 class _StudioRoute(APIRoute):
@@ -206,7 +210,7 @@ class _StudioRoute(APIRoute):
             try:
                 return await original(request)
             except StudioError as exc:
-                return _error(exc.status, exc.code, exc.message)
+                return _error(exc.status, exc.code, exc.message, exc.file)
             except (RequestValidationError, StarletteHTTPException, ClientDisconnect):
                 return _error(422, "INVALID_REQUEST", _invalid_message(request.url.path))
             except OSError:
@@ -369,38 +373,39 @@ def _not_ready() -> StudioError:
     return StudioError(409, "NOT_READY", "아직 질문할 수 없습니다. 먼저 '준비하기'를 눌러 주세요.")
 
 
-def _prepare_message(cause: BaseException, files: Sequence[str]) -> str:
-    """What the user can do about a failed stage. The English detail stays in the run history."""
+def _prepare_problem(cause: BaseException, files: Sequence[str]) -> tuple[str, str | None]:
+    """What the user can do about a failed stage, and the file to take out if that helps. The
+    English detail stays in the run history."""
     if isinstance(cause, OSError):
-        return _FILE_MESSAGE
+        return _FILE_MESSAGE, None
     detail = str(cause)
     name = next((n for n in sorted(files, key=len, reverse=True) if n in detail), None)
     if "changed during the run" in detail:
-        return "준비하는 동안 자료가 바뀌었습니다. '준비하기'를 다시 눌러 주세요."
+        return "준비하는 동안 자료가 바뀌었습니다. '준비하기'를 다시 눌러 주세요.", None
     if "needs pypdf" in detail:
         which = f"'{name}' 파일을" if name else "PDF 파일을"
-        return f"PDF를 읽는 구성 요소(pypdf)가 설치되어 있지 않습니다. {which} 빼 주세요."
+        return f"PDF를 읽는 구성 요소(pypdf)가 설치되어 있지 않습니다. {which} 빼 주세요.", name
     if name and "PDF" in detail:
         return (
             f"'{name}' PDF를 읽지 못했습니다. 암호가 걸렸거나 망가진 파일일 수 있습니다. "
             "'자료' 화면에서 이 파일 옆의 '빼기'를 누른 뒤, 다시 '준비하기'를 눌러 주세요."
-        )
+        ), name
     if any(k in detail for k in ("no text found", "produced no chunks", "vocabulary is empty")):
         return (
             "자료에서 읽을 글을 찾지 못했습니다. 글이 들어 있는 파일을 넣어 주세요. "
             "그림만 있는 PDF(스캔본)는 읽을 수 없습니다."
-        )
+        ), None
     if "SVD" in detail:
-        return "자료가 너무 적습니다. 글을 더 넣거나 '낱말로 찾기'를 골라 주세요."
+        return "자료가 너무 적습니다. 글을 더 넣거나 '낱말로 찾기'를 골라 주세요.", None
     if name:
         return (
             f"'{name}' 파일을 읽지 못했습니다. "
             "'자료' 화면에서 이 파일 옆의 '빼기'를 누른 뒤, 다시 '준비하기'를 눌러 주세요."
-        )
+        ), name
     return (
         "준비하지 못했습니다. '자료' 화면에서 최근에 넣은 파일을 빼고, "
         "다시 '준비하기'를 눌러 주세요."
-    )
+    ), None
 
 
 @dataclass
@@ -720,11 +725,11 @@ class _Studio:
             run = run_experiment(self.lab, cfg, until="index", force_from=force)
         except (RagError, OSError) as exc:
             _log.warning("studio: prepare failed: %s", exc)
-            raise StudioError(409, "PREPARE_FAILED", _prepare_message(exc, names)) from exc
+            raise StudioError(409, "PREPARE_FAILED", *_prepare_problem(exc, names)) from exc
         if run.failure is not None:
             _log.warning("studio: prepare failed: %s", run.failure)
-            message = _prepare_message(run.failure.cause, names)
-            raise StudioError(409, "PREPARE_FAILED", message)
+            problem = _prepare_problem(run.failure.cause, names)
+            raise StudioError(409, "PREPARE_FAILED", *problem)
         return run
 
     def prepare(self, expected: PrepareRequest | None = None) -> dict[str, Any]:
@@ -784,9 +789,9 @@ class _Studio:
         Prepares it when needed; without files of one's own the example texts are used."""
         if request.query is not None and not request.query.strip():
             raise StudioError(422, "INVALID_REQUEST", "질문을 입력해 주세요.")
-        source, method = self.settings()
-        if source == "mine" and not self.library_files() and self.example_files():
-            source = "example"
+        chosen, method = self.settings()
+        nothing = chosen == "mine" and not self.library_files() and bool(self.example_files())
+        source = "example" if nothing else chosen
         opened = self.open(source, "keyword")
         if opened is None:
             with self._alone(simulation=True):
@@ -805,8 +810,9 @@ class _Studio:
             ) from exc
         answer = trace["answer"]
         shown = _NO_ANSWER if answer is None else _shown_answer(answer)
-        # The scene always shows the keyword method; with another one chosen it has to say so.
-        return {"source": source, "method": method, "answer": shown, **view}
+        # What is chosen, for the page to say so when the scene shows something else: it always
+        # uses the keyword method, and the example texts while there are none of one's own.
+        return {"source": source, "chosen": chosen, "method": method, "answer": shown, **view}
 
     def simulate_settings(self) -> dict[str, Any]:
         """The exam on the example texts under every setting of ``compare.SETTINGS``."""

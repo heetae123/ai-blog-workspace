@@ -23,6 +23,12 @@ const page = {
   armed: 0, // when the button that just changed its meaning may be pressed again
   load: 0,
   failures: 0,
+  again: null, // starts the same play once more, at a step
+  makeStage: null,
+  hint: "",
+  turned: false, // the reader knows how to turn the picture, or does not want to
+  held: -1, // the step in which something is held up to be read
+  putBack: false, // the reader knows how to put it back
   parts: {},
 };
 
@@ -41,8 +47,9 @@ async function load(scene) {
 const keyOf = ({ scene, query, source, revision }) =>
   JSON.stringify(scene === "search" ? [scene, query, source, revision] : [scene]);
 
-/** `options`: the scene; for the first one also the question, the texts (source, revision) and
- * asked(question), which is told when the reader asks another one here. */
+/** `options`: the scene; for the first one also the question, the texts (source, revision),
+ * asked(question), which is told when the reader asks another one here, and broken(file), which
+ * is told when one of the texts cannot be read. */
 export async function open(root, options) {
   if (!page.root) build(root);
   const { parts } = page;
@@ -59,8 +66,9 @@ export function close() {
   page.stage?.stop();
 }
 
-/** `view`: what the server answered already, for a question that was asked on this page. */
-async function start(options, view = null) {
+/** `view`: what the server answered already, for a question that was asked on this page. `step`:
+ * where to begin, if not where the play begins. */
+async function start(options, view = null, step = undefined) {
   const { parts, stage } = page;
   page.load += 1;
   const mine = page.load;
@@ -82,6 +90,7 @@ async function start(options, view = null) {
       return;
     }
     page.play = play;
+    page.again = (at) => start(options, view, at);
     stage.play = { update: tick, tap: (ray) => play.tap?.(ray), over: (ray) => play.over?.(ray) };
     parts.loading.hidden = true;
     parts.story.hidden = false;
@@ -89,11 +98,12 @@ async function start(options, view = null) {
     parts.hint.hidden = false;
     parts.tools.replaceChildren(...(play.tools ? [play.tools] : []));
     drawDots();
-    go(play.start ?? 0, true);
-    if (view) parts.title.focus({ preventScroll: true }); // the form that had the focus is gone
+    go(step ?? play.start ?? 0, true);
+    if (view || step !== undefined) parts.title.focus({ preventScroll: true }); // what had the focus is gone
   } catch (error) {
     if (mine !== page.load) return;
     page.key = "";
+    if (error.file) options.broken?.(error.file);
     say(error.said || SHELL.failed, () => start(options, view), FILE_TROUBLE.includes(error.code));
     if (!error.said) console.error(error);
   }
@@ -104,9 +114,26 @@ function end() {
   const { parts, stage } = page;
   page.play?.dispose();
   page.play = null;
+  page.again = null;
   stage.play = null;
   for (const part of [parts.story, parts.footer, parts.hint, parts.reset]) part.hidden = true;
   parts.tools.replaceChildren();
+}
+
+/** The graphics card has given the picture up and does not bring it back: make a new one, with
+ * the same question at the same step. */
+function redraw() {
+  const { parts, step, again } = page;
+  if (!again || !canDraw()) {
+    location.reload();
+    return;
+  }
+  end();
+  page.stage.close();
+  page.stage = page.makeStage(true);
+  page.stage.start();
+  parts.lost.hidden = true;
+  again(step);
 }
 
 async function api(method, path, body) {
@@ -122,8 +149,8 @@ async function api(method, path, body) {
   }
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null) {
-    const { message, code } = data?.error ?? {};
-    throw Object.assign(new Error("refused"), { said: message ? glued(message) : SHELL.failed, code });
+    const { message, code, file } = data?.error ?? {};
+    throw Object.assign(new Error("refused"), { said: message ? glued(message) : SHELL.failed, code, file });
   }
   return data;
 }
@@ -180,18 +207,19 @@ function build(root) {
 
   const host = element("section", "sim-stage");
   parts.reset = pressable("button sim-reset", SHELL.reset, () => page.stage.resetHand());
-  const touch = window.matchMedia("(pointer: coarse)").matches;
-  parts.hint = element("p", "sim-hint", touch ? SHELL.hintTouch : SHELL.hint);
+  page.hint = window.matchMedia("(pointer: coarse)").matches ? SHELL.hintTouch : SHELL.hint;
+  parts.hint = element("p", "sim-hint", page.hint);
   parts.lost = element("div", "sim-lost");
   parts.lost.setAttribute("role", "status");
   parts.lost.hidden = true;
-  parts.lost.append(element("p", "", SHELL.lost), pressable("button secondary", SHELL.redraw, () => location.reload()));
+  parts.lost.append(element("p", "", SHELL.lost), pressable("button secondary", SHELL.redraw, redraw));
   host.append(parts.hint, parts.reset, parts.lost);
   frame.append(panel, host);
   root.replaceChildren(frame);
-  page.stage = new Stage(host, picture, (lost) => {
+  page.makeStage = (drawn) => new Stage(host, drawn, (lost) => {
     parts.lost.hidden = !lost;
   });
+  page.stage = page.makeStage(picture);
 
   document.addEventListener("keydown", (event) => {
     if (root.hidden || !page.play || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -212,12 +240,15 @@ function say(text, retry = null, files = false) {
   const { loading } = page.parts;
   loading.hidden = false;
   loading.replaceChildren(element("p", retry ? "sim-problem-line" : "sim-wait", text));
+  if (!retry) return;
+  const ways = element("div", "sim-ways");
   if (files) {
     const way = element("a", "button primary", SHELL.toFiles);
     way.href = "#/source";
-    loading.append(way);
+    ways.append(way);
   }
-  if (retry) loading.append(pressable("button secondary", SHELL.retry, retry));
+  ways.append(pressable("button secondary", SHELL.retry, retry));
+  loading.append(ways);
 }
 
 function drawDots() {
@@ -298,7 +329,14 @@ function tick(dt, time) {
   const settled = play.settled && stage.calm > 0.4;
   if (root.dataset.settled !== String(settled)) root.dataset.settled = String(settled);
   parts.reset.hidden = !stage.moved;
-  if (stage.moved || page.step > 2) parts.hint.classList.add("off"); // understood, or not wanted
+  page.turned ||= stage.moved || page.step > 2;
+  const held = play.busy ? page.step : -1;
+  if (held < 0 && page.held === page.step) page.putBack = true;
+  page.held = held;
+  const lost = held >= 0 && !page.putBack; // how do I get back from here?
+  if (lost || !page.turned) parts.hint.textContent = lost ? SHELL.putBack : page.hint;
+  parts.hint.classList.toggle("off", !lost && (page.turned || held >= 0));
+  parts.hint.classList.toggle("needed", lost);
   // Time stands still while something moves and while the reader looks closer at something.
   if (!page.playing || !play.settled || play.busy || document.querySelector("dialog[open]")) return;
   page.waited += dt;

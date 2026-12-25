@@ -136,10 +136,9 @@ def test_what_the_screen_says_about_the_shipped_network() -> None:
     on_axes = np.abs(u * s)[:, :3]
     places = np.abs(np.array(view["history"][-1]["places"]))
     assert np.allclose(places, on_axes / on_axes.max(), atol=2e-3)
-    assert view["places_share"] == pytest.approx((s[:3] ** 2).sum() / (s**2).sum(), abs=1e-3)
 
-    alike = np.array(view["likeness"]) - 3 * np.eye(len(words))
-    nearest = alike.argmax(axis=1)
+    long = last / np.linalg.norm(last, axis=1, keepdims=True)
+    nearest = (long @ long.T - 3 * np.eye(len(words))).argmax(axis=1)
     odd = [(words[w], words[n]) for w, n in enumerate(nearest) if group[w] != group[n]]
     assert odd == [("잔다", "기차")]  # the mistake the screen points out
 
@@ -214,7 +213,7 @@ def test_the_sheets_carry_the_texts_as_they_are(easy: TestClient) -> None:
             assert repeated and before["body"].endswith(repeated.rstrip())
         else:
             assert piece["number"] == 1 and piece["repeated"] == [0, 0]
-        assert not piece["titled"]  # these texts have no headings
+        assert piece["above"] is None  # these texts have no headings
         before = piece
 
 
@@ -342,6 +341,9 @@ def test_a_long_library_is_drawn_in_part_but_counted_whole(mini: Mini) -> None:
     assert view["quote"] is not None and view["pieces"][view["quote"]["piece"]] == best
     assert common["n_matched"] == max(word["n_pieces"] for word in common["words"])
     assert common["n_matched"] > len(common["pieces"])  # counted in the library, not the picture
+    # The same for a card: only the text about the toad does not have it.
+    (card,) = [card for card in common["cards"] if card["text"] == "선인"]
+    assert card["n_pieces"] == common["n_pieces"] - 1 > len(card["pieces"])
 
 
 # -- scene "설정을 바꾸면" ----------------------------------------
@@ -437,6 +439,29 @@ def test_the_exam_is_fair() -> None:
         for spec in item.evidence:
             holding = [name for name, text in texts.items() if spec.quote in text]
             assert holding == [spec.source_path]
+
+
+def test_the_questions_with_several_right_sentences() -> None:
+    """A wrong sentence in the key would go unnoticed: it only makes a setting look better."""
+    several = {
+        item.query: [spec.quote for spec in item.evidence]
+        for item in load_eval_items(EXAM)
+        if len(item.evidence) > 1
+    }
+    assert several == {
+        "떡볶이를 덜 맵게 하려면?": [
+            "매운 것을 못 먹으면 고추장을 한 숟가락으로 줄이고 케첩을 넣습니다.",
+            "우유나 달걀을 함께 먹으면 덜 맵습니다.",
+        ],
+        "도서관은 몇 시에 닫아?": [
+            "도서관은 아침 9시에 열고 저녁 8시에 닫습니다.",
+            "토요일과 일요일에는 저녁 5시에 닫습니다.",
+        ],
+        "비행기는 몇 시에 떠나?": [
+            "비행기는 김포공항에서 아침 10시에 떠난다.",
+            "집에 오는 비행기는 오후 5시에 떠난다.",
+        ],
+    }
 
 
 def test_the_comparison_is_made_anew_when_something_changed(
@@ -550,14 +575,16 @@ def test_the_first_look_needs_no_preparation(mini: Mini) -> None:
     with make_client(mini, EASY) as client:
         assert state(client)["status"] == "needs_prepare"
         view = simulate(client, FIRST_QUESTION)
-        assert view["source"] == "example"
+        assert view["source"] == view["chosen"] == "example"
         assert state(client)["status"] == "ready"  # it was really prepared
         assert ask(client, FIRST_QUESTION).json()["answer"] == view["answer"]
         client.post("/studio/settings", json={"source": "mine"})
-        assert simulate(client, FIRST_QUESTION) == view  # nothing of one's own yet
+        # Nothing of one's own yet: the examples, and the screen can say why.
+        assert simulate(client, FIRST_QUESTION) == {**view, "chosen": "mine"}
         put(client, "내 글.txt", "두꺼비는 밤에 운다.")
         own = simulate(client, "두꺼비는 언제 울어?")
-        assert own["source"] == "mine" and own["answer"]["text"] == "두꺼비는 밤에 운다."
+        assert own["source"] == own["chosen"] == "mine"
+        assert own["answer"]["text"] == "두꺼비는 밤에 운다."
 
 
 @pytest.mark.parametrize(

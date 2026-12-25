@@ -14,7 +14,7 @@ const GROUND = -TOP - 1.0;
 const SOCKET_END = -0.3 * BULB;
 const STRONG = "#ff9a3c"; // wires that brighten the next bulb
 const WEAK = "#4f9dff"; // wires that dim it
-const EXAGGERATED = 40; // times, for a single correction, which is too small to see
+export const EXAGGERATED = 40; // times, for a single correction, which is too small to see
 const TRAINING_SECONDS = 16;
 const REACH = 0.68; // how far from a bulb a press still counts for it: half way to the next one
 const MAP = 4.4; // how far apart the words are drawn on the map
@@ -189,7 +189,7 @@ export class LearnScene {
   }
 
   #mapThings() {
-    const { words, likeness } = this.view;
+    const { words, history } = this.view;
     const count = words.length;
     this.ball = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.17, 28, 20),
@@ -200,7 +200,11 @@ export class LearnScene {
     words.forEach(({ group }, w) => this.ball.setColorAt(w, color.set(HUES[group])));
     this.ballGlow = halo(words.map(() => [0, 0, 0]), 1.5);
     this.ball.castShadow = true;
-    this.pairs = words.map((_, w) => [w, mostAlike(likeness, w)]);
+    // Every word with the one that is most like it, and how much: before the training, after it.
+    this.pairs = [history[0], history[this.last]].map(({ a }) => {
+      const likeness = likenesses(a);
+      return words.map((_, w) => [mostAlike(likeness, w), Math.max(...likeness[w].filter((_, other) => other !== w))]);
+    });
     this.links = new Wires(count * 2 + 2, { segments: 8, sides: 6 }); // neighbours, plumb lines, the question
     this.linkFade = new Glide(count * 2 + 2, 0);
     const grid = new THREE.GridHelper(MAP * 2.4, 12, "#7f93bf", "#46587f");
@@ -414,7 +418,7 @@ export class LearnScene {
     const idle = step === STEP.meet ? 0.16 : 0;
     this.shown.light.aim((w) => (shown.includes(w) ? 1 : idle));
     this.cell.light.aim((k) => (thought ? ((thought.cells[k] + 1) / 2) * middle * 0.9 : idle));
-    this.answer.light.aim((w) => (thought ? Math.sqrt(thought.chances[w]) * end : idle)); // LEARN.brighter says so
+    this.answer.light.aim((w) => (thought ? Math.sqrt(thought.chances[w]) * end : idle)); // brighter than it is; the text says so
     const quick = step === STEP.train ? 11 : 7;
     for (const bulbs of [this.shown, this.cell, this.answer]) bulbs.update(dt, quick);
 
@@ -527,18 +531,18 @@ export class LearnScene {
 
     const count = view.words.length;
     this.linkFade.aim((i) => {
-      if (i < count) return step === STEP.map && this.mapNow > 0.9 ? 0.55 : 0;
+      if (i < count) return step === STEP.map && Math.abs(this.mapAt - this.mapNow) < 0.1 ? 0.55 : 0;
       if (i < count * 2) return lit && !lit.has(i - count) ? 0.08 : 0.3;
       return step === STEP.use ? 0.95 : 0;
     });
     this.linkFade.step(5, dt);
-    this.pairs.forEach(([w, other], i) => {
-      this.links.lay(i, this.spot[w].toArray(), this.spot[other].toArray());
-      this.links.tint(i, "#c9d6ee");
-      this.links.draw(i, 0.004 + Math.max(view.likeness[w][other], 0) * 0.03, this.linkFade.now[i]);
-      this.links.lay(count + i, this.spot[w].toArray(), [this.spot[w].x, LOW, this.spot[w].z]);
-      this.links.tint(count + i, "#5d7097");
-      this.links.draw(count + i, 0.008, this.linkFade.now[count + i]);
+    this.pairs[Math.round(this.mapNow)].forEach(([other, likeness], w) => {
+      this.links.lay(w, this.spot[w].toArray(), this.spot[other].toArray());
+      this.links.tint(w, "#c9d6ee");
+      this.links.draw(w, 0.004 + Math.max(likeness, 0) * 0.03, this.linkFade.now[w]);
+      this.links.lay(count + w, this.spot[w].toArray(), [this.spot[w].x, LOW, this.spot[w].z]);
+      this.links.tint(count + w, "#5d7097");
+      this.links.draw(count + w, 0.008, this.linkFade.now[count + w]);
     });
     question.forEach((word, n) => {
       const i = count * 2 + n;

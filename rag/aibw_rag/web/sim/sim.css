@@ -48,6 +48,7 @@
 }
 .sim-tools:empty { display: none; }
 .sim-wait, .sim-problem-line { margin: 32px 0 16px; }
+.sim-ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .sim-count { margin: 0; color: var(--muted); font-size: 15px; }
 .sim-title { margin: 2px 0 10px; font-size: 25px; line-height: 1.35; }
 .sim-title:focus { outline: none; }
@@ -217,7 +218,7 @@
   font: inherit;
   font-size: 16px;
 }
-.sim-asked { margin: 14px 0 0; font-size: 17px; font-weight: 700; }
+.sim-picked { margin: 8px 0 0; font-weight: 700; scroll-margin: 16px; }
 .sim-results { margin: 10px 0 0; padding: 0; list-style: none; }
 .sim-results button {
   display: flex;
@@ -312,7 +313,7 @@
   justify-content: center;
   gap: 8px;
   padding: 24px;
-  background: rgba(10, 16, 32, 0.86);
+  background: #0a1020;
   color: #eef3ff;
   text-align: center;
 }
@@ -368,7 +369,7 @@
   .sim-title { font-size: 21px; }
   .sim-lines p { font-size: 16px; }
   .sim-footer { padding: 6px 12px 10px; }
-  .sim-hint { display: none; }
+  .sim-hint:not(.needed) { display: none; }
   .sim-dot { height: 28px; }
   .sim-dot::after { inset: -8px 0; }
 }
@@ -400,6 +401,7 @@
   .sim-extra { margin-top: 8px; }
   .sim-note { margin: 6px 0 4px; font-size: 14px; }
   .sim-names li { padding: 4px 0; }
+  .sim-answer { padding: 8px 14px; }
   .sim-ranking button { min-height: 44px; margin: 0; padding: 4px 10px 6px; }
 }
 
@@ -407,7 +409,7 @@
   .sim-scenes a { font-size: 14px; }
   .sim-buttons { grid-template-columns: auto 1fr minmax(100px, auto); }
   .sim-buttons .button { padding: 6px 10px; font-size: 15px; }
-  .sim-hint { display: none; }
+  .sim-hint:not(.needed) { display: none; }
 }
 
 /* With colours of the reader's own choice, those that say something have to stay, and what is
