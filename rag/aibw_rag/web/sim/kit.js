@@ -55,7 +55,7 @@ export class Tags {
     const node = element(tag, `sim-tag ${className} off`, text);
     if (tag === "button") node.type = "button";
     this.layer.append(node);
-    const item = { node, position: new THREE.Vector3(...position), shown: false, loose, side: 0, dx: 0, dy: -24, size: null };
+    const item = { node, position: new THREE.Vector3(...position), shown: false, loose, side: 0, dx: 0, dy: -24, size: null, anchor: 50 };
     this.items.push(item);
     return item;
   }
@@ -70,6 +70,7 @@ export class Tags {
     if (item.node.textContent === text) return;
     item.node.textContent = text;
     item.size = null;
+    item.anchor = text.includes("\n") ? 26 : 50; // a second line hangs below the first
   }
 
   update(dt = 1) {
@@ -88,8 +89,8 @@ export class Tags {
     if (loose.length) this.#arrange(loose, dt);
   }
 
-  #put({ node, x, y }, dx, dy) {
-    node.style.transform = `translate(${(x + dx).toFixed(1)}px, ${(y + dy).toFixed(1)}px) translate(-50%, -50%)`;
+  #put({ node, x, y, anchor }, dx, dy) {
+    node.style.transform = `translate(${(x + dx).toFixed(1)}px, ${(y + dy).toFixed(1)}px) translate(-50%, -${anchor}%)`;
   }
 
   #arrange(loose, dt) {

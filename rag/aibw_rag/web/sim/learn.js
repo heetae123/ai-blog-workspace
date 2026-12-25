@@ -546,7 +546,7 @@ export class LearnScene {
     const percents = step === STEP.guess || step === STEP.correct || step === STEP.ask;
     this.answerTags.forEach((tag, w) => {
       const on = this.best.includes(w) || w === right;
-      const text = percents && on ? `${view.words[w].text} ${percent(thought.chances[w])}` : view.words[w].text;
+      const text = percents && on ? `${view.words[w].text}\n${percent(thought.chances[w])}` : view.words[w].text;
       tags.write(tag, text);
       tags.show(tag, inNet && (!small || on));
       tag.node.classList.toggle("on", thought !== null && w === this.best[0]);
