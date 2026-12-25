@@ -25,6 +25,7 @@
   line-height: 1.35;
   text-align: center;
   text-decoration: none;
+  text-wrap: balance;
 }
 .sim-scenes strong { font-weight: 700; }
 .sim-scenes small { display: none; }

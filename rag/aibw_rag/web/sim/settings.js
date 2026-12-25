@@ -291,7 +291,7 @@ export class SettingsScene {
   }
 
   choose(question) {
-    this.picked = this.lit;
+    this.picked = this.pressable;
     if (question === this.question) {
       this.panel.refresh();
       return;
@@ -329,14 +329,24 @@ export class SettingsScene {
       const [hit] = ray.intersectObjects(this.raised.map(({ paper }) => paper), false);
       return hit ? { raised: hit.object.userData.raised } : null;
     }
-    if (!this.lit) return null;
+    if (!this.pressable) return null;
     const [hit] = ray.intersectObjects(this.lamps.map(({ glass }) => glass), false);
     return hit ? { question: hit.instanceId } : null;
   }
 
   /** Whether the lamps show results in this step. */
   get lit() {
-    return this.step === STEP.exam || this.step === STEP.methods || this.step === STEP.choose;
+    return this.step >= STEP.exam;
+  }
+
+  /** Whether a lamp can be pressed: the text of the step then says which question it is. */
+  get pressable() {
+    return this.step === STEP.exam || this.step === STEP.methods;
+  }
+
+  /** When lamp `q` goes on, in seconds into the step: one by one while an exam is taken. */
+  #due(q) {
+    return this.pressable ? 0.5 + q * 0.1 : 0;
   }
 
   get settled() {
@@ -355,15 +365,14 @@ export class SettingsScene {
       return step === STEP.choose && t !== CHOSEN ? 0.4 : 1;
     });
     this.shade.step(5, dt);
-    const wait = step === STEP.choose ? 0 : 0.5;
     SIZES.forEach((_, t) => {
       for (const paper of Object.values(this.paper[t])) paper.color.setScalar(this.shade.now[t]);
       const { results } = this.compared[t];
-      const strength = step === STEP.choose && t !== CHOSEN ? 0.35 : 0.8;
-      this.lamps[t].light.aim((q) => (this.lit && results[q].rank !== null && clock > wait + q * 0.1 ? strength : 0));
+      const strength = step === STEP.read || (step === STEP.choose && t !== CHOSEN) ? 0.35 : 0.8;
+      this.lamps[t].light.aim((q) => (this.lit && results[q].rank !== null && clock >= this.#due(q) ? strength : 0));
       this.lamps[t].update(dt, 9);
       const [bx, by] = this.lamps[t].places[this.question];
-      this.lamps[t].ring.visible = this.lit && this.picked;
+      this.lamps[t].ring.visible = this.pressable && this.picked;
       this.lamps[t].ring.position.set(bx, by + 0.36, RACK + 0.1);
       const { paper, count } = this.stacks[t];
       const piled = step === STEP.read ? clamp((clock - 0.3) / 1.6, 0, 1) : step === STEP.choose ? 1 : 0;
@@ -380,7 +389,6 @@ export class SettingsScene {
 
   #drawTags() {
     const { step, clock, tags, held } = this;
-    const wait = step === STEP.choose ? 0.3 : 0.8;
     const total = this.view.questions.length;
     const free = held < 0;
     SIZES.forEach((_, t) => {
@@ -396,7 +404,7 @@ export class SettingsScene {
       tags.show(this.verdicts[t], free && step === STEP.ask && clock > 1.6);
       tags.write(this.scores[t], SETTINGS.score(setting.right, total));
       this.scores[t].position.set(x, this.lamps[t].top + 0.25, RACK);
-      tags.show(this.scores[t], free && this.lit && clock > (step === STEP.choose ? 0.4 : 0.7 + total * 0.1));
+      tags.show(this.scores[t], free && this.lit && clock >= this.#due(total));
       tags.write(this.lengths[t], SETTINGS.letters(this.bySize[t].read));
       this.lengths[t].position.set(x, this.stacks[t].high + 0.45, TRAY[1] / 2 + 1.9);
       tags.show(this.lengths[t], free && ((step === STEP.read && clock > 1.7) || step === STEP.choose));
@@ -404,7 +412,7 @@ export class SettingsScene {
     SIZES.forEach((_, t) => this.compared[t].results.forEach(({ rank }, q) => {
       const tag = this.lamps[t].ranks[q];
       if (rank !== 1) tags.write(tag, SETTINGS.rank(rank));
-      tags.show(tag, free && this.lit && rank !== 1 && clock > wait + q * 0.1);
+      tags.show(tag, free && this.lit && rank !== 1 && clock >= this.#due(q));
     }));
     tags.show(this.choice, free && step === STEP.choose && clock > 0.6);
   }

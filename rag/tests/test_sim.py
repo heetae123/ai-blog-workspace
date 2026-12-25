@@ -362,6 +362,25 @@ def test_what_the_screen_says_about_the_settings(easy: TestClient) -> None:
             assert (result["rank"] == 1) == (question["quote"] in first)
 
 
+def test_the_easy_report_card_of_the_guide(easy: TestClient) -> None:
+    """GUIDE.md chapter 11: how often the blue box shows the answer, and where it is otherwise."""
+    assert easy.post("/studio/prepare", json={}).status_code == 200
+    right, elsewhere = 0, {}
+    for line in EXAM.read_text(encoding="utf-8").splitlines():
+        question = json.loads(line)
+        quote = question["evidence"][0]["quote"]
+        shown = easy.post("/studio/ask", json={"query": question["query"]}).json()
+        if quote in shown["answer"]["text"]:
+            right += 1
+        else:
+            elsewhere[question["query"]] = next(
+                piece["rank"] for piece in shown["evidence"] if quote in piece["text"]
+            )
+    assert (right, len(elsewhere)) == (13, 7)
+    assert set(elsewhere.values()) == {1, 2}  # "답은 모두 오른쪽 1번이나 2번 조각에"
+    assert elsewhere["도서관은 무슨 요일에 쉬어?"] == 1  # the guide sends the reader to look
+
+
 def test_without_an_exam_there_is_nothing_to_compare(mini: Mini) -> None:
     with make_client(mini, mini.experiments_dir / "corpus") as client:
         refused(client.get("/studio/simulate/settings"), 409, "NO_EXAM")

@@ -38,7 +38,8 @@ export class Glide {
 
 /* ---------- name tags: ordinary page text that follows a point of the scene ---------- */
 
-const SIDES = [[0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1]];
+const ROUND = [[0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1]];
+const SIDES = [0, 16].flatMap((out) => ROUND.map((side) => [...side, out])); // close to the point, then farther out
 
 export class Tags {
   constructor(stage) {
@@ -97,12 +98,19 @@ export class Tags {
     for (const item of loose) {
       item.size ??= [item.node.offsetWidth / 2, item.node.offsetHeight / 2];
       const [w, h] = item.size;
-      const place = ([right, down]) => [right * (w + 14 - Math.abs(down) * 6), down * (h + (right ? 8 : 15))];
-      const free = (side) => {
-        const [dx, dy] = place(SIDES[side]);
-        return taken.every(([x, y, tw, th]) => Math.abs(item.x + dx - x) > w + tw - 3 || Math.abs(item.y + dy - y) > h + th - 3);
+      const place = ([right, down, out]) => [right * (w + 14 + out - Math.abs(down) * 6), down * (h + (right ? 8 : 15) + out)];
+      /** How much of the text would lie on something else at this side, with room to spare. */
+      const covered = (side, spare = -3) => {
+        const [dx, dy] = place(side);
+        return taken.reduce((sum, [x, y, tw, th]) => sum + Math.max(w + tw + spare - Math.abs(item.x + dx - x), 0) * Math.max(h + th + spare - Math.abs(item.y + dy - y), 0), 0);
       };
-      if (!free(item.side)) item.side = Math.max(SIDES.findIndex((_, side) => free(side)), 0);
+      if (covered(SIDES[item.side]) > 0) {
+        const all = SIDES.map((side) => covered(side));
+        item.side = all.indexOf(Math.min(...all));
+      } else if (item.side >= ROUND.length) {
+        const back = SIDES.slice(0, ROUND.length).findIndex((side) => covered(side, 3) === 0); // room beside the point again
+        if (back >= 0) item.side = back;
+      }
       const [dx, dy] = place(SIDES[item.side]);
       taken.push([item.x + dx, item.y + dy, w, h]);
       const part = ease(9, dt);

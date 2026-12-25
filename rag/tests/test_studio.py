@@ -992,7 +992,7 @@ def test_the_walk_through_of_the_guide(mine: TestClient, method: str) -> None:
     assert not half["abstained"] and half["missing_words"] == ["몸무게는"]
     assert half["text"] == "나비는 아침 7시에 참치 캔을 먹는다."
 
-    # section 7 of the guide: what the computer cannot do yet, and how to ask instead
+    # chapter 8 of the guide: what the computer cannot do yet, and how to ask instead
     asleep = answer("어디서 자?")  # the file says "낮잠을 잔다"
     assert asleep["abstained"] and asleep["missing_words"] == []
     assert (
