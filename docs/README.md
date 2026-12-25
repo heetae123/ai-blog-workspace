@@ -35,7 +35,7 @@
 | 계약 | [`contracts/`](./contracts/) OpenAPI 3.1 (v0.3.0) · JSON Schema 56개 · 모듈 계약 v0.2 + 공통 오류 코드·Stub 규약 · registry 타입 | — | 📝 초안 (승인 필요) | 2026-12-11 |
 | 테스트 | [`testing/MASTER_TEST_PLAN.md`](./testing/MASTER_TEST_PLAN.md) 통합 테스트 계획 | — | 📝 향후 수행용 | 2026-12-11 |
 | 테스트 | [`testing/DOCUMENT_CHECK.md`](./testing/DOCUMENT_CHECK.md) 문서 정적 확인 결과 | — | ✅ 정적 검사만 | 2026-12-11 |
-| 기획 | [`planning/B00_RAG_LAB.md`](./planning/B00_RAG_LAB.md) 하위 기획서 B: RAG 실험실 (같은 저장소의 `rag/`) | 1.0 | 🟡 핵심 확정 · 1차 구현 | 2026-12-24 |
+| 기획 | [`planning/B00_RAG_LAB.md`](./planning/B00_RAG_LAB.md) 하위 기획서 B: RAG 실험실 (같은 저장소의 `rag/`) | 1.1 | 🟡 핵심 확정 · 1차 구현 | 2026-12-25 |
 
 > 새 문서를 추가하거나 기존 문서를 개정하면 이 표의 **버전·상태·최종 수정**을 함께 갱신합니다. 상세 기획 문서는 `docs/planning/`에 `<문서 ID>_<이름>.md` 형식으로 둡니다.
 
