@@ -160,8 +160,8 @@ class Network:
 def gradient(net: Network, problem: Problem) -> Network:
     """The slope of ``-ln p[answer]`` in every number of the network::
 
-        dL/dz = p - onehot(answer)          dL/dB = dL/dz h^T      dL/dc = dL/dz
-        dL/du = (B^T dL/dz) (1 - h^2)       dL/db = dL/du          dL/dA[w] = dL/du / n_shown
+    dL/dz = p - onehot(answer)          dL/dB = dL/dz h^T      dL/dc = dL/dz
+    dL/du = (B^T dL/dz) (1 - h^2)       dL/db = dL/du          dL/dA[w] = dL/du / n_shown
     """
     h, p = net.forward(problem.shown)
     dz = p.copy()
@@ -262,7 +262,7 @@ def find(alike: Matrix) -> dict[str, Any]:
     """Looks for the sentence closest to the question, word by word: every word of the question
     takes the word of the sentence most like it, and the score is the mean of these. Sentences
     that say it with another word are found too."""
-    rows = []
+    rows: list[dict[str, Any]] = []
     for passage in PASSAGES:
         pairs = []
         for word in QUESTION:

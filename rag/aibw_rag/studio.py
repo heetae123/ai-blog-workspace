@@ -2,11 +2,15 @@
 
     GET    /  /assets/{name}           the screen (files in ``aibw_rag/web``)
     GET    /studio/state               what is selected and whether it can answer
+    GET    /studio/examples            the example texts, to read them
     POST   /studio/settings            {"source": "example"|"mine", "method": "keyword"|...}
     PUT    /studio/files/{name}        raw file content, copied into the library
     DELETE /studio/files/{name}        removes the library copy only
     POST   /studio/prepare             parse -> chunk -> embed -> index; optional body as settings
     POST   /studio/ask                 {"query": "...", "source"?: ..., "method"?: ...}
+    POST   /studio/simulate/search     {"query": "..."}   how the answer is found (3.7, scene 1)
+    GET    /studio/simulate/learning   ?seed=7            a small network learning (scene 2)
+    GET    /studio/simulate/settings   the same exam under several settings (scene 3)
 
 ``prepare`` and ``ask`` answer 409 ``CHANGED`` when the source or method sent with them is no
 longer the selected one (another tab changed it).
@@ -29,13 +33,14 @@ import time
 import unicodedata
 import uuid
 from collections import OrderedDict
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Literal
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -47,16 +52,20 @@ from starlette.requests import ClientDisconnect
 from .core.artifacts import ArtifactRef
 from .core.config import ExperimentConfig, load_experiment
 from .core.errors import ArtifactError, RagError
-from .core.hashing import digest
-from .core.models import DOCUMENTS_FILE, read_jsonl
+from .core.hashing import digest, file_sha256
+from .core.models import DOCUMENTS_FILE, load_eval_items, read_jsonl
 from .core.stage import Lab
 from .pipeline import (
     KnownDigests,
+    PipelineRun,
     QuerySession,
     experiment_fingerprint,
     run_experiment,
     scan_sources,
 )
+from .sim.compare import SETTINGS, SIZES, settings_view
+from .sim.learn import DEFAULT_SEED, MAX_SEED, learning_view
+from .sim.search import search_view
 from .stages.parse import SUPPORTED_SUFFIXES
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -68,9 +77,12 @@ _MAX_NAME_BYTES = 255  # the file name limit of common file systems
 _MAX_SESSIONS = 4
 # Waits between attempts to replace or remove a file that something is reading (Windows).
 _IN_USE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.8)
+_ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+# The files of the screen by name, listed once: a request is only ever compared with these.
 _ASSETS = {
-    "app.js": "text/javascript; charset=utf-8",
-    "style.css": "text/css; charset=utf-8",
+    path.relative_to(WEB_DIR).as_posix(): _ASSET_TYPES[path.suffix]
+    for path in sorted(WEB_DIR.rglob("*"))
+    if path.suffix in _ASSET_TYPES
 }
 _PAGE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -98,7 +110,7 @@ max_chars = 800
 """
 _SENTENCE_CHUNKS = """[chunk]
 strategy = "sentence"
-max_chars = 400
+max_chars = {max_chars}
 overlap_sentences = 1
 """
 _BM25 = """[[retriever]]
@@ -118,13 +130,18 @@ seed = 0
 kind = "{index}"
 """
 # Copied from examples/experiments: bm25-sentence, lsa and hybrid-rrf (without its reranker).
-_METHODS: dict[str, str] = {
-    "keyword": f"{_SENTENCE_CHUNKS}\n{_BM25}\n[retrieve]\ntop_k = 20\n",
-    "meaning": f"{_HEADING_CHUNKS}\n{_LSA.format(index='flat')}\n[retrieve]\ntop_k = 20\n",
+_SEARCH: dict[str, str] = {
+    "keyword": f"{_BM25}\n[retrieve]\ntop_k = 20\n",
+    "meaning": f"{_LSA.format(index='flat')}\n[retrieve]\ntop_k = 20\n",
     "both": (
-        f"{_HEADING_CHUNKS}\n{_BM25}\n{_LSA.format(index='auto')}\n"
+        f"{_BM25}\n{_LSA.format(index='auto')}\n"
         '[retrieve]\ntop_k = 20\nfusion = "rrf"\nrrf_k = 60\n'
     ),
+}
+_METHODS: dict[str, str] = {
+    "keyword": f"{_SENTENCE_CHUNKS.format(max_chars=400)}\n{_SEARCH['keyword']}",
+    "meaning": f"{_HEADING_CHUNKS}\n{_SEARCH['meaning']}",
+    "both": f"{_HEADING_CHUNKS}\n{_SEARCH['both']}",
 }
 
 _STEP_LABELS = {
@@ -210,6 +227,8 @@ _FILE_MESSAGE = (
 def _invalid_message(path: str) -> str:
     if path.endswith("/ask"):
         return "질문을 1자 이상 2000자 이하로 입력해 주세요."
+    if path.endswith("/simulate/search"):
+        return "질문을 1자 이상 200자 이하로 입력해 주세요."
     return "요청을 이해하지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요."
 
 
@@ -227,6 +246,11 @@ class PrepareRequest(SettingsRequest):
 
 class StudioAskRequest(PrepareRequest):
     query: str = Field(min_length=1, max_length=2000)
+
+
+class SimulateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=200)  # what fits on the stage
 
 
 def check_name(raw: str) -> str:
@@ -339,7 +363,7 @@ def _not_ready() -> StudioError:
     return StudioError(409, "NOT_READY", "아직 질문할 수 없습니다. 먼저 '준비하기'를 눌러 주세요.")
 
 
-def _prepare_message(cause: BaseException, files: list[str]) -> str:
+def _prepare_message(cause: BaseException, files: Sequence[str]) -> str:
     """What the user can do about a failed stage. The English detail stays in the run history."""
     if isinstance(cause, OSError):
         return _FILE_MESSAGE
@@ -397,6 +421,7 @@ class _Studio:
         # reading never gets in the way. Taken after ``_files_lock``, never before it.
         self._digests: KnownDigests = {}
         self._digests_lock = threading.Lock()
+        self._compared: tuple[str, dict[str, Any]] | None = None  # the last settings view
 
     # -- sources -----------------------------------------------------------------------------
 
@@ -410,6 +435,14 @@ class _Studio:
             if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES
         )
         return sorted(n for n in names if not n.startswith("."))
+
+    def example_texts(self) -> list[dict[str, str]]:
+        folder = self.examples_dir
+        return [
+            {"name": name, "text": (folder / name).read_text(encoding="utf-8", errors="replace")}
+            for name in self.example_files()
+            if folder is not None and Path(name).suffix.lower() in (".txt", ".md", ".markdown")
+        ]
 
     def library_files(self) -> list[dict[str, Any]]:
         files: list[dict[str, Any]] = []
@@ -466,9 +499,11 @@ class _Studio:
     # -- experiments and sessions ------------------------------------------------------------
 
     def experiment(self, source: str, method: str) -> ExperimentConfig:
+        return self._write_experiment(f"studio-{source}-{method}", source, _METHODS[method])
+
+    def _write_experiment(self, name: str, source: str, settings: str) -> ExperimentConfig:
         corpus = self.examples_dir if source == "example" else self.library
         assert corpus is not None  # settings() never selects a missing example folder
-        name = f"studio-{source}-{method}"
         # The library has no sub-folders: what the list does not show is not read either.
         exclude = [".*"] if source == "example" else [".*", "*/*"]
         # A JSON string is a valid TOML basic string, so any folder path is quoted correctly.
@@ -479,7 +514,7 @@ class _Studio:
             f"dir = {json.dumps(corpus.as_posix(), ensure_ascii=False)}\n"
             'include = ["**/*"]\n'
             f"exclude = {json.dumps(exclude)}\n\n"
-            f"{_METHODS[method]}\n"
+            f"{settings}\n"
             '[rerank]\nkind = "none"\ntop_n = 5\n\n'
             '[generate]\nkind = "extractive"\n'
         )
@@ -579,7 +614,7 @@ class _Studio:
     def state(self) -> dict[str, Any]:
         source, method = self.settings()
         files = self.library_files()
-        n_examples = len(self.example_files())
+        examples = self.example_files()
         opened: _Opened | None = None
         if self.run_lock.locked():
             status = "busy"
@@ -591,7 +626,11 @@ class _Studio:
         state: dict[str, Any] = {
             "source": source,
             "method": method,
-            "example": {"available": n_examples > 0, "n_files": n_examples},
+            "example": {
+                "available": bool(examples),
+                "n_files": len(examples),
+                "files": examples,
+            },
             "files": files,
             "limits": {
                 "max_file_bytes": MAX_FILE_BYTES,
@@ -609,46 +648,59 @@ class _Studio:
             }
         return state
 
-    def prepare(self, expected: PrepareRequest | None = None) -> dict[str, Any]:
+    @contextmanager
+    def _alone(self) -> Iterator[None]:
+        """Holds the one-run-at-a-time lock, or refuses at once."""
         if not self.run_lock.acquire(blocking=False):
             raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
         try:
-            source, method = self.check_unchanged(expected or PrepareRequest())
-            names = (
-                self.example_files()
-                if source == "example"
-                else [f["name"] for f in self.library_files()]
-            )
-            if not names:
-                raise StudioError(409, "NO_FILES", "자료가 없습니다. 먼저 파일을 넣어 주세요.")
-            # A run reads every file; the check of its result must not rely on older reads.
-            with self._digests_lock:
-                self._digests.clear()
-            # Stored outputs that pass the store's check and still cannot be opened (a manifest
-            # edited by hand, for example) would be reused for ever: build everything once more.
-            for force in (None, "parse"):
-                try:
-                    run = run_experiment(
-                        self.lab, self.experiment(source, method), until="index", force_from=force
-                    )
-                except (RagError, OSError) as exc:
-                    _log.warning("studio: prepare failed: %s", exc)
-                    raise StudioError(409, "PREPARE_FAILED", _prepare_message(exc, names)) from exc
-                if run.failure is not None:
-                    _log.warning("studio: prepare failed: %s", run.failure)
-                    message = _prepare_message(run.failure.cause, names)
-                    raise StudioError(409, "PREPARE_FAILED", message)
-                if self.open(source, method) is not None:
-                    break
-            else:
-                _log.warning("studio: prepared outputs cannot be opened")
-                raise StudioError(
-                    409,
-                    "PREPARE_FAILED",
-                    "준비한 결과를 열지 못했습니다. 실험실을 닫았다가 다시 실행해 주세요.",
-                )
+            yield
         finally:
             self.run_lock.release()
+
+    def _build(self, source: str, method: str) -> tuple[PipelineRun, _Opened]:
+        """Reads, cuts and indexes the material. The caller holds the run lock."""
+        names = (
+            self.example_files()
+            if source == "example"
+            else [f["name"] for f in self.library_files()]
+        )
+        if not names:
+            raise StudioError(409, "NO_FILES", "자료가 없습니다. 먼저 파일을 넣어 주세요.")
+        # A run reads every file; the check of its result must not rely on older reads.
+        with self._digests_lock:
+            self._digests.clear()
+        # Stored outputs that pass the store's check and still cannot be opened (a manifest
+        # edited by hand, for example) would be reused for ever: build everything once more.
+        for force in (None, "parse"):
+            run = self._run(self.experiment(source, method), names, force)
+            opened = self.open(source, method)
+            if opened is not None:
+                return run, opened
+        _log.warning("studio: prepared outputs cannot be opened")
+        raise StudioError(
+            409,
+            "PREPARE_FAILED",
+            "준비한 결과를 열지 못했습니다. 실험실을 닫았다가 다시 실행해 주세요.",
+        )
+
+    def _run(
+        self, cfg: ExperimentConfig, names: Sequence[str], force: str | None = None
+    ) -> PipelineRun:
+        try:
+            run = run_experiment(self.lab, cfg, until="index", force_from=force)
+        except (RagError, OSError) as exc:
+            _log.warning("studio: prepare failed: %s", exc)
+            raise StudioError(409, "PREPARE_FAILED", _prepare_message(exc, names)) from exc
+        if run.failure is not None:
+            _log.warning("studio: prepare failed: %s", run.failure)
+            message = _prepare_message(run.failure.cause, names)
+            raise StudioError(409, "PREPARE_FAILED", message)
+        return run
+
+    def prepare(self, expected: PrepareRequest | None = None) -> dict[str, Any]:
+        with self._alone():
+            run, _ = self._build(*self.check_unchanged(expected or PrepareRequest()))
         steps = [
             {
                 "label": _STEP_LABELS[(r.stage, r.label)],
@@ -695,6 +747,67 @@ class _Studio:
             ],
             "seconds": round(perf_counter() - started, 3),
         }
+
+    # -- simulation (3.7) --------------------------------------------------------------------
+
+    def simulate_search(self, request: SimulateRequest) -> dict[str, Any]:
+        """How the keyword method answers a question about the selected material, step by step.
+        Prepares it when needed; without files of one's own the example texts are used."""
+        if not request.query.strip():
+            raise StudioError(422, "INVALID_REQUEST", "질문을 입력해 주세요.")
+        source, _ = self.settings()
+        if source == "mine" and not self.library_files() and self.example_files():
+            source = "example"
+        opened = self.open(source, "keyword")
+        if opened is None:
+            with self._alone():
+                _, opened = self._build(source, "keyword")
+        try:
+            trace = opened.session.ask(request.query, log=False)
+            view = search_view(opened.session, trace)
+        except (RagError, OSError) as exc:
+            _log.warning("studio: simulation failed: %s", exc)
+            raise StudioError(
+                409, "SIMULATE_FAILED", "장면을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+            ) from exc
+        answer = trace["answer"]
+        return {"source": source, "answer": answer and _shown_answer(answer), **view}
+
+    def simulate_settings(self) -> dict[str, Any]:
+        """The exam on the example texts under every setting of ``compare.SETTINGS``."""
+        folder = self.examples_dir
+        exam = None if folder is None else folder.parent / "eval" / f"qa-{folder.name}.jsonl"
+        if folder is None or exam is None or not exam.is_file() or not self.example_files():
+            raise StudioError(
+                409,
+                "NO_EXAM",
+                "예제 글과 시험 문제가 없어서 비교할 수 없습니다. 다시 설치해 주세요.",
+            )
+        configs = {
+            (size, method): self._write_experiment(
+                f"studio-compare-{size}-{method}",
+                "example",
+                f"{_SENTENCE_CHUNKS.format(max_chars=SIZES[size])}\n{_SEARCH[method]}",
+            )
+            for size, method in SETTINGS
+        }
+        key = digest([file_sha256(exam), [experiment_fingerprint(c) for c in configs.values()]])
+        if self._compared is not None and self._compared[0] == key:
+            return self._compared[1]
+        with self._alone():
+            names = self.example_files()
+            for cfg in configs.values():
+                self._run(cfg, names)
+            try:
+                sessions = {pair: QuerySession(self.lab, cfg) for pair, cfg in configs.items()}
+                view = settings_view(sessions, load_eval_items(exam))
+            except (RagError, OSError) as exc:
+                _log.warning("studio: comparison failed: %s", exc)
+                raise StudioError(
+                    409, "SIMULATE_FAILED", "비교하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+                ) from exc
+        self._compared = (key, view)
+        return view
 
     async def upload(self, raw_name: str, request: Request) -> None:
         """Stream the body into a temporary file of the library, stopping at the first problem,
@@ -892,6 +1005,10 @@ def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path 
     def state() -> dict[str, Any]:
         return studio.state()
 
+    @router.get("/studio/examples")
+    def examples() -> dict[str, Any]:
+        return {"files": studio.example_texts()}
+
     @router.post("/studio/settings")
     def settings(body: SettingsRequest) -> dict[str, Any]:
         studio.change_settings(body)
@@ -915,5 +1032,19 @@ def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path 
     @router.post("/studio/ask")
     def ask(body: StudioAskRequest) -> dict[str, Any]:
         return studio.ask(body)
+
+    @router.post("/studio/simulate/search")
+    def simulate_search(body: SimulateRequest) -> dict[str, Any]:
+        return studio.simulate_search(body)
+
+    @router.get("/studio/simulate/learning")
+    def simulate_learning(
+        seed: int = Query(default=DEFAULT_SEED, ge=0, le=MAX_SEED),
+    ) -> dict[str, Any]:
+        return learning_view(seed)
+
+    @router.get("/studio/simulate/settings")
+    def simulate_settings() -> dict[str, Any]:
+        return studio.simulate_settings()
 
     app.include_router(router)

@@ -78,8 +78,9 @@ class NotFound(RagError):
 
 
 def create_app(data_dir: Path, experiments_dir: Path, examples_dir: Path | None = None) -> FastAPI:
-    if examples_dir is None and (experiments_dir.parent / "corpus").is_dir():
-        examples_dir = experiments_dir.parent / "corpus"
+    if examples_dir is None:  # what the lab screen offers: the easy texts, else the study notes
+        folders = (experiments_dir.parent / name for name in ("easy", "corpus"))
+        examples_dir = next((folder for folder in folders if folder.is_dir()), None)
     # No interactive docs page: it would load its script from a CDN, and nothing this server
     # shows may come from another address. The description stays at /openapi.json.
     app = FastAPI(

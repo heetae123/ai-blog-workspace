@@ -27,7 +27,7 @@ build-backend = "setuptools.build_meta"
 include = ["aibw_rag*"]
 
 [tool.setuptools.package-data]
-aibw_rag = ["web/*"]
+aibw_rag = ["web/*", "web/sim/*", "web/vendor/three/*"]
 
 [tool.ruff]
 line-length = 100

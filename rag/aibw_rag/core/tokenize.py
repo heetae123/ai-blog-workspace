@@ -32,6 +32,12 @@ from .errors import ConfigError
 _CJK = "\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff"
 _MIXED = re.compile(rf"(?P<cjk>[{_CJK}]+)|(?P<word>[^\W_{_CJK}]+)")
 _WORD = re.compile(r"[^\W_]+")
+# A character with what combines with it: marks above or below, or the letters of one syllable.
+_CLUSTER = re.compile(
+    r"[\u1100-\u115f\ua960-\ua97f]+[\u1160-\u11a7\ud7b0-\ud7c6]*[\u11a8-\u11ff\ud7cb-\ud7fb]*"
+    r"|.[\u0300-\u036f\u3099\u309a\uff9e\uff9f]*",
+    re.DOTALL,
+)
 
 KINDS = ("mixed", "word", "char_ngram")
 # Dots that Korean and Japanese text put between words (가운뎃점). They sit inside the letter
@@ -116,6 +122,41 @@ class Tokenizer:
         if stop:
             out = [t for t in out if t not in stop]
         return out
+
+    def spans(self, text: str) -> list[tuple[str, int, int]]:
+        """The tokens of :meth:`tokenize`, in the same order, each with the part of ``text`` it
+        was cut from. Empty in the rare case that normalizing the text piece by piece differs
+        from normalizing it whole, so a position is never wrong."""
+        clusters = list(_CLUSTER.finditer(text))
+        pieces = [normalize_text(m.group(), lowercase=self._lower) for m in clusters]
+        joined = "".join(pieces)
+        if joined != normalize_text(text, lowercase=self._lower):
+            return []
+        origin = [m.span() for m, piece in zip(clusters, pieces, strict=True) for _ in piece]
+        out: list[tuple[str, int, int]] = []
+        pattern = _MIXED if self._kind == "mixed" else _WORD
+        for m in pattern.finditer(joined):
+            run, at = m.group(), m.start()
+            cut = [(run, 0)]
+            if self._kind != "word" and run in self._stop:
+                continue
+            if self._kind == "char_ngram" or m.lastgroup == "cjk":
+                cut = self._cut(run)
+            out += [
+                (token, origin[at + i][0], origin[at + i + len(token) - 1][1])
+                for token, i in cut
+                if token not in self._stop
+            ]
+        return out
+
+    def _cut(self, run: str) -> list[tuple[str, int]]:
+        """:meth:`_ngrams` with the position of each inside the run."""
+        if len(run) < self._nmin:
+            return [(run, 0)]
+        grams = [(run[0], 0)] if self._lead else []
+        for n in range(self._nmin, self._nmax + 1):
+            grams += [(run[i : i + n], i) for i in range(len(run) - n + 1)]
+        return grams
 
     def _ngrams(self, run: str) -> list[str]:
         """Overlapping n-grams of a run; a run shorter than ``ngram_min`` is kept whole. With

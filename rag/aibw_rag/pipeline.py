@@ -8,7 +8,7 @@ change are reused, and a failure stops the run while earlier outputs stay valid.
 from __future__ import annotations
 
 import fnmatch
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter
@@ -384,6 +384,15 @@ class QuerySession:
         self._experiment_id = lab.registry.upsert_experiment(
             cfg.name, plan.summary(), digest(plan.summary())
         )
+
+    @property
+    def chunks(self) -> Mapping[str, Chunk]:
+        """Every chunk by id, in corpus order."""
+        return self._chunks
+
+    @property
+    def legs(self) -> Sequence[retrieve.Leg]:
+        return self._legs
 
     def is_current(self) -> bool:
         """False once any output this session loaded was replaced or removed on disk (a forced
