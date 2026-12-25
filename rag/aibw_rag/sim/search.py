@@ -139,6 +139,7 @@ def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, An
         section = " › ".join(chunk.heading_path)
         return {
             "text": texts.index(chunk.source_path),
+            "number": chunk.index + 1,
             "body": chunk.text,
             "marks": _marks(chunk.text, owner, embedder.tokenizer),
             "section": section,

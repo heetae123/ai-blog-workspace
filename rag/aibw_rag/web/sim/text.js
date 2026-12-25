@@ -1,0 +1,338 @@
+// Every word the simulation shows, in one place. Numbers always come from what was computed.
+
+export const percent = (part) => {
+  const value = part * 100;
+  if (value >= 9.95 || value < 0.05) return `${Math.round(value)}%`;
+  return `${value.toFixed(1)}%`;
+};
+export const count = (n) => n.toLocaleString("ko-KR");
+
+/** A particle that fits the end of a word: ("밥", "을/를") -> "을", ("7", "은/는") -> "은". */
+export function particle(word, pair) {
+  const [closed, open] = pair.split("/");
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code >= 0 && code < 11172) {
+    const end = code % 28;
+    return end === 0 || (pair === "으로/로" && end === 8) ? open : closed;
+  }
+  return /[1378LMNR0]$/i.test(word) ? closed : open; // how a digit or letter is read
+}
+const quoted = (word, pair) => `‘${word}’${particle(word, pair)}`;
+
+export const SHELL = {
+  scenes: [
+    { id: "search", name: "답을 찾는 과정", note: "질문하면 안에서 생기는 일" },
+    { id: "learn", name: "신경망이 배우는 과정", note: "전구와 전선이 배우는 모습" },
+    { id: "settings", name: "설정을 바꾸면", note: "같은 시험을 보게 해서 비교" },
+  ],
+  scenesLabel: "어떤 과정을 볼까요?",
+  loading: "장면을 만드는 중입니다…",
+  loadingSettings: "글을 다섯 가지 방법으로 준비하고 시험을 보게 하는 중입니다…",
+  step: (n, all) => `${n} / ${all}`,
+  previous: "이전",
+  next: "다음",
+  again: "처음부터 다시",
+  play: "저절로 넘기기",
+  pause: "멈추기",
+  jump: (n, title) => `${n}번 장면: ${title}`,
+  reset: "처음 위치로",
+  hint: "끌면 돌아가고, 휠을 굴리면 가까워집니다",
+  hintTouch: "끌면 돌아가고, 두 손가락으로 벌리면 가까워집니다",
+  noPicture: "이 컴퓨터에서는 입체 그림을 그릴 수 없습니다. 같은 내용을 글과 숫자로 보여 드립니다.",
+  retry: "다시 시도",
+  offline: "실험실 프로그램과 연결이 끊겼습니다. 프로그램이 꺼졌거나 멈췄습니다. start\u2011lab.bat 파일을 다시 실행한 뒤 ‘다시 시도’를 눌러 주세요.",
+  failed: "장면을 만들지 못했습니다. 다시 시도해 주세요.",
+};
+
+/* ---------- scene 2: the network learns ---------- */
+
+export const LEARN = {
+  captionShown: "보이는 낱말",
+  captionCells: "가운데 전구",
+  captionAnswer: "빈칸에 들어갈 낱말",
+  legendStrong: "다음 전구를 밝게 하는 전선",
+  legendWeak: "다음 전구를 어둡게 하는 전선",
+  legendThick: "굵을수록 신호를 세게 보냅니다",
+  solved: "푼 문제",
+  right: "맞힌 문제",
+  outOf: (n, all) => `${all}개 중 ${n}개`,
+  graphLabel: "문제를 풀수록 맞힌 문제가 늘어나는 그림",
+  slider: "배우는 정도를 직접 움직여 보기",
+  replay: "처음부터 다시 배우기",
+  pickTitle: "직접 물어보기",
+  pickHint: "왼쪽 벽의 전구 두 개를 눌러 보세요.",
+  pickHintPlain: "다른 낱말 두 개로도 물어보세요.",
+  pickOne: "하나 더 골라 주세요.",
+  samples: "눌러 보세요",
+  practised: "연습할 때 본 문제입니다.",
+  fresh: "연습할 때 본 적이 없는 문제입니다.",
+  nonsense: "연습 문장에 없던 짝입니다. 맞는 답이 없는데도 신경망은 무언가를 답합니다. 모른다고 말할 줄 모르기 때문입니다.",
+  rightAnswer: "맞는 답",
+  beforeOnce: "고치기 전",
+  afterOnce: "한 번 고친 뒤",
+  before: "배우기 전",
+  after: "배운 뒤",
+  word: "낱말",
+  nearest: "가장 닮은 낱말",
+  legendAlike: "가장 닮은 낱말끼리 이은 선 (굵을수록 많이 닮음)",
+  flattened: (cells) => `색은 보기 쉽게 사람이 칠했습니다. 숫자 ${cells}개를 3개로 줄여 그려서 실제 거리와 조금 다릅니다.`,
+  question: "질문",
+  likeness: "닮은 정도",
+  sameWords: (n) => (n ? `질문과 같은 낱말 ${n}개` : "질문과 같은 낱말 없음"),
+  steps: [
+    (d) => ({
+      title: "신경망은 전구와 전선입니다",
+      lines: [
+        "전구 하나는 뇌세포 하나를 흉내 낸 것입니다. 전구끼리는 전선으로 이어져 있습니다.",
+        `왼쪽 전구 ${d.words}개는 보이는 낱말, 가운데 ${d.cells}개는 생각하는 자리, 오른쪽 ${d.words}개는 답할 낱말입니다. 전선은 모두 ${d.wires}개입니다.`,
+        "이 신경망은 이 컴퓨터에서 실제로 배웠습니다. 전선 굵기도, 문제를 풀 때 전구 밝기도 모두 진짜로 계산한 값입니다.",
+      ],
+    }),
+    (d) => ({
+      title: "문제를 하나 냅니다",
+      lines: [
+        `“${d.problem}” 빈칸에 들어갈 낱말을 맞히는 문제입니다.`,
+        `빈칸 말고 보이는 낱말은 ‘${d.shown[0]}’와 ‘${d.shown[1]}’입니다. 이 두 낱말의 전구를 켭니다.`.replace(`‘${d.shown[0]}’와`, quoted(d.shown[0], "과/와")),
+      ],
+    }),
+    () => ({
+      title: "신호가 전선을 따라 흐릅니다",
+      lines: [
+        "켜진 전구에서 가운데로 신호가 갑니다. 굵은 전선은 세게, 가는 전선은 약하게 보냅니다.",
+        "가운데 전구는 받은 신호를 모두 더해서 얼마나 밝을지 정합니다. 그리고 오른쪽으로 다시 신호를 보냅니다.",
+        "오른쪽에서 가장 밝은 전구가 신경망의 답입니다.",
+      ],
+    }),
+    (d) => ({
+      title: "처음에는 아무렇게나 답합니다",
+      lines: [
+        "아직 배운 적이 없어서 전선 굵기가 제멋대로입니다. 그래서 모든 낱말이 비슷비슷하게 나옵니다.",
+        `1등으로 고른 답은 ${quoted(d.guess, "이/가")} ${d.guessPart}입니다. 맞는 답 ${quoted(d.answer, "은/는")} ${d.answerPart}밖에 안 됩니다.`,
+        `이때 연습 문제 ${d.problems}개를 풀게 하면 ${d.rightBefore}개만 맞힙니다.`,
+      ],
+    }),
+    (d) => ({
+      title: "틀린 만큼 전선을 조금 고칩니다",
+      lines: [
+        "맞는 답을 알려 줍니다. 그러면 오른쪽에서 왼쪽으로 거꾸로 거슬러 가며 전선을 고칩니다. 맞는 답은 더 밝아지고, 틀린 답은 더 어두워지게 합니다.",
+        `한 번 고치자 ${quoted(d.answer, "이/가")} ${d.answerPart}에서 ${d.answerOnce}로 올랐습니다. 아주 조금입니다.`,
+        `눈에 보이지 않을 만큼 작아서, 그림에서는 바뀐 양을 ${d.exaggerated}배로 키워 그렸습니다.`,
+      ],
+    }),
+    (d) => ({
+      title: "연습을 되풀이합니다",
+      lines: [
+        `문장 ${d.sentences}개로 문제 ${d.problems}개를 만들었습니다. 이것을 ${d.rounds}번 되풀이합니다. 풀고, 틀린 만큼 고치고, 또 풉니다.`,
+        "전선이 점점 굵어지면서 맞히는 문제가 늘어납니다. 이렇게 전선을 고쳐 가는 일을 ‘배운다’(학습)고 합니다.",
+      ],
+    }),
+    (d) => ({
+      title: "다시 물어봅니다",
+      lines: [
+        `이제 ${quoted(d.answer, "은/는")} ${d.answerEnd}입니다. 처음에는 ${d.answerPart}였습니다.`,
+        `연습할 때 보여 주지 않은 문제도 ${d.fresh}개 중 ${d.rightFresh}개를 맞혔습니다. 답을 통째로 외운 것만은 아니라는 뜻입니다.`,
+      ],
+    }),
+    (d) => ({
+      title: "비슷한 낱말끼리 모입니다",
+      lines: [
+        `낱말마다 가운데로 가는 전선이 ${d.cells}개 있습니다. 그 굵기 ${d.cells}개를 낱말의 ‘자리’로 보고 점을 찍었습니다.`,
+        "배우기 전에는 뒤죽박죽이었는데, 배우고 나니 비슷한 낱말끼리 모였습니다. 비슷하다고 알려 준 적은 없습니다. 같은 빈칸에 들어가는 낱말이라서 가까워졌습니다.",
+        `낱말 ${d.words}개 중 ${d.alikeRight}개는 가장 닮은 낱말이 같은 종류입니다.${d.alikeWrong ? ` ${quoted(d.alikeWrong[0], "은/는")} 엉뚱하게도 ${quoted(d.alikeWrong[1], "과/와")} 가장 가깝습니다. 신경망도 이렇게 틀립니다.` : ""}`,
+      ],
+    }),
+    (d) => ({
+      title: "RAG에서는 이렇게 씁니다",
+      lines: [
+        `“${d.question}”이라고 물으면 “${d.found}”를 찾아냅니다. ‘밥’이라는 글자가 없어도, ‘밥’과 ${quoted(d.like, "이/가")} 가까이 있기 때문입니다.`,
+        "큰 RAG는 아주 큰 신경망으로 이렇게 뜻이 가까운 글을 찾습니다. 이 실험실의 ‘찾는 방법’에는 아직 신경망이 없습니다. 글자를 세고 비교해서 찾습니다.",
+        "꼭 기억하세요. RAG는 내 글을 외우지 않습니다. 물어볼 때마다 글을 찾아봅니다. 신경망의 공부는 그 전에 미리 끝나 있습니다.",
+      ],
+    }),
+  ],
+};
+
+/* ---------- scene 1: from a question to its answer ---------- */
+
+export const points = (score) => `${score >= 9.95 ? Math.round(score) : score.toFixed(1)}점`;
+const listed = (words) => words.map((word) => `‘${word}’`).join(", ");
+const listedWith = (words, pair) => [...words.slice(0, -1).map((word) => `‘${word}’`), quoted(words.at(-1), pair)].join(", ");
+
+export const SEARCH = {
+  points,
+  rank: (n) => `${n}등`,
+  inPieces: (n) => `${count(n)}조각에 있음`,
+  nowhere: "어디에도 없음",
+  notThere: "글에 없는 말",
+  answerTitle: "찾은 답",
+  doubtful: "엉뚱한 답일 수 있음",
+  notFound: "찾지 못했습니다",
+  refusal: "글에서 답을 찾지 못했습니다.",
+  asked: "질문",
+  ask: "물어보기",
+  asking: "찾는 중…",
+  empty: "질문을 먼저 적어 주세요.",
+  usesMine: "내 글로 보여 줍니다.",
+  usesExample: "예제 글로 보여 줍니다.",
+  part: (name, number) => `${name} · ${number}번째 조각`,
+  press: "그림에서 조각을 누르면 크게 볼 수 있습니다. 한 번 더 누르면 돌아갑니다.",
+  pressCard: "카드를 누르면 그 글자가 있는 조각만 밝아집니다.",
+  pressRow: "누르면 그 조각을 크게 볼 수 있습니다.",
+  more: (n) => `그 밖에 ${count(n)}개`,
+  noWords: "질문에 찾을 수 있는 낱말이 없습니다.",
+  steps: [
+    (d) => ({
+      title: "글을 읽습니다",
+      lines: [
+        `${d.mine ? "내 글" : "예제 글"} ${count(d.texts)}개${d.texts > d.drawnTexts ? " 중 " + d.drawnTexts + "개가" : "가"} 책상 위에 있습니다. 컴퓨터는 글을 처음부터 끝까지 모두 읽습니다.`,
+        "아직 뜻은 모릅니다. 글자를 그대로 읽어 둘 뿐입니다.",
+      ],
+    }),
+    (d) => ({
+      title: "조각으로 나눕니다",
+      lines: [
+        `긴 글을 400자쯤 되는 조각으로 나눕니다. 문장 중간은 자르지 않습니다. 모두 ${count(d.pieces)}조각이 됐습니다.${d.pieces > d.drawnPieces ? ` 그림에는 ${d.drawnPieces}조각만 그렸습니다.` : ""}`,
+        "나누어 두면 나중에 질문과 맞는 부분만 골라 볼 수 있습니다.",
+        d.repeats ? "회색으로 칠한 곳은 앞 조각의 마지막 문장입니다. 이야기가 끊기지 않게 한 번 더 적어 둡니다." : "",
+      ],
+    }),
+    (d) => ({
+      title: "찾아보기 카드를 만듭니다",
+      lines: [
+        "어떤 글자가 어느 조각에 있는지 카드에 적어 둡니다. 책 맨 뒤에 있는 ‘찾아보기’와 같습니다.",
+        `컴퓨터는 어디까지가 한 낱말인지 잘 모릅니다. 그래서 첫 글자와, 두 글자씩 자른 것을 적습니다. ${quoted(d.sample.text, "은/는")} ${listedWith(d.sample.cut, "이/가")} 됩니다.`,
+        `카드는 모두 ${count(d.entries)}장이고, 그림에는 ${d.cards}장만 그렸습니다. 여기까지가 ‘준비하기’입니다. 글이 바뀌지 않으면 한 번만 하면 됩니다.`,
+      ],
+    }),
+    (d) => ({
+      title: "질문을 낱말로 나눕니다",
+      lines: d.words.length ? [
+        "질문도 카드를 만들 때와 똑같이 자릅니다. 그래야 서로 맞춰 볼 수 있습니다.",
+        "낱말마다 색을 하나씩 줬습니다. 이 색을 끝까지 따라가 보세요.",
+        d.nowhere.length ? `회색인 ${listedWith(d.nowhere, "은/는")} 어느 조각에도 없는 낱말입니다.` : "",
+      ] : [SEARCH.noWords, "글자나 숫자가 든 질문으로 바꿔 보세요."],
+    }),
+    (d) => ({
+      title: "같은 글자가 있는 곳을 찾습니다",
+      lines: d.matched ? [
+        `찾아보기 카드를 보고, 질문과 같은 글자가 있는 조각 ${count(d.matched)}개에 형광펜을 칠합니다. 글 전체를 다시 읽지 않아서 아주 빠릅니다.`,
+        `글자만 비교하고 뜻은 모릅니다.${d.stray ? ` 그래서 ${quoted(d.stray.word, "을/를")} 찾다가 ‘${d.stray.other}’에도 칠했습니다.` : " 그래서 뜻이 다른 곳에도 칠할 수 있습니다."}`,
+      ] : ["찾아보기 카드에 질문과 같은 글자가 하나도 없습니다. 그래서 형광펜을 칠할 곳이 없습니다."],
+    }),
+    (d) => ({
+      title: "조각마다 점수를 매깁니다",
+      lines: d.matched ? [
+        "조각마다 블록을 쌓습니다. 블록 색은 낱말 색과 같습니다. 탑이 높을수록 점수가 높습니다.",
+        "같은 글자가 많이 이어질수록, 그리고 다른 조각에 잘 나오지 않는 글자일수록 블록이 높습니다.",
+      ] : ["칠한 곳이 없어서 점수를 받은 조각이 없습니다."],
+    }),
+    (d) => ({
+      title: d.best.length > 1 ? `점수가 높은 조각 ${d.best.length}개를 꺼냅니다` : "점수가 높은 조각을 꺼냅니다",
+      lines: d.best.length ? [
+        "모든 조각을 살펴보지 않고, 답이 있을 것 같은 조각만 앞으로 꺼냅니다.",
+        `1등은 ‘${d.best[0].name}’의 ${d.best[0].number}번째 조각입니다. ${points(d.best[0].score)}입니다.`,
+      ] : ["점수를 받은 조각이 없어서 꺼낼 조각도 없습니다."],
+    }),
+    (d) => (d.abstained ? {
+      title: "찾지 못했다고 말합니다",
+      lines: [
+        d.missing.length ? `${listedWith(d.missing, "은/는")} 글에 없는 말입니다. 그래서 답을 만들지 않고, 찾지 못했다고 말합니다.`
+          : "질문에 든 말이 글에 없습니다. 그래서 답을 만들지 않고, 찾지 못했다고 말합니다.",
+        "모르는 것을 모른다고 말하는 것은 아주 중요합니다. AI는 모르면서도 그럴듯하게 지어낼 때가 있기 때문입니다.",
+        "글에 분명히 답이 있다면, 글에 나오는 낱말로 바꿔 물어보세요.",
+      ],
+    } : {
+      title: "문장을 그대로 옮깁니다",
+      lines: [
+        "꺼낸 조각에서 질문과 가장 잘 맞는 문장을 찾아 그대로 옮깁니다. 지어낸 말은 한 글자도 없습니다.",
+        d.missing.length ? `조심하세요. ${listedWith(d.missing, "은/는")} 글에 없는 말입니다. 이 답은 엉뚱한 답일 수 있습니다.`
+          : "낱말만 맞춰서 고르기 때문에 엉뚱한 답이 나올 때도 있습니다. 원래 글을 함께 확인하세요.",
+        "보통의 RAG는 여기서 AI가 꺼낸 조각을 읽고 자기 말로 답을 씁니다. 이 실험실에는 그런 AI가 없어서 문장을 그대로 보여 줍니다.",
+      ],
+    }),
+  ],
+};
+
+/* ---------- scene 3: the same exam under other settings ---------- */
+
+const items = (n) => `${count(n)}개`;
+const letters = (n) => `${count(n)}자`;
+const times = (ratio) => `${ratio >= 1.95 && ratio < 2.05 ? 2 : ratio.toFixed(1)}배`;
+
+export const SETTINGS = {
+  sizes: { small: "작게", medium: "보통", whole: "통째로" },
+  methods: { keyword: "낱말로 찾기", meaning: "비슷한 내용으로 찾기", both: "두 방법 함께" },
+  items,
+  letters,
+  pieces: (n) => `${count(n)}조각`,
+  score: (right, all) => `${all}개 중 ${right}개`,
+  rank: (n) => (n ? `${n}등` : "✕"),
+  chosen: "이 실험실의 설정",
+  has: "답이 들어 있음 ✓",
+  hasNot: "답이 없음 ✕",
+  nothing: "꺼낼 조각이 없습니다.",
+  columnSize: "조각 크기",
+  columnPieces: "조각 수",
+  columnRight: "1등으로 맞힌 문제",
+  columnRead: "1등 조각의 길이",
+  choose: "질문 고르기",
+  answer: (text) => `맞는 답: ${text}`,
+  found: (rank) => (rank === 1 ? "1등 조각에 답이 있음" : rank ? `${rank}등 조각에 답이 있음` : "5등 안에 답이 없음"),
+  press: "조각을 누르면 크게 볼 수 있습니다. 초록 핀은 답이 든 다른 조각입니다.",
+  pressPlain: "누르면 1등으로 뽑힌 조각을 읽을 수 있습니다.",
+  pressLamp: "전구를 누르면 어떤 문제인지 알 수 있습니다.",
+  asked: (number, text) => `${number}번 문제: ${text}`,
+  lampFirst: "답이 든 조각을 1등으로 찾음",
+  lampFive: "2~5등으로 찾음",
+  lampNone: "5등 안에 없음 (꺼진 전구)",
+  steps: [
+    (d) => ({
+      title: "글을 세 가지 크기로 잘라 봅니다",
+      lines: [
+        `같은 예제 글 ${d.texts}개를 상자 세 개에 담았습니다. ‘작게’는 100자쯤, ‘보통’은 400자쯤으로 잘랐습니다. ‘통째로’는 자르지 않았습니다.`,
+        "어느 크기가 좋을까요? 생각만으로는 알기 어렵습니다. 그래서 똑같은 시험을 보게 합니다.",
+      ],
+    }),
+    (d) => ({
+      title: "똑같은 질문을 합니다",
+      lines: [
+        "상자마다 1등으로 뽑힌 조각을 꺼냈습니다. 노란 줄이 답이 든 문장입니다.",
+        d.ranks.every((rank) => rank === 1) ? "이번에는 세 상자가 모두 답을 찾았습니다. 다른 질문도 골라 보세요."
+          : d.lost ? `‘작게’는 답을 놓쳤습니다. 답이 든 작은 조각에는 ‘${d.lost}’라는 말이 없기 때문입니다. 너무 작게 자르면 이렇게 앞뒤 이야기가 끊깁니다.`
+            : "답이 없는 조각을 꺼낸 상자가 있습니다. 글자만 비교하기 때문에 이렇게 틀릴 때가 있습니다.",
+      ],
+    }),
+    (d) => ({
+      title: `시험 문제 ${d.questions}개를 풀게 합니다`,
+      lines: [
+        "답을 이미 알고 있는 문제들입니다. 전구 하나가 문제 하나입니다.",
+        `‘작게’는 ${items(d.sizes[0].right)}, ‘보통’은 ${items(d.sizes[1].right)}, ‘통째로’는 ${items(d.sizes[2].right)}를 1등으로 맞혔습니다.`,
+      ],
+    }),
+    (d) => ({
+      title: "읽을 양도 비교합니다",
+      lines: [
+        "1등으로 뽑힌 조각 하나의 길이입니다. 종이가 높이 쌓일수록 읽을 글이 많습니다.",
+        `‘통째로’는 ‘보통’보다 ${times(d.sizes[2].read / d.sizes[1].read)} 많이 읽어야 합니다. ${d.sizes[2].right === d.sizes[1].right ? "그런데 맞힌 문제 수는 똑같습니다." : `맞힌 문제는 ${items(d.sizes[2].right)}와 ${items(d.sizes[1].right)}입니다.`}`,
+        "AI가 답을 쓰는 RAG에서는 읽을 글이 많을수록 느리고 돈도 더 듭니다.",
+      ],
+    }),
+    (d) => ({
+      title: "찾는 방법도 바꿔 봅니다",
+      lines: [
+        "이번에는 크기를 ‘보통’으로 두고, 찾는 방법만 바꿨습니다. ‘준비하기’ 화면에서 고를 수 있는 세 가지입니다.",
+        d.methods.every(({ right }) => right === d.methods[0].right)
+          ? `세 방법 모두 ${items(d.methods[0].right)}로 똑같습니다. 이 글은 적고 쉬워서 차이가 나지 않았습니다. 글이 많아지면 달라질 수 있습니다.`
+          : `맞힌 문제는 ${d.methods.map(({ right }) => items(right)).join(", ")}입니다.`,
+      ],
+    }),
+    (d) => ({
+      title: "그래서 이 실험실은 ‘보통’을 씁니다",
+      lines: [
+        "많이 맞히면서도 읽을 양은 알맞기 때문입니다.",
+        "설정은 느낌으로 고르지 않습니다. 답을 아는 문제를 만들어 풀게 하고, 점수를 보고 고릅니다. 글이 바뀌면 시험도 다시 봐야 합니다.",
+        `문제가 ${d.questions}개뿐이라서 한두 문제 차이는 우연일 수도 있습니다.`,
+      ],
+    }),
+  ],
+};

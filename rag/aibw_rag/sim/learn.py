@@ -305,7 +305,9 @@ def learning_view(seed: int = DEFAULT_SEED) -> dict[str, Any]:
         "rounds": ROUNDS,
         "sentences": [_text(s) for s in PRACTICE],
         "new_sentences": [_text(s) for s in NEW],
-        "practice": len(practice),
+        "problems": [  # two shown words and the answer; the one solved first comes first
+            [*p.shown, p.answer] for p in sorted(practice, key=lambda p: p != FIRST)
+        ],
         "new": len(new),
         "first": {
             "parts": list(written(FIRST.sentence)),

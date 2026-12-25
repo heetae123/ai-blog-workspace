@@ -153,6 +153,7 @@ _STEP_LABELS = {
     ("index", "lsa"): "내용 찾아보기 만들기",
 }
 
+_SIMULATE_WAIT = 60.0  # seconds a simulation waits for a run that is going on
 _MAX_MISSING_WORDS = 5
 _MAX_MISSING_WORD_CHARS = 20
 
@@ -649,9 +650,9 @@ class _Studio:
         return state
 
     @contextmanager
-    def _alone(self) -> Iterator[None]:
-        """Holds the one-run-at-a-time lock, or refuses at once."""
-        if not self.run_lock.acquire(blocking=False):
+    def _alone(self, wait: float = 0) -> Iterator[None]:
+        """Holds the one-run-at-a-time lock, or refuses: at once, or after ``wait`` seconds."""
+        if not self.run_lock.acquire(timeout=wait):
             raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
         try:
             yield
@@ -760,8 +761,9 @@ class _Studio:
             source = "example"
         opened = self.open(source, "keyword")
         if opened is None:
-            with self._alone():
-                _, opened = self._build(source, "keyword")
+            # Coming back to the page asks again while the first request is still at work.
+            with self._alone(wait=_SIMULATE_WAIT):
+                opened = self.open(source, "keyword") or self._build(source, "keyword")[1]
         try:
             trace = opened.session.ask(request.query, log=False)
             view = search_view(opened.session, trace)
@@ -794,7 +796,9 @@ class _Studio:
         key = digest([file_sha256(exam), [experiment_fingerprint(c) for c in configs.values()]])
         if self._compared is not None and self._compared[0] == key:
             return self._compared[1]
-        with self._alone():
+        with self._alone(wait=_SIMULATE_WAIT):
+            if self._compared is not None and self._compared[0] == key:
+                return self._compared[1]  # made while this request waited
             names = self.example_files()
             for cfg in configs.values():
                 self._run(cfg, names)
@@ -806,7 +810,7 @@ class _Studio:
                 raise StudioError(
                     409, "SIMULATE_FAILED", "비교하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
                 ) from exc
-        self._compared = (key, view)
+            self._compared = (key, view)
         return view
 
     async def upload(self, raw_name: str, request: Request) -> None:
