@@ -1094,8 +1094,9 @@ function fitResult() {
   fitPassages();
   // The answer stays beside the pieces only while all of it fits on the screen.
   const main = $("result-main");
-  const room = window.innerHeight - main.closest(".step").querySelector(".actions").offsetHeight;
-  main.classList.toggle("sticks", main.offsetHeight + $("tabs").offsetHeight + 24 < room);
+  const drawn = (node) => node.getBoundingClientRect().height; // on a big monitor more than its own pixels
+  const room = window.innerHeight - drawn(main.closest(".step").querySelector(".actions"));
+  main.classList.toggle("sticks", drawn(main) + drawn($("tabs")) + 24 < room);
 }
 
 /* ---------- dialogs ---------- */

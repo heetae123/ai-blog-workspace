@@ -493,6 +493,17 @@ dialog::backdrop { background: rgba(28, 34, 48, 0.55); }
   .step { padding-top: 32px; }
   .lead { margin-bottom: 28px; }
 }
+/* A big monitor: words and boxes are drawn larger, so that a step fills the window and can be read
+   from where one sits. sim.css does the same for the panel and the name tags; the picture itself
+   fills its place at any size. Inside what is zoomed, --bar counts in the larger pixels. */
+@media (min-width: 2000px) and (min-height: 1160px) {
+  :root { --big: 1.3; --bar: 83.2px; }
+  html { scroll-padding-bottom: 136px; }
+  .bar { gap: 31px; padding: 0 31px; }
+  .bar > *, #use, dialog { zoom: var(--big); }
+  #use, dialog { --bar: 64px; }
+  dialog { max-height: calc(100dvh / var(--big) - 48px); }
+}
 
 @media (max-width: 899px) {
   .picks { grid-template-columns: minmax(0, 1fr); }

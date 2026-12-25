@@ -342,7 +342,8 @@
 .sim-tag.word.on { background: #ffcf7d; color: #2b1c00; font-weight: 700; text-shadow: none; }
 .sim-tag.word.right { background: #0a7a22; color: #ffffff; font-weight: 700; text-shadow: none; }
 .sim-tag.word.pick { padding: 4px 8px; background: rgba(38, 54, 88, 0.85); color: #eef3ff; cursor: pointer; pointer-events: auto; }
-.sim-tag.word.pick::after { content: ""; position: absolute; inset: -9px -3px; } /* 44 pixels to press */
+/* 44 pixels to press: upwards over its own lamp, not down over the lamp of the next shelf. */
+.sim-tag.word.pick::after { content: ""; position: absolute; inset: -20px -3px 0; }
 .sim-tag.word.pick.off { pointer-events: none; }
 .sim-tag.word.pick:hover { background: #41598f; }
 .sim-tag.word.pick.on { background: #ffcf7d; color: #2b1c00; }
@@ -405,11 +406,35 @@
   .sim-ranking button { min-height: 44px; margin: 0; padding: 4px 10px 6px; }
 }
 
+/* The same laptop with Windows set to 150%: the last lines of the story would lie below the edge. */
+@media (max-height: 610px) and (min-width: 901px) {
+  .sim-scenes a { min-height: 44px; }
+  .sim-body { padding: 8px 20px; }
+  .sim-question { margin-bottom: 6px; }
+  .sim-lines p { margin: 4px 0; line-height: 1.45; }
+  .sim-answer { padding: 5px 12px; }
+  .sim-footer { padding: 2px 16px 6px; }
+  .sim-tag.word { font-size: 13px; } /* learn.js counts on this */
+  .sim-tag.caption { font-size: 15px; }
+}
+
 @media (max-height: 520px) {
   .sim-scenes a { font-size: 14px; }
   .sim-buttons { grid-template-columns: auto 1fr minmax(100px, auto); }
   .sim-buttons .button { padding: 6px 10px; font-size: 15px; }
   .sim-hint:not(.needed) { display: none; }
+}
+
+/* A big monitor: see style.css. A tag is put where its own size leaves room, so its letters grow
+   and its pixels do not. */
+@media (min-width: 2000px) and (min-height: 1160px) {
+  .sim { grid-template-columns: 806px minmax(0, 1fr); }
+  .sim.plain { grid-template-columns: minmax(0, 988px); }
+  .sim-panel, .sim-hint, .sim-reset, .sim-lost > * { zoom: var(--big); }
+  .sim-tag, .sim-tag.name, .sim-tag.point { font-size: 19px; }
+  .sim-tag.caption, .sim-tag.rank, .sim-tag.tray, .sim-tag.points, .sim-tag.verdict { font-size: 22px; }
+  .sim-tag.lamp, .sim-tag.point.dim { font-size: 16px; }
+  .sim-tag.name { max-width: 320px; }
 }
 
 /* With colours of the reader's own choice, those that say something have to stay, and what is

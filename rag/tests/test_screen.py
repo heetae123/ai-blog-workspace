@@ -788,3 +788,45 @@ def test_the_picture_of_the_settings(screen: Screen, easy: TestClient) -> None:
     told = re.search(r"종이 한 장은 글자 (\d+)개", GUIDE.read_text(encoding="utf-8"))
     assert told
     assert drawn["sheets"] == [round(row["read"] / int(told[1])) for row in by_size]
+
+
+def test_the_same_windows_are_large_and_low_in_every_file() -> None:
+    """A big monitor enlarges the page (style.css) and the panel beside the picture (sim.css) at
+    the same size. In a low window sim.css writes the names in the picture smaller, and only then
+    may learn.js show them where there is less room."""
+    page, panel, network = (
+        (studio.WEB_DIR / name).read_text(encoding="utf-8")
+        for name in ("style.css", "sim/sim.css", "sim/learn.js")
+    )
+
+    def rules(sheet: str, window: str) -> str:
+        assert sheet.count(f"@media {window} {{") == 1, window
+        return sheet.split(f"@media {window} {{")[1].split("\n}\n")[0]
+
+    large = re.search(r"@media ([^{]+) \{\n  :root \{ --big: [\d.]+;", page)
+    assert large
+    assert "zoom: var(--big)" in rules(page, large[1])
+    assert ".sim-panel" in rules(panel, large[1]) and "zoom: var(--big)" in rules(panel, large[1])
+
+    low = re.search(r'LOW_WINDOW = window\.matchMedia\("([^"]+)"\)', network)
+    assert low
+    names = re.search(r"\.sim-tag\.word \{ font-size: (\d+)px; \}", rules(panel, low[1]))
+    usual = re.search(r"\n\.sim-tag \{[^}]*font-size: (\d+)px;", panel)
+    room = re.search(r"LOW_WINDOW\.matches \? (\d+) : (\d+)", network)
+    assert names and usual and room
+    assert int(room[1]) / int(room[2]) >= int(names[1]) / int(usual[1])  # no tighter than before
+
+
+def test_a_name_is_easy_to_press_and_leaves_the_next_lamp_alone() -> None:
+    """The names under the lamps are buttons. 44 pixels to press are more than the name itself; the
+    rest lies over its own lamp. Below hangs the lamp of the next shelf, which is another word."""
+    sheet = (studio.WEB_DIR / "sim/sim.css").read_text(encoding="utf-8")
+    inside = re.search(r"\.sim-tag\.word\.pick \{ padding: (\d+)px", sheet)
+    line = re.search(r"\.sim-tag\.word \{[^}]*line-height: ([\d.]+);", sheet)
+    extra = re.search(r"\.sim-tag\.word\.pick::after \{[^}]*inset: -(\d+)px -\d+px (\S+);", sheet)
+    usual = re.search(r"\n\.sim-tag \{[^}]*font-size: (\d+)px;", sheet)
+    low = re.search(r"\.sim-tag\.word \{ font-size: (\d+)px; \}", sheet)
+    assert inside and line and extra and usual and low
+    assert extra[2] == "0"
+    for size in (usual[1], low[1]):
+        assert int(size) * float(line[1]) + 2 * int(inside[1]) + int(extra[1]) >= 44

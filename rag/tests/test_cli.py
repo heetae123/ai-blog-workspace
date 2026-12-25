@@ -143,7 +143,7 @@ def test_experiments_listing_marks_invalid_files(mini: Mini, capsys: pytest.Capt
 def test_unknown_experiment_and_bad_name(mini: Mini, capsys: pytest.CaptureFixture) -> None:
     assert main(_cli(mini, "run", "ghost")) == 2
     assert "experiment file not found" in capsys.readouterr().err
-    assert main(_cli(mini, "run", "../../etc/passwd")) == 2
+    assert main(_cli(mini, "run", "../no-such-folder/ghost")) == 2
     assert "neither an experiment file nor a valid experiment name" in capsys.readouterr().err
     assert not mini.data_dir.joinpath("artifacts", "parse").exists()
 

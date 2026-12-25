@@ -19,6 +19,7 @@ const TRAINING_SECONDS = 16;
 const REACH = 0.68; // how far from a bulb a press still counts for it: half way to the next one
 const MAP = 4.4; // how far apart the words are drawn on the map
 const LOW = -MAP * 1.1;
+const LOW_WINDOW = window.matchMedia("(max-height: 610px) and (min-width: 901px)"); // smaller names: sim.css
 const WHOLE_NET = { width: 21.6, height: 17 };
 const WHOLE_MAP = { width: 12, height: 11.6 };
 
@@ -255,9 +256,10 @@ export class LearnScene {
 
   /* ---------- steps ---------- */
 
-  /** Is the picture too small for the names of everything? (They need 32 pixels for each unit.) */
+  /** Is the picture too small for the names of everything? */
   get small() {
-    return Math.min(this.stage.width / WHOLE_NET.width, this.stage.height / WHOLE_NET.height) < 32;
+    const unit = Math.min(this.stage.width / WHOLE_NET.width, this.stage.height / WHOLE_NET.height);
+    return unit < (LOW_WINDOW.matches ? 28 : 32); // pixels
   }
 
   enter(step, snap) {
