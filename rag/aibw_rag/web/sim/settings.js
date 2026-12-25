@@ -311,6 +311,17 @@ export class SettingsScene {
     this.panel.refresh();
   }
 
+  /** What the reader has picked, and to pick it once more in a picture made anew. */
+  get chosen() {
+    return { question: this.question, picked: this.picked, held: this.held };
+  }
+
+  restore({ question, picked, held }) {
+    this.choose(question);
+    if (!picked) this.choose(-1);
+    if (held >= 0) this.hold(held);
+  }
+
   hold(t) {
     this.held = this.held === t ? -1 : t;
     this.stage.resetHand(); // a piece is held up to where the step looks from
@@ -423,6 +434,11 @@ export class SettingsScene {
       tags.show(tag, free && this.lit && rank !== 1 && clock >= this.#due(q));
     }));
     tags.show(this.choice, free && step === STEP.choose && clock > 0.6);
+  }
+
+  hide() {
+    this.root.visible = false;
+    this.tags.layer.hidden = true;
   }
 
   dispose() {

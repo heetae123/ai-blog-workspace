@@ -20,6 +20,11 @@ export async function create({ stage, api, refresh }) {
     get busy() {
       return scene.held >= 0;
     },
+    get chosen() {
+      return scene.chosen;
+    },
+    restore: (chosen) => scene.restore(chosen),
+    hide: () => scene.hide(),
     dispose: () => scene.dispose(),
   };
 }

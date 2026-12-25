@@ -1,6 +1,7 @@
-// What the simulation screens say, calculate and draw, for tests/test_screen.py. Node runs the very
-// modules the browser loads, with a stand-in for the page. The scenes are built as in the browser,
-// down to every block, wire and letter; only nothing turns them into a picture.
+// What the simulation screens say, calculate and draw, and how they are used, for
+// tests/test_screen.py. Node runs the very modules the browser loads, with stand-ins for the page
+// and for the graphics card. The scenes are built as in the browser, down to every block, wire and
+// letter; only nothing turns them into a picture.
 //   node screen.mjs <address of aibw_rag/web/>   stdin: [job, ...]   stdout: [result, ...]
 import { register } from "node:module";
 import { argv, stdin, stdout } from "node:process";
@@ -15,12 +16,25 @@ register(`data:text/javascript,${encodeURIComponent(`
     next(url, url.startsWith(WEB) ? { ...context, format: "module" } : context);
 `)}`);
 
-/** As much of an HTML element as the panels use. */
+const [WIDE, HIGH] = [900, 640]; // the picture
+
+/** As much of an HTML element as the pages use. */
 class Element {
   constructor(tag) {
-    Object.assign(this, { tag, className: "", hidden: false, children: [], attributes: {}, style: {}, dataset: {}, pressed: {} });
-    Object.assign(this, { clientWidth: 0, clientHeight: 0, offsetWidth: 40, offsetHeight: 20 });
-    this.classList = { add() {}, remove() {}, toggle() {} };
+    Object.assign(this, { tag, className: "", hidden: false, parent: null, children: [], attributes: {}, style: {}, dataset: {}, heard: {} });
+    Object.assign(this, { clientWidth: WIDE, clientHeight: HIGH, offsetWidth: 40, offsetHeight: 20 });
+    const names = () => new Set(this.className.split(" ").filter(Boolean));
+    const change = (name, on) => {
+      const now = names();
+      now[on ? "add" : "delete"](name);
+      this.className = [...now].join(" ");
+    };
+    this.classList = {
+      add: (name) => change(name, true),
+      remove: (name) => change(name, false),
+      toggle: (name, on = !names().has(name)) => change(name, on),
+      contains: (name) => names().has(name),
+    };
   }
 
   set textContent(text) {
@@ -32,11 +46,27 @@ class Element {
   }
 
   append(...nodes) {
-    this.children.push(...nodes);
+    for (const node of nodes) {
+      if (node instanceof Element) {
+        node.remove();
+        node.parent = this;
+      }
+      this.children.push(node);
+    }
+  }
+
+  prepend(...nodes) {
+    this.append(...nodes, ...this.children);
   }
 
   replaceChildren(...nodes) {
-    this.children = nodes;
+    this.children = [];
+    this.append(...nodes);
+  }
+
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this);
+    this.parent = null;
   }
 
   setAttribute(name, value) {
@@ -48,7 +78,33 @@ class Element {
   }
 
   addEventListener(kind, run) {
-    this.pressed[kind] = run;
+    (this.heard[kind] ??= []).push(run);
+  }
+
+  removeEventListener() {}
+
+  /** Something happens to it: it is pressed, say. */
+  fire(kind, event = {}) {
+    for (const run of this.heard[kind] ?? []) run({ target: this, preventDefault() {}, ...event });
+  }
+
+  focus() {
+    document.activeElement = this;
+  }
+
+  getBoundingClientRect() {
+    return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight };
+  }
+
+  scrollIntoView() {}
+
+  setPointerCapture() {}
+
+  /** This element and all in it, except what is hidden. */
+  *within() {
+    if (this.hidden) return;
+    yield this;
+    for (const child of this.children) if (child instanceof Element) yield* child.within();
   }
 
   /** The texts a reader sees, one for every element that has any. */
@@ -80,14 +136,57 @@ class Canvas extends Element {
     }, { get: (pen, name) => (name in pen ? pen[name] : () => {}) });
   }
 
-  getContext() {
-    return this.pen;
+  getContext(kind) {
+    return kind === "2d" ? this.pen : (this.card ??= graphicsCard());
   }
 }
+
 const wide = (text) => [...text].reduce((sum, letter) => sum + (/[가-힣]/.test(letter) ? 1 : 0.5), 0);
 
-globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }) };
-globalThis.document = { createElement: (tag) => (tag === "canvas" ? new Canvas() : new Element(tag)), activeElement: null };
+/** A graphics card that takes everything and draws nothing. Its constants are their own names. */
+function graphicsCard() {
+  const says = {
+    getContextAttributes: () => ({}),
+    getExtension: () => null,
+    getShaderPrecisionFormat: () => ({ precision: 23 }),
+    getParameter: (what) => (what.endsWith("VERSION") ? "WebGL 2.0" : /BOX|VIEWPORT/.test(what) ? [0, 0, WIDE, HIGH] : 16),
+    getProgramParameter: (_, what) => (what.startsWith("ACTIVE") ? 0 : true),
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => "",
+    getProgramInfoLog: () => "",
+    checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE",
+    isContextLost: () => false,
+  };
+  return new Proxy(says, { get: (_, name) => says[name] ?? (/^[A-Z]/.test(name) ? name : () => ({})) });
+}
+
+globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }), devicePixelRatio: 1 };
+globalThis.document = Object.assign(new Element("document"), {
+  createElement: (tag) => (tag === "canvas" ? new Canvas() : new Element(tag)),
+  createElementNS: (_, tag) => document.createElement(tag),
+  querySelector: () => null, // no dialog is open
+  activeElement: null,
+});
+globalThis.ResizeObserver = class {
+  observe() {}
+  disconnect() {}
+};
+console.log = console.error; // the results are written to where it would write
+
+// Time passes only when a test wants it to.
+let clock = 0; // milliseconds
+const pictures = new Map(); // what is to be called for the next picture
+Object.defineProperty(globalThis, "performance", { value: { now: () => clock } });
+globalThis.requestAnimationFrame = (draw) => pictures.set(draw, draw) && draw;
+globalThis.cancelAnimationFrame = (draw) => pictures.delete(draw);
+function pass(seconds) {
+  for (const end = clock + seconds * 1000; clock < end;) {
+    clock += 50;
+    const due = [...pictures.values()];
+    pictures.clear();
+    for (const draw of due) draw(clock);
+  }
+}
 
 const load = (name) => import(new URL(`sim/${name}.js`, WEB));
 const text = await load("text");
@@ -109,8 +208,8 @@ const bare = (Scene, view) => new (class extends Scene { build() {} })(null, vie
 /** A stage of an ordinary size. */
 function newStage() {
   const stage = new Stage(new Element("section"), false);
-  Object.assign(stage, { width: 900, height: 640 });
-  stage.camera.aspect = 900 / 640;
+  Object.assign(stage, { width: WIDE, height: HIGH });
+  stage.camera.aspect = WIDE / HIGH;
   stage.camera.updateProjectionMatrix();
   return stage;
 }
@@ -128,7 +227,13 @@ function whole(Scene, view) {
 
 const told = (story, length) => Array.from({ length }, (_, step) => {
   const panel = story.extra(step);
-  return { ...story.describe(step), panel: panel ? panel.seen : [], bars: panel ? panel.bars : [] };
+  const signs = panel ? [...panel.within()].filter(({ classList }) => classList.contains("key")) : [];
+  return {
+    ...story.describe(step),
+    panel: panel ? panel.seen : [],
+    bars: panel ? panel.bars : [],
+    signs: signs.map(({ className, parent }) => [className.replace("key ", ""), parent.textContent]),
+  };
 });
 
 const hex = (color) => `#${color.getHexString()}`;
@@ -276,6 +381,101 @@ const PICTURES = {
   },
 };
 JOBS.picture = ({ scene, view }) => PICTURES[scene](view);
+
+let drawn = null; // the stage that made the last picture
+const { draw: drawStage } = Stage.prototype;
+Stage.prototype.draw = function draw(dt) {
+  drawn = this;
+  drawStage.call(this, dt);
+};
+
+/** The page itself, as a reader uses it: `acts` are the names of what is done, with what it is done
+ * to. The result is what there is to see after each of them, and `most`, the largest number of
+ * scenes that stood on the stage together so far. `answers`: what the server says to every
+ * address, for the first scene to every question. */
+async function visit({ acts, answers }, number) {
+  const page = await import(new URL(`sim/sim.js?visit=${number}`, WEB));
+  const root = new Element("main");
+  const seen = () => [...root.within()];
+  const every = (name) => seen().filter(({ classList }) => classList.contains(name));
+  const first = (name) => every(name)[0];
+  const words = (name) => first(name)?.textContent ?? null;
+  const broken = [];
+  let offline = false;
+  let most = 0;
+  globalThis.fetch = async (path, { body }) => {
+    if (offline) throw new TypeError("no connection");
+    const answer = body ? answers[path][JSON.parse(body).query ?? ""] : answers[path];
+    return { ok: !answer.error, json: async () => answer };
+  };
+  const until = async (ready) => {
+    for (let i = 0; i < 2000 && !ready(); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve));
+      pass(0.05);
+      most = Math.max(most, drawn.scene.children.filter(({ visible }) => visible).length);
+    }
+  };
+  const ready = () => !first("sim-wait") && words("sim-question")?.includes(text.SEARCH.asking) !== true;
+  const act = {
+    open(scene, query = null) {
+      page.open(root, { scene, query, source: "example", revision: "1", broken: (file) => broken.push(file) });
+    },
+    /** Open it and leave as soon as something of it stands on the stage. */
+    glance(scene, query) {
+      act.open(scene, query);
+      return until(() => first("sim-tags"));
+    },
+    /** Press the button with this text on it, or the first one that begins with it. */
+    press(name) {
+      const buttons = seen().filter(({ tag: kind }) => kind === "button");
+      (buttons.find(({ textContent }) => textContent === name) ?? buttons.find(({ textContent }) => textContent.startsWith(name))).fire("click");
+    },
+    step: (n) => every("sim-dot")[n - 1].fire("click"),
+    choose: (id, value) => Object.assign(seen().find((node) => node.id === id), { value: String(value) }).fire("change"),
+    slide: (value) => Object.assign(first("sim-slider"), { value: String(value) }).fire("input"),
+    ask(query) {
+      seen().find(({ id }) => id === "sim-query").value = query;
+      first("sim-question").fire("submit");
+    },
+    /** Press the picture, where nothing is but the desk. */
+    tap() {
+      for (const kind of ["pointerdown", "pointerup"]) first("sim-canvas").fire(kind, { pointerId: 1, clientX: 5, clientY: HIGH - 5, button: 0 });
+    },
+    lose: () => first("sim-canvas").fire("webglcontextlost"),
+    connect: (on) => void (offline = !on),
+    wait: (seconds) => pass(seconds),
+  };
+  const looks = [];
+  for (const [name, ...given] of acts) {
+    await act[name](...given);
+    if (name !== "glance") await until(ready);
+    pass(0.1);
+    const hint = first("sim-hint");
+    looks.push({
+      count: words("sim-count"),
+      lines: first("sim-lines")?.seen ?? [],
+      panel: [...(first("sim-lead")?.seen ?? []), ...(first("sim-extra")?.seen ?? [])],
+      trouble: words("sim-problem-line"),
+      ways: first("sim-ways")?.seen ?? [],
+      note: words("sim-note"),
+      hint: hint && !hint.classList.contains("off") ? hint.textContent : null,
+      pressed: seen().filter(({ attributes }) => attributes["aria-pressed"] === "true").map((node) => node.textContent),
+      names: every("sim-tag").filter(({ classList }) => !classList.contains("off")).map((node) => ({
+        text: node.textContent, button: node.classList.contains("pick"), across: parseFloat(node.style.transform.slice("translate(".length)) / WIDE,
+      })),
+      values: Object.fromEntries(seen().filter(({ id }) => id).map(({ id, value }) => [id, value])),
+      focus: document.activeElement?.className ?? null,
+      broken: [...broken],
+      most,
+    });
+  }
+  page.close();
+  root.hidden = true;
+  return looks;
+}
+let visits = 0;
+let last = Promise.resolve();
+JOBS.visit = (given) => (last = last.then(() => visit(given, (visits += 1)))); // there is only one clock
 
 const results = await Promise.all((await json(stdin)).map(({ job, ...given }) => JOBS[job](given)));
 stdout.write(JSON.stringify(results).replaceAll(JOINER, ""));

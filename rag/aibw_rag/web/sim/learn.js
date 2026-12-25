@@ -359,6 +359,19 @@ export class LearnScene {
     this.panel.refresh();
   }
 
+  /** What the reader has picked in this step, and to pick it once more in a picture made anew. */
+  get chosen() {
+    const { pair, held, trained, mapAt, passage } = this;
+    return { pair, trained: held ? trained : null, mapAt, passage };
+  }
+
+  restore({ pair, trained, mapAt, passage }) {
+    if (this.step === STEP.ask) this.ask(pair);
+    if (this.step === STEP.train && trained !== null) this.hold(trained);
+    if (this.step === STEP.map && mapAt !== this.mapAt) this.showMap(mapAt);
+    if (this.step === STEP.use) this.choosePassage(passage);
+  }
+
   get settled() {
     if (this.step === STEP.signal) return this.clock > 4;
     if (this.step === STEP.correct) return this.corrected && this.clock > 6;
@@ -590,6 +603,11 @@ export class LearnScene {
       tag.node.classList.toggle("on", Boolean(near) && question.includes(w));
       tag.node.classList.toggle("dim", Boolean(near) && !near.has(w));
     });
+  }
+
+  hide() {
+    this.root.visible = false;
+    this.tags.layer.hidden = true;
   }
 
   dispose() {

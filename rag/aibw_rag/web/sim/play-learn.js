@@ -17,6 +17,11 @@ export async function create({ stage, api, refresh }) {
     get settled() {
       return scene.settled;
     },
+    get chosen() {
+      return scene.chosen;
+    },
+    restore: (chosen) => scene.restore(chosen),
+    hide: () => scene.hide(),
     dispose: () => scene.dispose(),
   };
 }

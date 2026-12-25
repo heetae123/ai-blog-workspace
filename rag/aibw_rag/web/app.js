@@ -602,6 +602,7 @@ async function openSim() {
     };
     const broken = (file) => {
       ui.broken = file;
+      recheck(); // the file may have come from another window: then this one does not list it yet
     };
     await ui.sim.open($("sim"), { scene: ui.scene, query: ui.lastQuery, source, revision, asked, broken });
   } catch (error) {

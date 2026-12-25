@@ -77,22 +77,23 @@ export class SearchStory {
   }
 
   /** A word of one letter finds only words that begin with it: 밥 does not lead to 아침밥. If the
-   * texts have such a word, the reader who looks for it there has to be told. */
+   * reader asked for nothing else and the texts have such a word, this has to be said. In a longer
+   * question it would only confuse: who asks "소풍은 언제 가?" does not look for 멀미가. */
   #hidden() {
-    for (const { text, cut } of this.view.words) {
-      if (cut.length > 1 || text.length > 1 || !HANGUL.test(text)) continue;
-      for (const { body } of this.view.pieces) {
-        const other = body.match(/[가-힣]+/g)?.find((word) => word.indexOf(text) > 0);
-        if (other) return { word: text, other };
-      }
+    const { words, pieces } = this.view;
+    if (words.length !== 1 || words[0].text.length > 1 || !HANGUL.test(words[0].text)) return null;
+    const [{ text }] = words;
+    for (const { body } of pieces) {
+      const other = body.match(/[가-힣]+/g)?.find((word) => word.indexOf(text) > 0);
+      if (other) return { word: text, other };
     }
     return null;
   }
 
   /** A word of a text that got a stroke of the highlighter only because it begins with the same
    * letter. Nobody can tell whether it means the same (받나요, 받습니다) or not (어디서, 어묵); the
-   * same noun with another particle is no example. The longer the word of the question, the
-   * clearer. */
+   * same noun with another particle is no example, nor is a word that was asked for as well. The
+   * longer the word of the question, the clearer. */
   #stray() {
     const { words, pieces } = this.view;
     let best = null;
@@ -101,6 +102,7 @@ export class SearchStory {
         const word = words[w].text;
         // 9시에 is cut into 9 and 시에, so the letter of the stroke need not be its first one.
         if (to - from > 1 || word.length < 3 || body[from] !== word[0] || (from > 0 && LETTER.test(body[from - 1]))) continue;
+        if (marks.some(([next]) => next === to)) continue; // the rest of it has the colour of another word
         let end = to;
         while (end < body.length && LETTER.test(body[end])) end += 1;
         const other = body.slice(from, end);
@@ -112,10 +114,13 @@ export class SearchStory {
   }
 
   /** Letters that got a stroke of the highlighter for a word that no text has: 우 for 우주선. Of
-   * several such words the one in the most pieces, which needs an explanation most. */
+   * several such words the one in the most pieces, which needs an explanation most. The number of
+   * a page is no word of the text either, but all of it is marked where it stands over a piece. */
   #overlap(missing) {
     const { words, pieces } = this.view;
+    const pages = pieces.flatMap(({ above, body }) => (above === "page" ? [body.split("\n", 1)[0]] : []));
     const found = missing.flatMap((word) => {
+      if (pages.includes(word.toLowerCase())) return [];
       const w = words.findIndex(({ text, n_pieces: n }) => n && text.startsWith(word));
       const strokes = pieces.flatMap(({ body, marks }) => marks.filter((mark) => mark[2] === w).map(([from, to]) => body.slice(from, to)));
       const [letters] = strokes.sort((one, other) => other.length - one.length);

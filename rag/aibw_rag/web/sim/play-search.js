@@ -21,7 +21,7 @@ export async function create({ stage, api, refresh, options, view: answered, res
   if (!view.query) notes.push(SEARCH.askOwn);
   if (view.method !== "keyword") notes.push(SEARCH.onlyKeyword);
   if (!answered && asked.length > LONGEST) notes.push(SEARCH.shortened(LONGEST));
-  const tools = questionBar(view.query, look, restart, notes.join(" "));
+  const tools = questionBar(view.query, look, restart, notes.join(" "), options.broken);
   return {
     length: scene.length,
     start: answered ? STEP.words : 0, // the texts are read already: a new question begins here
@@ -41,13 +41,18 @@ export async function create({ stage, api, refresh, options, view: answered, res
     get busy() {
       return scene.held >= 0;
     },
+    get chosen() {
+      return scene.chosen;
+    },
+    restore: (chosen) => scene.restore(chosen),
+    hide: () => scene.hide(),
     dispose: () => scene.dispose(),
   };
 }
 
 /** The question on the stage; another one can be typed. A failure is told here and the stage
- * keeps what it shows. */
-function questionBar(question, look, show, about) {
+ * keeps what it shows; a text that cannot be read is told to `broken` as well. */
+function questionBar(question, look, show, about, broken) {
   const form = element("form", "sim-question");
   const label = element("label", "sim-unseen", SEARCH.asked);
   const input = element("input");
@@ -82,6 +87,7 @@ function questionBar(question, look, show, about) {
     try {
       show(query, await look(query));
     } catch (error) {
+      if (error.file) broken?.(error.file);
       say(error.offline ? SHELL.offline(SEARCH.ask) : error.said, true);
     }
     waiting = false;

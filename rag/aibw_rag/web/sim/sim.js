@@ -13,9 +13,10 @@ const FILE_TROUBLE = ["PREPARE_FAILED", "NO_FILES"]; // only other files help ag
 const page = {
   root: null,
   stage: null,
-  // The running play: { length, describe, extra, renew, enter, update, settled, dispose } and maybe
-  // { start, tools, end, busy, leads, tap, over }.
+  // The running play: { length, describe, extra, renew, enter, update, settled, chosen, restore,
+  // hide, dispose } and maybe { start, tools, end, busy, leads, tap, over }.
   play: null,
+  coming: null, // the next one, while its things are sent to the graphics card
   key: "", // which play is on, so that coming back does not start it again
   step: 0,
   playing: false,
@@ -23,7 +24,7 @@ const page = {
   armed: 0, // when the button that just changed its meaning may be pressed again
   load: 0,
   failures: 0,
-  again: null, // starts the same play once more, at a step
+  again: null, // starts the same play once more, at a step and with what was chosen there
   makeStage: null,
   hint: "",
   turned: false, // the reader knows how to turn the picture, or does not want to
@@ -67,8 +68,8 @@ export function close() {
 }
 
 /** `view`: what the server answered already, for a question that was asked on this page. `step`:
- * where to begin, if not where the play begins. */
-async function start(options, view = null, step = undefined) {
+ * where to begin, if not where the play begins; `chosen`: what the reader had picked there. */
+async function start(options, view = null, step = undefined, chosen = null) {
   const { parts, stage } = page;
   page.load += 1;
   const mine = page.load;
@@ -84,13 +85,17 @@ async function start(options, view = null, step = undefined) {
   try {
     const { create } = await load(options.scene);
     const play = await create({ stage, api, refresh, options, view, restart });
-    await stage.warm();
+    if (mine === page.load) {
+      page.coming = play;
+      await stage.warm();
+    }
     if (mine !== page.load) {
       play.dispose();
       return;
     }
+    page.coming = null;
     page.play = play;
-    page.again = (at) => start(options, view, at);
+    page.again = (at, picked) => start(options, view, at, picked);
     stage.play = { update: tick, tap: (ray) => play.tap?.(ray), over: (ray) => play.over?.(ray) };
     parts.loading.hidden = true;
     parts.story.hidden = false;
@@ -99,12 +104,13 @@ async function start(options, view = null, step = undefined) {
     parts.tools.replaceChildren(...(play.tools ? [play.tools] : []));
     drawDots();
     go(step ?? play.start ?? 0, true);
+    if (chosen) play.restore(chosen);
     if (view || step !== undefined) parts.title.focus({ preventScroll: true }); // what had the focus is gone
   } catch (error) {
     if (mine !== page.load) return;
     page.key = "";
     if (error.file) options.broken?.(error.file);
-    say(error.said || SHELL.failed, () => start(options, view), FILE_TROUBLE.includes(error.code));
+    say(error.said || SHELL.failed, () => start(options, view, step, chosen), FILE_TROUBLE.includes(error.code));
     if (!error.said) console.error(error);
   }
 }
@@ -113,7 +119,9 @@ async function start(options, view = null, step = undefined) {
 function end() {
   const { parts, stage } = page;
   page.play?.dispose();
+  page.coming?.hide(); // nothing may be put away on its way to the graphics card: start() does it then
   page.play = null;
+  page.coming = null;
   page.again = null;
   stage.play = null;
   for (const part of [parts.story, parts.footer, parts.hint, parts.reset]) part.hidden = true;
@@ -121,9 +129,10 @@ function end() {
 }
 
 /** The graphics card has given the picture up and does not bring it back: make a new one, with
- * the same question at the same step. */
+ * the same question at the same step, and with what the reader had picked there. */
 function redraw() {
   const { parts, step, again } = page;
+  const chosen = page.play?.chosen;
   if (!again || !canDraw()) {
     location.reload();
     return;
@@ -133,7 +142,7 @@ function redraw() {
   page.stage = page.makeStage(true);
   page.stage.start();
   parts.lost.hidden = true;
-  again(step);
+  again(step, chosen);
 }
 
 async function api(method, path, body) {

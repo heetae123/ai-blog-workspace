@@ -1,6 +1,6 @@
-"""What the simulation screens say and draw. The panels and the scenes are made by the modules the
-browser loads (``screen.mjs`` runs them in Node); everything they claim or show is compared with
-the texts and with sums made here."""
+"""What the simulation screens say and draw, and how they are used. The panels, the scenes and the
+page around them are made by the modules the browser loads (``screen.mjs`` runs them in Node);
+everything they claim or show is compared with the texts and with sums made here."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 from collections.abc import Callable, Iterator, Sequence
 from itertools import combinations
 from pathlib import Path
@@ -23,7 +24,7 @@ from aibw_rag.api import create_app
 from aibw_rag.core.models import load_eval_items
 from aibw_rag.core.tokenize import Tokenizer
 from aibw_rag.sim import learn
-from aibw_rag.sim.compare import SIZES
+from aibw_rag.stages import chunk
 
 from .conftest import LOCAL, Mini
 from .test_parse import make_pdf
@@ -156,6 +157,7 @@ QUESTIONS = [*ANSWERED, NOT_IN_THE_TEXTS, LONG, "밥", "밥까지 줘?", "뭐 �
 QUESTIONS += ["숙소에서 고기를 구워 먹어도 돼?", "GPT-4는 몇 시에 자?"]
 QUESTIONS += ["빛?", "색?", "돼", "용돈은 언제 받나요?", "멀미약은 누가 챙기나요?"]
 QUESTIONS += ["9시에 뭐 해?", "3학년과 4학년은?", "우주선은 몇 시에 닫아?"]
+QUESTIONS += ["떡은 물에 몇 분 담가 둬?", "도서관 문 9시에 열어?", "분?", "밥 언제 줘?"]
 
 
 def test_what_the_search_screen_says(screen: Screen, easy: TestClient) -> None:
@@ -189,11 +191,11 @@ def test_what_the_search_screen_says(screen: Screen, easy: TestClient) -> None:
         folded = f"앞의 8개에만 색을 하나씩 줬습니다. 나머지 {len(found) - 8}개는"
         assert (folded in said(steps[3])) == (len(found) > 8)
         # A question of one letter does not find a word that has the letter farther inside, and
-        # the reader who can see that word is told.
+        # the reader who can see that word is told; in a longer question nobody looks for it.
         inside = {
             letter: {word for word in written if word.find(letter) > 0}
             for letter in cut
-            if re.fullmatch("[가-힣]", letter)
+            if len(cut) == 1 and re.fullmatch("[가-힣]", letter)
         }
         told = re.search(r"‘(.)’ 카드로는 글에 있는 ‘([^’]+)’[을를] 찾지 못합니다", said(steps[3]))
         assert bool(told) == any(inside.values())
@@ -257,6 +259,29 @@ def test_what_the_search_screen_says(screen: Screen, easy: TestClient) -> None:
     assert {"빛?", "색?", "밥", "돼"} <= set(buried)
 
 
+def test_where_a_card_of_one_letter_comes_from(screen: Screen, easy: TestClient) -> None:
+    """What is said about it, against every stroke of the highlighter that is one letter long."""
+    views = [simulate(easy, question) for question in QUESTIONS]
+    done = screen(*({"job": "search", "view": view} for view in views))
+    told = [line for one in done for line in one["steps"][3]["lines"] if "한 글자 카드는" in line]
+    rule = "한 글자 카드는 낱말의 맨 앞 글자나, 숫자·영어 바로 뒤의 글자로만 만듭니다."
+    assert told and all(rule in line for line in told)
+    before = {
+        body[start - 1 : start]
+        for view in views
+        for body, marks in ((piece["body"], piece["marks"]) for piece in view["pieces"])
+        for start, end, _ in marks
+        if end - start == 1 and re.fullmatch("[가-힣]", body[start:end])
+    }
+    assert not any(re.fullmatch("[가-힣]", letter) for letter in before)
+    assert " " in before and any(letter.isdigit() for letter in before)  # 10분
+    cards = [Tokenizer().tokenize(text) for text in ("아침밥", "10분", "A반", "9시에")]
+    assert ["밥" in cards[0], "분" in cards[1], "반" in cards[2]] == [False, True, True]
+    assert f"'9시에'는 {', '.join(f"'{card}'" for card in cards[3])}가 됩니다" in (
+        GUIDE.read_text(encoding="utf-8")
+    )
+
+
 def _cut_and_count(view: dict[str, Any], text: str, n: int) -> tuple[str, ...]:
     if not n:
         return ("똑같은 카드 없음",)
@@ -265,12 +290,17 @@ def _cut_and_count(view: dict[str, Any], text: str, n: int) -> tuple[str, ...]:
 
 
 def test_the_marker_is_not_said_to_mix_up_a_word_with_itself(
-    screen: Screen, easy: TestClient
+    screen: Screen, easy: TestClient, mini: Mini
 ) -> None:
     questions = [*QUESTIONS, *(item.query for item in load_eval_items(EXAM))]
-    jobs = [{"job": "search", "view": simulate(easy, question)} for question in questions]
+    views = [simulate(easy, question) for question in questions]
+    lock = "자전거를 자물쇠로 묶어?"
+    with make_client(mini, None) as client:
+        put(client, "안전.txt", "자물쇠로 자전거를 묶습니다. 헬멧은 꼭 씁니다.")
+        views.append(simulate(client, lock))
+    jobs = [{"job": "search", "view": view} for view in views]
     examples = {}
-    for question, done in zip(questions, screen(*jobs), strict=True):
+    for question, done in zip([*questions, lock], screen(*jobs), strict=True):
         told = re.search(
             r"‘([^’]+)’[과와] 첫 글자가 같은 ‘([^’]+)’에도 칠했습니다\. 뜻이 같을 때도 있고",
             said(done["steps"][4]),
@@ -278,7 +308,10 @@ def test_the_marker_is_not_said_to_mix_up_a_word_with_itself(
         if told:
             examples[question] = (told[1], told[2])
             assert told[1][0] == told[2][0] and told[1] not in told[2] and told[2] not in told[1]
+            # Nor is it a word that the reader asked for as well.
+            assert told[2][:2] not in cards_of(question)
     assert "밥까지 줘?" not in examples  # 밥을 and 밥은 are 밥
+    assert lock not in examples  # 자물쇠로 has the first letter of 자전거를, but it was asked for
     # The same verb with another ending: nobody may say that it means something else.
     assert examples["용돈은 언제 받나요?"] == ("받나요", "받습니다")
     assert len(examples) > 5
@@ -403,6 +436,7 @@ def test_the_pages_of_a_pdf(screen: Screen, mini: Mini) -> None:
     with make_client(mini, None) as client:
         assert put(client, "notes.pdf", make_pdf(text)).status_code == 200
         view = simulate(client, "which line stands where")
+        by_page = [simulate(client, f"{page} stands where") for page in ("p.1", "P.4", "p.9")]
     assert len(view["pieces"]) > 3 and all(p["above"] == "page" for p in view["pieces"])
     for piece in view["pieces"]:
         number, page, *more = re.findall(r"^p\.(\d+)$|on page (\d+)", piece["body"], re.M)
@@ -413,6 +447,19 @@ def test_the_pages_of_a_pdf(screen: Screen, mini: Mini) -> None:
     (done,) = screen({"job": "search", "view": view})
     begins = "맨 위에 그 조각이 시작하는 쪽을 적어 둡니다. p.1은 1쪽입니다"
     assert begins in said(done["steps"][1]) and "제목" not in said(done["steps"][1])
+    assert "쪽 번호로 물어보면 답을 잘 찾지 못합니다" in said(done["steps"][1])
+    # The number gets the highlighter where it stands over a piece. So nobody may say that only
+    # some of its letters are there, which is true of a page that the text does not have.
+    first, last, none = screen(*({"job": "search", "view": one} for one in by_page))
+    for one, screened, page in ((by_page[0], first, "p.1"), (by_page[1], last, "p.4")):
+        body, marks = next(
+            (p["body"], p["marks"]) for p in one["pieces"] if p["body"].startswith(f"{page}\n")
+        )
+        assert [body[start:end] for start, end, _ in marks[:2]] == page.split(".")
+        assert one["answer"]["abstained"] and page in one["answer"]["missing_words"][0].lower()
+        assert "겹쳤을 뿐" not in said(screened["steps"][7])
+    assert by_page[2]["answer"]["missing_words"] == ["p.9"]
+    assert "‘p’이라는(라는) 글자가 겹쳤을 뿐, ‘p.9’" in said(none["steps"][7])
 
 
 def test_the_note_under_the_question(screen: Screen, mini: Mini) -> None:
@@ -616,9 +663,20 @@ def test_what_the_settings_screen_says(screen: Screen, easy: TestClient) -> None
     for name, right in zip(names, methods, strict=True):
         assert follows(steps[4]["panel"], name, f"{right}개")
     assert (f"세 방법 모두 {methods[0]}개로" in said(steps[4])) == (len(set(methods)) == 1)
-    assert "뒤의 두 방법을 고르면 조각도 더 크게 자릅니다" in said(steps[4])
-    longest = re.search(r"max_chars = (\d+)", studio._HEADING_CHUNKS)
-    assert longest and int(longest[1]) > SIZES["medium"]
+    # What the other two methods change besides is told in general here, and exactly in GUIDE.md.
+    assert "뒤의 두 방법을 고르면 글을 자르는 방법도 함께 바뀝니다" in said(steps[4])
+    cuts = {
+        method: chunk.normalize_config(tomllib.loads(settings)["chunk"])
+        for method, settings in studio._METHODS.items()
+    }
+    assert cuts["keyword"]["strategy"] == "sentence" and cuts["meaning"] == cuts["both"]
+    told = re.search(
+        r"제목이 나오면 새 조각을 시작하고, 한 조각에 (\d+)자쯤까지 담습니다\. "
+        r"제목까지 합쳐 (\d+)자가 안 되는 짧은 글은 이웃 조각에 붙입니다",
+        GUIDE.read_text(encoding="utf-8"),
+    )
+    assert told and cuts["both"]["strategy"] == "heading"
+    assert [int(told[1]), int(told[2])] == [cuts["both"][k] for k in ("max_chars", "min_chars")]
 
     # The bars beside the picture.
     rights = [[row["right"] for row in (small, medium, whole)], methods]
@@ -790,6 +848,37 @@ def test_the_picture_of_the_settings(screen: Screen, easy: TestClient) -> None:
     assert drawn["sheets"] == [round(row["read"] / int(told[1])) for row in by_size]
 
 
+def test_the_legends_explain_the_colours_of_the_picture(screen: Screen, easy: TestClient) -> None:
+    """Which wires and lamps have which colour is compared with the sums further above."""
+    network, exam, lamps = screen(
+        {"job": "learn", "view": json.loads(json.dumps(learn.learning_view()))},
+        {"job": "settings", "view": (view := easy.get("/studio/simulate/settings").json())},
+        {"job": "picture", "scene": "settings", "view": view},
+    )
+    sheet = (studio.WEB_DIR / "sim/sim.css").read_text(encoding="utf-8")
+
+    def color(sign: str) -> str:
+        found = re.search(rf"\.sim-legend \.{sign} \{{ background: (#\w{{6}}); \}}", sheet)
+        assert found, sign
+        return found[1]
+
+    def red_and_blue(sign: str) -> tuple[int, int]:
+        return int(color(sign)[1:3], 16), int(color(sign)[5:7], 16)
+
+    for step in (0, 2):
+        signs = dict(network["steps"][step]["signs"])
+        assert signs["strong"].endswith("밝게 하는 전선"), signs
+        assert signs["weak"].endswith("어둡게 하는 전선"), signs
+    assert red_and_blue("strong")[0] > 2 * red_and_blue("strong")[1]  # orange: a weight above 0
+    assert red_and_blue("weak")[1] > 2 * red_and_blue("weak")[0]
+    for step in (2, 4):
+        signs = dict(exam["steps"][step]["signs"])
+        assert "1등으로" in signs["lamp first"] and "2~5등으로" in signs["lamp five"]
+        assert "5등 안에 없음" in signs["lamp none"]
+    shown = {lamp["rank"]: lamp["color"] for row in lamps["exam"] for lamp in row}
+    assert shown[None] == color("first") and shown["2등"] == color("five")
+
+
 def test_the_same_windows_are_large_and_low_in_every_file() -> None:
     """A big monitor enlarges the page (style.css) and the panel beside the picture (sim.css) at
     the same size. In a low window sim.css writes the names in the picture smaller, and only then
@@ -830,3 +919,176 @@ def test_a_name_is_easy_to_press_and_leaves_the_next_lamp_alone() -> None:
     assert extra[2] == "0"
     for size in (usual[1], low[1]):
         assert int(size) * float(line[1]) + 2 * int(inside[1]) + int(extra[1]) >= 44
+
+
+# -- the page itself ----------------------------------------
+
+REDRAW = "그림 다시 그리기"
+PUT_BACK = "그림에서 아무 곳이나 누르면 제자리로 돌아갑니다"
+Visit = Callable[..., list[dict[str, Any]]]
+
+
+@pytest.fixture(scope="module")
+def visit(screen: Screen, easy: TestClient) -> Visit:
+    """What a reader sees after everything that is done (``visit`` in screen.mjs)."""
+    questions = ("도서관은 몇 시에 닫아?", "소풍은 언제 가?")
+    unasked = easy.post("/studio/simulate/search", json={}).json()
+    answers = {
+        "/studio/state": {},
+        "/studio/simulate/search": {"": unasked, **{q: simulate(easy, q) for q in questions}},
+        "/studio/simulate/learning": easy.get("/studio/simulate/learning").json(),
+        "/studio/simulate/settings": easy.get("/studio/simulate/settings").json(),
+    }
+    broken = {"code": "PREPARE_FAILED", "message": "'둘째.pdf'를 읽지 못했습니다."}
+    answers["/studio/simulate/search"]["망가졌어?"] = {"error": {**broken, "file": "둘째.pdf"}}
+
+    def run(*acts: Sequence[Any]) -> list[dict[str, Any]]:
+        looks: Any = screen({"job": "visit", "acts": acts, "answers": answers})[0]
+        assert len(looks) == len(acts)
+        return list(looks)
+
+    return run
+
+
+# Where the reader can pick something, and what to do there: nothing of it may be lost.
+PICKS: dict[str, tuple[list[Any], ...]] = {
+    "a piece": (["open", "search"], ["step", 2], ["choose", "sim-piece", 3]),
+    "a card": (["open", "search"], ["step", 3], ["press", "콩이"]),
+    "a question of one's own": (["open", "search"], ["ask", "소풍은 언제 가?"], ["step", 6]),
+    "a moment of the training": (["open", "learn"], ["step", 6], ["slide", 4]),
+    "two words": (["open", "learn"], ["step", 7], ["press", "버스 + 달린다"]),
+    "the map before the training": (["open", "learn"], ["step", 8], ["press", "배우기 전"]),
+    "a sentence": (["open", "learn"], ["step", 9], ["press", "버스는 도로를"]),
+    "a question of the settings": (
+        ["open", "settings"],
+        ["step", 2],
+        ["choose", "sim-question", 4],
+    ),
+    "a piece of the settings": (["open", "settings"], ["step", 2], ["press", "보통"]),
+    "a lamp": (["open", "settings"], ["step", 3], ["choose", "sim-question", 7]),
+    "a lamp of a method": (["open", "settings"], ["step", 5], ["choose", "sim-question", 7]),
+}
+
+
+@pytest.mark.parametrize("what", PICKS)
+def test_a_picture_drawn_anew_keeps_what_was_picked(visit: Visit, what: str) -> None:
+    """The graphics card gives up and the reader has the picture drawn once more: with a connection
+    to the lab, and without one."""
+    shows = ("count", "lines", "panel", "pressed", "values", "note")
+
+    def shown(look: dict[str, Any]) -> list[Any]:
+        assert look["trouble"] is None and look["most"] == 1
+        return [look[one] for one in shows]
+
+    lost = [*PICKS[what], ["lose"]]
+    _, entered, picked, _, again, later = visit(*lost, ["press", REDRAW], ["wait", 5])
+    assert shown(picked) != shown(entered) and shown(again) == shown(later) == shown(picked)
+    assert again["focus"] == "sim-title"  # what had it is gone
+
+    lost += [["connect", False], ["press", REDRAW]]
+    without = visit(*lost)[-1]
+    if what == "a question of one's own":  # its answer has been told already
+        assert shown(without) == shown(picked)
+        return
+    assert without["trouble"].startswith("실험실 프로그램과 연결이 끊겼습니다")
+    assert without["ways"] == ["다시 시도"] and without["count"] is None
+    tried = visit(*lost, ["connect", True], ["press", "다시 시도"], ["wait", 5])
+    assert shown(tried[-1]) == shown(picked)
+
+
+def test_turning_the_pages(visit: Visit) -> None:
+    looks = visit(
+        *(["open", "settings"], ["press", "이전"], *[["press", "다음"]] * 5),
+        *(["press", "처음부터 다시"], ["wait", 0.5], ["press", "처음부터 다시"]),
+        *(
+            ["press", "저절로 넘기기"],
+            ["wait", 200],
+            ["press", "저절로 넘기기"],
+            ["press", "멈추기"],
+        ),
+    )
+    counts = [int(look["count"].split(" / ")[0]) for look in looks]
+    # On the last page "다음" becomes "처음부터 다시", which ignores the rest of a double click.
+    assert counts == [1, 1, 2, 3, 4, 5, 6, 6, 6, 1, 1, 6, 1, 1]
+    assert [look["pressed"] == ["멈추기"] for look in looks[-4:]] == [True, False, True, False]
+    assert looks[6]["count"] == "6 / 6"
+
+
+def test_a_piece_is_put_back(visit: Visit) -> None:
+    """How to put it back is said only while something is held up, and only until it was done."""
+    looks = visit(
+        *(["open", "settings"], ["step", 2], ["wait", 5], ["press", "작게"], ["wait", 5]),
+        *(["tap"], ["press", "보통"], ["press", "보통"]),
+    )
+    held = [any(name.startswith(("작게", "보통")) for name in look["pressed"]) for look in looks]
+    assert held == [False, False, False, True, True, False, True, False]
+    assert [look["hint"] == PUT_BACK for look in looks] == [*held[:5], False, False, False]
+
+
+def test_a_text_that_cannot_be_read_is_reported(visit: Visit) -> None:
+    """The first page marks it in the list of files, whichever way it was found."""
+    here = visit(["open", "search"], ["ask", "망가졌어?"], ["ask", "소풍은 언제 가?"])
+    message = "'둘째.pdf'를 읽지 못했습니다."
+    assert [look["broken"] for look in here] == [[], ["둘째.pdf"], ["둘째.pdf"]]
+    assert (
+        here[1]["note"] == message and here[1]["lines"] == here[0]["lines"]
+    )  # nothing else changed
+    assert here[2]["note"] != message and here[2]["count"] == "4 / 8"
+    (there,) = visit(["open", "search", "망가졌어?"])
+    assert there["broken"] == ["둘째.pdf"] and there["trouble"] == message
+    assert there["ways"] == ["자료 고치러 가기", "다시 시도"]
+
+
+def test_two_scenes_are_never_in_the_picture_together(visit: Visit) -> None:
+    """The reader goes on before a scene is ready, while it is sent to the graphics card."""
+    looks = visit(
+        *(["open", "settings"], ["glance", "learn"], ["glance", "search"], ["open", "learn"]),
+        *(["glance", "settings"], ["open", "search"], ["wait", 1]),
+    )
+    assert [look["count"] for look in looks] == [
+        "1 / 6",
+        None,
+        None,
+        "1 / 9",
+        None,
+        "1 / 8",
+        "1 / 8",
+    ]
+    assert looks[-1]["most"] == 1
+
+
+def test_the_shelf_to_pick_from_is_at_the_left(visit: Visit) -> None:
+    """As the text says; at the right the same words are the answers."""
+    *_, look = visit(["open", "learn"], ["step", 7], ["wait", 5])
+    assert "왼쪽 선반에서 전구나 낱말을 두 개 눌러 보세요." in look["panel"]
+    to_pick = [name for name in look["names"] if name["button"]]
+    others = [name for name in look["names"] if not name["button"] and name["across"] > 0.5]
+    assert len(to_pick) == len(learn.WORDS) and max(name["across"] for name in to_pick) < 0.45
+    answers = {name["text"].split("\n")[0] for name in others}
+    assert {name["text"] for name in to_pick} <= answers
+
+
+@pytest.mark.parametrize(
+    ("step", "names"),
+    [
+        (3, ("작게", "보통", "통째로")),
+        (5, ("낱말로 찾기", "비슷한 내용으로 찾기", "두 방법 함께 쓰기")),
+    ],
+)
+def test_a_picked_lamp_is_explained(
+    visit: Visit, easy: TestClient, step: int, names: tuple[str, ...]
+) -> None:
+    view = easy.get("/studio/simulate/settings").json()
+    rows = {(row["size"], row["method"]): row["results"] for row in view["settings"]}
+    compared = {
+        3: [rows[size, "keyword"] for size in ("small", "medium", "whole")],
+        5: [rows["medium", method] for method in ("keyword", "meaning", "both")],
+    }[step]
+    asked = range(len(view["questions"]))
+    looks = visit(
+        ["open", "settings"], ["step", step], *(["choose", "sim-question", q] for q in asked)
+    )
+    for q, look in zip(asked, looks[2:], strict=True):
+        ranks = [f"{results[q]['rank']}등" for results in compared]
+        told = ", ".join(f"{name} {rank}" for name, rank in zip(names, ranks, strict=True))
+        assert told in look["panel"], (q, look["panel"])

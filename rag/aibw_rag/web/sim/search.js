@@ -309,6 +309,16 @@ export class SearchScene {
     this.panel.refresh();
   }
 
+  /** What the reader has picked in this step, and to pick it once more in a picture made anew. */
+  get chosen() {
+    return { card: this.card, held: this.held };
+  }
+
+  restore({ card, held }) {
+    if (card >= 0) this.chooseCard(card);
+    if (held >= 0) this.hold(held);
+  }
+
   tap(ray) {
     if (this.held >= 0) {
       this.hold(this.held);
@@ -450,6 +460,11 @@ export class SearchScene {
       }
       tags.show(mover.rank, ranked);
     });
+  }
+
+  hide() {
+    this.root.visible = false;
+    this.tags.layer.hidden = true;
   }
 
   dispose() {
