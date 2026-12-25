@@ -241,7 +241,7 @@ export class SettingsScene {
     this.stage.look([
       { target: [0, 0.2, -0.4], width: near, height: 9, elevation: 50 },
       { target: [0, 3.9, 0], width: all, height: 11, elevation: 13 },
-      { target: [0, 2.2, RACK], width: all, height: 7, elevation: 12 },
+      { target: [0, 2, RACK], width: all + 1.2, height: 7.6, elevation: 12 },
       { target: [0, 1.4, 1.4], width: near, height: 8, elevation: 24 },
       { target: [0, 1.6, -1], width: near, height: 9, elevation: 28 },
       { target: [0, 1.5, 0], width: near, height: 10, elevation: 27 },

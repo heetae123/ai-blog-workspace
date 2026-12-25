@@ -153,7 +153,7 @@ _STEP_LABELS = {
     ("index", "lsa"): "내용 찾아보기 만들기",
 }
 
-_SIMULATE_WAIT = 60.0  # seconds a simulation waits for a run that is going on
+_SIMULATE_WAIT = 60.0  # seconds a simulation waits for a run, or a run for a simulation
 _MAX_MISSING_WORDS = 5
 _MAX_MISSING_WORD_CHARS = 20
 
@@ -423,6 +423,7 @@ class _Studio:
         self._digests: KnownDigests = {}
         self._digests_lock = threading.Lock()
         self._compared: tuple[str, dict[str, Any]] | None = None  # the last settings view
+        self._simulating = False  # whether the run that holds ``run_lock`` is a simulation's
 
     # -- sources -----------------------------------------------------------------------------
 
@@ -480,7 +481,7 @@ class _Studio:
     def change_settings(self, body: SettingsRequest) -> None:
         if body.source == "example" and not self.example_files():
             raise StudioError(
-                409, "NO_EXAMPLE", "예제 자료가 없습니다. '내 자료'를 골라 파일을 넣어 주세요."
+                409, "NO_EXAMPLE", "예제 글이 없습니다. '내 글 넣기'를 골라 파일을 넣어 주세요."
             )
         with self._files_lock:
             source, method = self.settings()
@@ -617,7 +618,7 @@ class _Studio:
         files = self.library_files()
         examples = self.example_files()
         opened: _Opened | None = None
-        if self.run_lock.locked():
+        if self.run_lock.locked() and not self._simulating:
             status = "busy"
         elif source == "mine" and not files:
             status = "empty"
@@ -650,13 +651,17 @@ class _Studio:
         return state
 
     @contextmanager
-    def _alone(self, wait: float = 0) -> Iterator[None]:
-        """Holds the one-run-at-a-time lock, or refuses: at once, or after ``wait`` seconds."""
+    def _alone(self, simulation: bool = False) -> Iterator[None]:
+        """Holds the one-run-at-a-time lock. While another run goes on this refuses at once. Only
+        a simulation waits and is waited for: opening its page starts it, not a button."""
+        wait = _SIMULATE_WAIT if simulation or self._simulating else 0
         if not self.run_lock.acquire(timeout=wait):
             raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
+        self._simulating = simulation
         try:
             yield
         finally:
+            self._simulating = False
             self.run_lock.release()
 
     def _build(self, source: str, method: str) -> tuple[PipelineRun, _Opened]:
@@ -761,8 +766,7 @@ class _Studio:
             source = "example"
         opened = self.open(source, "keyword")
         if opened is None:
-            # Coming back to the page asks again while the first request is still at work.
-            with self._alone(wait=_SIMULATE_WAIT):
+            with self._alone(simulation=True):
                 opened = self.open(source, "keyword") or self._build(source, "keyword")[1]
         try:
             trace = opened.session.ask(request.query, log=False)
@@ -796,7 +800,7 @@ class _Studio:
         key = digest([file_sha256(exam), [experiment_fingerprint(c) for c in configs.values()]])
         if self._compared is not None and self._compared[0] == key:
             return self._compared[1]
-        with self._alone(wait=_SIMULATE_WAIT):
+        with self._alone(simulation=True):
             if self._compared is not None and self._compared[0] == key:
                 return self._compared[1]  # made while this request waited
             names = self.example_files()
@@ -960,7 +964,7 @@ class _Studio:
                 raise StudioError(
                     404,
                     "NOT_FOUND",
-                    f"'{name}' 파일이 내 자료에 없습니다. 화면을 새로 고쳐 주세요.",
+                    f"'{name}' 파일이 실험실에 없습니다. 화면을 새로 고쳐 주세요.",
                 )
             try:
                 with self._digests_lock:

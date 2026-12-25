@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import os
+import re
 import threading
 import unicodedata
 from collections.abc import Iterator
@@ -179,7 +181,11 @@ def test_example_journey(client: TestClient, examples: Path) -> None:
     before = {p.name: p.read_bytes() for p in examples.iterdir()}
     first = state(client)
     assert first["source"] == "example" and first["method"] == "keyword"
-    assert first["example"] == {"available": True, "n_files": len(CORPUS)}
+    assert first["example"] == {
+        "available": True,
+        "n_files": len(CORPUS),
+        "files": sorted(CORPUS),
+    }
     assert first["status"] == "needs_prepare"
     assert first["limits"] == {
         "max_file_bytes": 20 * 1024 * 1024,
@@ -249,11 +255,23 @@ def test_settings_are_stored(mini: Mini, examples: Path) -> None:
 def test_the_default_example_folder_is_next_to_the_experiments(mini: Mini) -> None:
     folder = mini.root / "corpus"  # experiments_dir.parent / "corpus"
     with TestClient(create_app(mini.data_dir, mini.experiments_dir), base_url=LOCAL) as none:
-        assert state(none)["example"] == {"available": False, "n_files": 0}
+        assert state(none)["example"] == {"available": False, "n_files": 0, "files": []}
     folder.mkdir()
     (folder / "note.md").write_text(COFFEE, encoding="utf-8")
     with TestClient(create_app(mini.data_dir, mini.experiments_dir), base_url=LOCAL) as found:
-        assert state(found)["example"] == {"available": True, "n_files": 1}
+        assert state(found)["example"] == {
+            "available": True,
+            "n_files": 1,
+            "files": ["note.md"],
+        }
+    easy = mini.root / "easy"  # the easy texts come before the study notes
+    easy.mkdir()
+    (easy / "쉬운 글.txt").write_text(COFFEE, encoding="utf-8")
+    with TestClient(create_app(mini.data_dir, mini.experiments_dir), base_url=LOCAL) as both:
+        assert state(both)["example"]["files"] == ["쉬운 글.txt"]
+        assert both.get("/studio/examples").json() == {
+            "files": [{"name": "쉬운 글.txt", "text": COFFEE}]
+        }
 
 
 @pytest.mark.parametrize("folder", [None, "missing"])
@@ -875,22 +893,60 @@ def test_the_shipped_screen_is_served_and_loads_nothing_from_elsewhere(client: T
         page.status_code == 200 and "default-src 'self'" in page.headers["content-security-policy"]
     )
     assert 'lang="ko"' in page.text
-    script = client.get("/assets/app.js")
-    style = client.get("/assets/style.css")
-    assert script.status_code == 200 and style.status_code == 200
     assert client.get("/favicon.ico").status_code == 204
-    for text in (page.text, script.text, style.text):
-        assert "http://" not in text and "https://" not in text and "//cdn" not in text
-    # Passages and file names are untrusted text: the page must never parse them as HTML, and
-    # the policy forbids inline script, inline style and inline handlers.
-    for banned in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
-        assert banned not in script.text
+    own: dict[str, str] = {}  # what we wrote, without the library in vendor/
+    for path in sorted(studio.WEB_DIR.rglob("*")):
+        name = path.relative_to(studio.WEB_DIR).as_posix()
+        if path.suffix in (".js", ".css"):
+            response = client.get(f"/assets/{name}")
+            assert response.status_code == 200, name
+            assert response.headers["cache-control"] == "no-cache", name
+            if not name.startswith("vendor/"):
+                own[name] = response.text
+    assert {"app.js", "style.css", "sim/sim.js", "sim/sim.css", "sim/text.js"} <= set(own)
+    for name, text in {"index.html": page.text, **own}.items():
+        for address in ("http://", "https://", "//cdn", "@import", "url("):
+            assert address not in text, (name, address)
+        # Passages and file names are untrusted text: the page must never parse them as HTML,
+        # and the policy forbids inline script, inline style and inline handlers.
+        for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+            assert banned not in text, (name, banned)
     assert "<script>" not in page.text and " style=" not in page.text
     assert " onclick=" not in page.text
-    # Every /studio path the page calls exists on the server.
-    for path in ("/studio/state", "/studio/settings", "/studio/files/", "/studio/prepare"):
-        assert path in script.text
-    assert "/studio/ask" in script.text
+
+
+def test_every_address_of_the_screen_exists(client: TestClient) -> None:
+    """What the scripts import and ask for is there: a typing mistake would only show when
+    somebody opens that very scene."""
+    routes = client.get("/openapi.json").json()["paths"]
+    scripts = {
+        path: path.read_text(encoding="utf-8")
+        for path in studio.WEB_DIR.rglob("*.js")
+        if "vendor" not in path.relative_to(studio.WEB_DIR).parts
+    }
+    asked = {found for text in scripts.values() for found in re.findall(r"/studio/[a-z/]+", text)}
+    assert {"/studio/simulate/search", "/studio/simulate/learning"} <= asked
+    for path in asked:
+        assert path in routes or f"{path}{{name}}" in routes, path
+    for file, text in scripts.items():
+        for wanted in re.findall(r"/assets/([\w./-]+\.(?:js|css))", text):
+            assert client.get(f"/assets/{wanted}").status_code == 200, (file.name, wanted)
+        for names, wanted in re.findall(r'import \{([^}]+)\} from "/assets/([^"]+)"', text):
+            exports = r"^export (?:async )?(?:const|class|function\*?) (\w+)"
+            offered = re.findall(exports, scripts[studio.WEB_DIR / wanted], re.MULTILINE)
+            missing = {name.strip() for name in names.split(",")} - {"", *offered}
+            assert not missing, (file.name, wanted, missing)
+
+
+def test_the_bundled_library_is_the_published_one() -> None:
+    """vendor/three is an unmodified copy; its README names the version and the checksums."""
+    folder = studio.WEB_DIR / "vendor" / "three"
+    note = (folder / "README.md").read_text(encoding="utf-8")
+    listed = dict(re.findall(r"\| `([\w.]+)` \| `([0-9a-f]{64})` \|", note))
+    assert set(listed) == {path.name for path in folder.glob("*.js")}
+    for name, sha256 in listed.items():
+        assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == sha256, name
+    assert "MIT" in (folder / "LICENSE").read_text(encoding="utf-8")
 
 
 # --- the guide ---

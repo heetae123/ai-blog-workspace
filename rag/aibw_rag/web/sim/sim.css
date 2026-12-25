@@ -1,8 +1,6 @@
-/* The simulation: a white panel with the story, a dark stage with the picture. */
-body.sim-open { overflow: hidden; }
-.sim-open #sim { height: calc(100dvh - var(--bar, 64px)); }
-
-.sim { display: grid; grid-template-columns: 420px minmax(0, 1fr); height: 100%; }
+/* The simulation: a white panel with the story, a dark stage with the picture. Both fill #sim,
+   which style.css gives the screen below the top bar. */
+.sim { display: grid; grid-template-columns: min(420px, 42%) minmax(0, 1fr); height: 100%; }
 .sim.plain { grid-template-columns: minmax(0, 760px); justify-content: center; }
 .sim.plain .sim-stage { display: none; }
 
@@ -148,7 +146,14 @@ body.sim-open { overflow: hidden; }
 .sim-question .problem { color: #a3241b; }
 
 .sim-names { margin: 0; padding: 0; list-style: none; font-size: 16px; }
-.sim-names li { padding: 7px 0; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; }
+.sim-names li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.sim-names span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .sim-words { margin: 0; padding: 0; list-style: none; }
 .sim-words li {
   display: grid;
@@ -184,7 +189,8 @@ body.sim-open { overflow: hidden; }
 .sim-ranking button:hover { background: var(--accent-soft); }
 .sim-ranking button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .sim-ranking .rank { font-weight: 700; }
-.sim-ranking .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-ranking .name { display: flex; gap: 5px; min-width: 0; white-space: nowrap; }
+.sim-ranking .file { overflow: hidden; text-overflow: ellipsis; }
 .sim-ranking .value { font-variant-numeric: tabular-nums; }
 .stack { grid-column: 1 / -1; display: flex; gap: 2px; height: 12px; }
 .stack span { min-width: 2px; }
@@ -334,7 +340,8 @@ body.sim-open { overflow: hidden; }
 .sim-tag.point.on { background: #ffcf7d; color: #2b1c00; font-weight: 700; text-shadow: none; }
 .sim-tag.point.dim { color: #64759a; font-size: 13px; }
 
-@media (max-width: 900px) {
+/* The picture above the story. A phone on its side is too low for that and keeps both side by side. */
+@media (max-width: 900px) and (orientation: portrait), (max-width: 600px) {
   .sim { grid-template: minmax(0, 42%) minmax(0, 1fr) / minmax(0, 1fr); }
   .sim-stage { order: -1; }
   .sim-panel { border-right: 0; }
@@ -347,7 +354,7 @@ body.sim-open { overflow: hidden; }
   .sim-dot { width: 28px; height: 28px; }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 520px) {
   .sim-tag { padding: 0 4px; font-size: 12px; }
   .sim-tag.caption, .sim-tag.name, .sim-tag.rank, .sim-tag.tray, .sim-tag.points, .sim-tag.verdict { padding: 1px 5px; font-size: 13px; }
   .sim-tag.lamp { padding: 0 2px; font-size: 10px; line-height: 1.2; }
@@ -361,6 +368,13 @@ body.sim-open { overflow: hidden; }
   .sim-lines p { margin: 7px 0; font-size: 16px; line-height: 1.55; }
   .sim-extra { margin-top: 12px; }
   .sim-footer { padding: 6px 16px 10px; }
+}
+
+@media (max-height: 520px) {
+  .sim-scenes a { font-size: 14px; }
+  .sim-buttons { grid-template-columns: auto 1fr minmax(100px, auto); }
+  .sim-buttons .button { padding: 6px 10px; font-size: 15px; }
+  .sim-hint { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

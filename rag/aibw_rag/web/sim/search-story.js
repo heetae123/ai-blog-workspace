@@ -5,6 +5,7 @@ import { SEARCH } from "/assets/sim/text.js";
 import { STEP } from "/assets/sim/search.js";
 
 const plain = (name) => name.replace(/\.[^.]+$/, "");
+const brief = (name) => (name.length > 24 ? `${name.slice(0, 23).trim()}…` : name); // inside a sentence
 const LETTER = /[\p{L}\p{N}]/u;
 const HANGUL = /^[가-힣]+$/;
 
@@ -16,6 +17,7 @@ export class SearchStory {
     this.renew = () => {};
     const { words, pieces, answer } = view;
     const best = scene.best.map((i) => ({ i, name: this.name(i), number: pieces[i].number, score: pieces[i].score }));
+    const matched = pieces.filter(({ score }) => score > 0).length;
     this.facts = {
       mine: source === "mine",
       texts: view.n_texts,
@@ -28,7 +30,8 @@ export class SearchStory {
       sample: words.find(({ cut }) => cut.length > 2) ?? { text: "도서관은", cut: ["도", "도서", "서관", "관은"] },
       words,
       nowhere: words.filter(({ n_pieces: n }) => n === 0).map(({ text }) => text),
-      matched: pieces.filter(({ score }) => score > 0).length,
+      matched: view.n_matched,
+      drawnMatched: matched,
       stray: this.#stray(),
       best,
       abstained: answer.abstained,
@@ -41,7 +44,8 @@ export class SearchStory {
   }
 
   describe(step) {
-    const { title, lines } = SEARCH.steps[step](this.facts);
+    const { best } = this.facts;
+    const { title, lines } = SEARCH.steps[step]({ ...this.facts, best: best.map((one) => ({ ...one, name: brief(one.name) })) });
     return { title, lines: lines.filter(Boolean) };
   }
 
@@ -85,7 +89,11 @@ export class SearchStory {
   #names() {
     const { texts, n_texts: all } = this.view;
     const list = element("ul", "sim-names");
-    list.append(...texts.map(({ name }) => element("li", "", plain(name))));
+    list.append(...texts.map(({ name }) => {
+      const row = element("li");
+      row.append(element("span", "", plain(name)));
+      return row;
+    }));
     if (all > texts.length) list.append(element("li", "", SEARCH.more(all - texts.length)));
     return list;
   }
@@ -156,7 +164,7 @@ export class SearchStory {
         piece.title = `${view.words[w].text} ${SEARCH.points(part)}`;
         bar.append(piece);
       });
-      one.append(element("span", "rank", SEARCH.rank(spot + 1)), element("span", "name", SEARCH.part(name, number)),
+      one.append(element("span", "rank", SEARCH.rank(spot + 1)), this.#place(name, number),
         element("span", "value", SEARCH.points(score)), bar);
       row.append(one);
       list.append(row);
@@ -177,6 +185,13 @@ export class SearchStory {
     return box;
   }
 
+  /** Name and number of a piece in one line; only a long name is cut short. */
+  #place(name, number) {
+    const place = element("span", "name");
+    place.append(element("span", "file", name), element("span", "", SEARCH.part("", number)));
+    return place;
+  }
+
   /** The text of a piece with the strokes of the highlighter. */
   #marked(i) {
     const { body, marks } = this.view.pieces[i];
@@ -195,7 +210,7 @@ export class SearchStory {
     const { answer, quote } = this.view;
     const box = element("div", answer.abstained ? "sim-answer refused" : "sim-answer");
     box.append(element("strong", "", answer.abstained ? SEARCH.notFound : SEARCH.answerTitle), element("p", "", answer.abstained ? SEARCH.refusal : answer.text));
-    if (quote) box.append(element("small", "", SEARCH.part(this.name(quote.piece), this.view.pieces[quote.piece].number)));
+    if (quote) box.append(element("small", "", SEARCH.part(brief(this.name(quote.piece)), this.view.pieces[quote.piece].number)));
     return box;
   }
 }

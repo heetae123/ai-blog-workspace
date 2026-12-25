@@ -154,6 +154,7 @@ def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, An
         "query": trace["query"],
         "n_texts": len(by_text),
         "n_pieces": len(session.chunks),
+        "n_matched": int(np.count_nonzero(parts.any(axis=1))),
         "n_entries": len(embedder.terms),
         "texts": [
             {"name": name, "opening": _opening(by_text[name]), "n_pieces": len(by_text[name])}

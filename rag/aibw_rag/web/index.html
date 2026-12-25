@@ -5,68 +5,87 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RAG 실험실</title>
   <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/sim/sim.css">
   <script src="/assets/app.js" defer></script>
 </head>
 <body class="not-loaded">
-  <main class="page">
-    <header class="intro">
-      <h1 data-text="title"></h1>
-      <p data-text="tagline"></p>
-      <details class="help" id="help">
-        <summary data-text="helpSummary"></summary>
-        <h2 data-text="helpWhatTitle"></h2>
-        <div data-lines="helpWhat"></div>
-        <h2 data-text="helpHowTitle"></h2>
-        <ol data-lines="helpHow"></ol>
-        <h2 data-text="helpKnowTitle"></h2>
-        <ul data-lines="helpKnow"></ul>
-      </details>
-    </header>
+  <a class="skip" id="skip" href="#use" data-text="skip"></a>
 
-    <ol class="steps" id="steps">
-      <li><span class="steps-mark">1</span> <span data-text="stepSource"></span><span class="sr-only"></span></li>
-      <li><span class="steps-mark">2</span> <span data-text="stepPrepare"></span><span class="sr-only"></span></li>
-      <li><span class="steps-mark">3</span> <span data-text="stepAsk"></span><span class="sr-only"></span></li>
+  <header class="bar">
+    <a class="brand" href="#/source" data-text="title"></a>
+    <nav class="tabs" id="tabs">
+      <a id="tab-use" href="#/source" data-text="tabUse"></a>
+      <a id="tab-sim" href="#/sim/search" data-text="tabSim"></a>
+    </nav>
+    <button type="button" class="button secondary" id="help-open" aria-haspopup="dialog" data-text="helpButton"></button>
+  </header>
+
+  <main id="use">
+    <ol class="stepper" id="steps">
+      <li><a id="nav-source"><span class="mark">1</span> <span data-text="stepSource"></span><span class="sr-only"></span></a></li>
+      <li><a id="nav-prepare"><span class="mark">2</span> <span data-text="stepPrepare"></span><span class="sr-only"></span></a></li>
+      <li><a id="nav-ask"><span class="mark">3</span> <span data-text="stepAsk"></span><span class="sr-only"></span></a></li>
     </ol>
 
     <p class="status" id="loading" aria-live="polite"></p>
     <div class="alert" id="alert-top" role="alert"></div>
 
-    <section class="card" id="card-source" aria-labelledby="h-source">
-      <h2 id="h-source"><span class="num" aria-hidden="true">1</span><span data-text="stepSource"></span></h2>
+    <section class="step" id="step-source" aria-labelledby="h-source" hidden>
+      <h1 id="h-source" tabindex="-1" data-text="titleSource"></h1>
       <p class="lead" data-text="leadSource"></p>
 
-      <fieldset class="choice" id="source-choice" hidden>
+      <fieldset class="picks" id="picks">
         <legend class="sr-only" data-text="sourceLegend"></legend>
-        <label for="source-example"><input type="radio" name="source" id="source-example" value="example"><span data-text="sourceExample"></span></label>
-        <label for="source-mine"><input type="radio" name="source" id="source-mine" value="mine"><span data-text="sourceMine"></span></label>
+
+        <div class="pick" id="pick-example">
+          <label class="pick-head" for="source-example">
+            <input type="radio" name="source" id="source-example" value="example">
+            <span class="pick-title"><strong data-text="sourceExample"></strong> <span class="tag" data-text="sourceTag"></span></span>
+            <span class="pick-text" id="example-line"></span>
+          </label>
+          <ul class="names" id="example-names"></ul>
+        </div>
+
+        <div class="pick" id="pick-mine">
+          <label class="pick-head" for="source-mine">
+            <input type="radio" name="source" id="source-mine" value="mine">
+            <span class="pick-title"><strong data-text="sourceMine"></strong></span>
+            <span class="pick-text" data-text="mineText"></span>
+          </label>
+          <div class="drop">
+            <span data-text="dropHint"></span>
+            <button type="button" class="button secondary" id="add-files" data-text="addFiles"></button>
+            <input type="file" id="file-input" multiple hidden>
+          </div>
+          <p class="status" id="upload-status" aria-live="polite"></p>
+          <ul class="uploads" id="upload-list" aria-live="polite"></ul>
+          <p class="file-count" id="file-count" hidden></p>
+          <ul class="files" id="file-list"></ul>
+          <p class="hint" id="limit-hint"></p>
+        </div>
       </fieldset>
 
-      <p id="example-line" hidden></p>
-
-      <div id="mine" hidden>
-        <p class="muted" id="mine-empty" data-text="mineEmpty" hidden></p>
-        <p class="hint" id="file-count" hidden></p>
-        <ul class="files" id="file-list"></ul>
-        <div class="row">
-          <button type="button" class="button secondary" id="add-files" data-text="addFiles"></button>
-          <input type="file" id="file-input" multiple hidden>
-          <span class="muted" data-text="dropHint"></span>
+      <div class="actions">
+        <div class="alert" id="alert-source" role="alert"></div>
+        <div class="actions-row">
+          <p class="reason" id="source-reason" aria-live="polite"></p>
+          <button type="button" class="button primary big" id="next-source" data-text="nextPrepare" aria-describedby="source-reason"></button>
         </div>
-        <p class="hint" id="limit-hint"></p>
-        <p class="status" id="upload-status" aria-live="polite"></p>
-        <ul class="uploads" id="upload-list" aria-live="polite"></ul>
       </div>
-
-      <div class="alert" id="alert-source" role="alert"></div>
     </section>
 
-    <section class="card" id="card-prepare" aria-labelledby="h-prepare">
-      <h2 id="h-prepare"><span class="num" aria-hidden="true">2</span><span data-text="stepPrepare"></span></h2>
+    <section class="step" id="step-prepare" aria-labelledby="h-prepare" hidden>
+      <h1 id="h-prepare" tabindex="-1" data-text="titlePrepare"></h1>
       <p class="lead" data-text="leadPrepare"></p>
-      <button type="button" class="button primary" id="prepare" data-text="prepare" aria-describedby="prepare-status"></button>
-      <p class="status" aria-live="polite"><span class="spinner" id="prepare-spinner" aria-hidden="true" hidden></span><span id="prepare-status"></span><span id="prepare-skipped"></span></p>
-      <div class="alert" id="alert-prepare" role="alert"></div>
+
+      <ol class="tiles" id="tiles">
+        <li><span class="mark">1</span><span class="sr-only"></span><h2 data-text="tileRead"></h2><p></p></li>
+        <li><span class="mark">2</span><span class="sr-only"></span><h2 data-text="tileCut"></h2><p></p></li>
+        <li><span class="mark">3</span><span class="sr-only"></span><h2 data-text="tileIndex"></h2><p></p></li>
+      </ol>
+
+      <p class="status prepare-line" aria-live="polite"><span class="spinner" id="prepare-spinner" aria-hidden="true" hidden></span><span id="prepare-status"></span><span id="prepare-skipped"></span></p>
+      <p class="see"><a href="#/sim/search" data-text="seePrepare"></a></p>
 
       <details class="method">
         <summary data-text="methodSummary"></summary>
@@ -78,39 +97,89 @@
           <label for="method-both"><input type="radio" name="method" id="method-both" value="both"><span><strong data-text="methodBoth"></strong><small data-text="methodBothHelp"></small></span></label>
         </fieldset>
       </details>
+
+      <div class="actions">
+        <div class="alert" id="alert-prepare" role="alert"></div>
+        <div class="actions-row">
+          <a class="button secondary" href="#/source" data-text="back"></a>
+          <button type="button" class="button primary big push" id="prepare" aria-describedby="prepare-status"></button>
+        </div>
+      </div>
     </section>
 
-    <section class="card" id="card-ask" aria-labelledby="h-ask">
-      <h2 id="h-ask"><span class="num" aria-hidden="true">3</span><span data-text="stepAsk"></span></h2>
+    <section class="step" id="step-ask" aria-labelledby="h-ask" hidden>
+      <h1 id="h-ask" tabindex="-1" data-text="titleAsk"></h1>
       <p class="lead" data-text="leadAsk"></p>
+
       <form id="ask-form" novalidate>
         <label for="query" data-text="queryLabel"></label>
         <div class="ask-row">
           <input type="text" id="query" maxlength="2000" autocomplete="off" aria-describedby="ask-status">
-          <button type="submit" class="button primary" id="ask" data-text="askButton"></button>
+          <button type="submit" class="button primary big" id="ask" data-text="askButton"></button>
         </div>
       </form>
       <p class="status" aria-live="polite"><span class="spinner" id="ask-spinner" aria-hidden="true" hidden></span><span id="ask-status"></span></p>
+      <div class="alert" id="alert-ask" role="alert"></div>
+
       <div id="examples" hidden>
         <p class="hint" data-text="examplesLabel"></p>
         <div class="chips" id="chips"></div>
+        <div class="chips outside" id="chips-outside"><p class="hint" data-text="outsideLabel"></p></div>
       </div>
-      <div class="alert" id="alert-ask" role="alert"></div>
 
-      <div aria-live="polite">
-        <div class="answer" id="answer" hidden>
-          <h3 id="answer-title"></h3>
-          <p id="answer-text"></p>
-          <p class="hint" id="answer-partly" hidden></p>
-          <p class="hint" id="answer-note"></p>
+      <div class="result">
+        <div class="result-main" id="result-main">
+          <div aria-live="polite">
+            <div class="answer" id="answer" hidden>
+              <h2 id="answer-title"></h2>
+              <p id="answer-text"></p>
+              <p class="hint" id="answer-partly" hidden></p>
+              <p class="hint" id="answer-note"></p>
+            </div>
+          </div>
+          <a class="button secondary" id="see-answer" href="#/sim/search" hidden></a>
+        </div>
+        <div id="evidence" hidden>
+          <button type="button" class="button secondary" id="evidence-toggle" aria-controls="evidence-list" hidden></button>
+          <h2 id="evidence-title"></h2>
+          <ol class="evidence" id="evidence-list"></ol>
         </div>
       </div>
-      <div id="evidence" hidden>
-        <button type="button" class="button secondary" id="evidence-toggle" aria-controls="evidence-list" hidden></button>
-        <h3 id="evidence-title" data-text="evidenceTitle"></h3>
-        <ol class="evidence" id="evidence-list"></ol>
+
+      <div class="actions">
+        <div class="actions-row">
+          <a class="button secondary" href="#/prepare" data-text="back"></a>
+        </div>
       </div>
     </section>
   </main>
+
+  <main id="sim" tabindex="-1" hidden></main>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 class="dialog-title" id="help-title" data-text="helpWhatTitle"></h2>
+    <div class="dialog-body" tabindex="0">
+      <div data-lines="helpWhat"></div>
+      <h3 data-text="helpHowTitle"></h3>
+      <ol data-lines="helpHow"></ol>
+      <h3 data-text="helpKnowTitle"></h3>
+      <ul data-lines="helpKnow"></ul>
+    </div>
+    <form class="dialog-foot" method="dialog">
+      <button class="button primary" data-text="close"></button>
+    </form>
+  </dialog>
+
+  <dialog id="reader" aria-labelledby="reader-title">
+    <h2 class="dialog-title" id="reader-title"></h2>
+    <div class="dialog-body" tabindex="0">
+      <p class="status" id="reader-status" aria-live="polite"></p>
+      <button type="button" class="button secondary" id="reader-retry" data-text="retry" hidden></button>
+      <p id="reader-text"></p>
+    </div>
+    <form class="dialog-foot" method="dialog">
+      <button class="button primary" data-text="close"></button>
+    </form>
+  </dialog>
 </body>
 </html>

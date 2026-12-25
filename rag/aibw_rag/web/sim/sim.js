@@ -5,11 +5,7 @@ import { element } from "/assets/sim/kit.js";
 import { pressable } from "/assets/sim/panel.js";
 import { SHELL } from "/assets/sim/text.js";
 
-const PLAYS = {
-  learn: () => import("/assets/sim/play-learn.js"),
-  search: () => import("/assets/sim/play-search.js"),
-  settings: () => import("/assets/sim/play-settings.js"),
-};
+const PLAYS = { learn: "play-learn.js", search: "play-search.js", settings: "play-settings.js" };
 const READING = 11; // letters a second, for turning the pages by itself
 
 const page = {
@@ -21,8 +17,19 @@ const page = {
   playing: false,
   waited: 0,
   load: 0,
+  failures: 0,
   parts: {},
 };
+
+/** The browser remembers a module it could not fetch, so another try needs another address. */
+async function load(scene) {
+  try {
+    return await import(`/assets/sim/${PLAYS[scene]}${page.failures ? `?r=${page.failures}` : ""}`);
+  } catch (error) {
+    page.failures += 1;
+    throw error;
+  }
+}
 
 export async function open(root, options) {
   if (!page.root) build(root);
@@ -51,7 +58,7 @@ async function start(options, key, request = {}) {
   end();
   say(options.scene === "settings" ? SHELL.loadingSettings : SHELL.loading);
   try {
-    const { create } = await PLAYS[options.scene]();
+    const { create } = await load(options.scene);
     const play = await create({ stage, api, refresh, options, request, restart: (next) => start(options, key, next) });
     await stage.warm();
     if (mine !== page.load) {
