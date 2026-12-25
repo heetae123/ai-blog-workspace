@@ -7,6 +7,7 @@ export const LAMP = "#ffb648";
 // Colours for up to eight things that must be told apart, in this order (checked for the common
 // kinds of colour blindness, on the dark stage and on the white panel).
 export const HUES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
+export const OTHERS = "#a9825a"; // everything after the eighth, together
 
 export function element(tag, className = "", text = undefined) {
   const node = document.createElement(tag);
@@ -50,7 +51,8 @@ export class Tags {
     this.point = new THREE.Vector3();
   }
 
-  /** `loose` tags stand beside their point and step aside when they would cover each other. */
+  /** `loose` tags stand beside their point and step aside when they would cover each other. Those
+   * loose "above" come back above it as soon as there is room; the others stay where they are well. */
   add(text, className, position, { tag = "span", loose = false } = {}) {
     const node = element(tag, `sim-tag ${className} off`, text);
     if (tag === "button") node.type = "button";
@@ -94,23 +96,28 @@ export class Tags {
   }
 
   #arrange(loose, dt) {
+    const { width, height } = this.stage;
     const taken = loose.map(({ x, y }) => [x, y, 11, 11]); // the points themselves stay visible
     loose.sort((one, other) => one.far - other.far);
     for (const item of loose) {
       item.size ??= [item.node.offsetWidth / 2, item.node.offsetHeight / 2];
       const [w, h] = item.size;
       const place = ([right, down, out]) => [right * (w + 14 + out - Math.abs(down) * 6), down * (h + (right ? 8 : 15) + out)];
-      /** How much of the text would lie on something else at this side, with room to spare. */
+      /** How much of the text would lie on something else at this side, with room to spare, or
+       * outside the picture. */
       const covered = (side, spare = -3) => {
         const [dx, dy] = place(side);
-        return taken.reduce((sum, [x, y, tw, th]) => sum + Math.max(w + tw + spare - Math.abs(item.x + dx - x), 0) * Math.max(h + th + spare - Math.abs(item.y + dy - y), 0), 0);
+        const [middle, line] = [item.x + dx, item.y + dy];
+        const cut = Math.max(w - middle, middle + w - width, 0) * h * 2 + Math.max(h - line, line + h - height, 0) * w * 2;
+        return taken.reduce((sum, [x, y, tw, th]) => sum + Math.max(w + tw + spare - Math.abs(middle - x), 0) * Math.max(h + th + spare - Math.abs(line - y), 0), cut);
       };
       if (covered(SIDES[item.side]) > 0) {
         const all = SIDES.map((side) => covered(side));
         item.side = all.indexOf(Math.min(...all));
-      } else if (item.side >= ROUND.length) {
-        const back = SIDES.slice(0, ROUND.length).findIndex((side) => covered(side, 3) === 0); // room beside the point again
-        if (back >= 0) item.side = back;
+      } else {
+        const better = item.loose === "above" ? 1 : ROUND.length;
+        const back = item.side < better ? -1 : SIDES.slice(0, better).findIndex((side) => covered(side, 3) === 0);
+        if (back >= 0) item.side = back; // there is room again
       }
       const [dx, dy] = place(SIDES[item.side]);
       taken.push([item.x + dx, item.y + dy, w, h]);
@@ -400,10 +407,11 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 /** Moves one object to where a step wants it: after a short wait, in a set time, maybe in an arc. */
 export class Mover {
+  /** Nothing is seen of it until it is sent somewhere. */
   constructor(node) {
     this.node = node;
-    this.from = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), size: 1 };
-    this.goal = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), size: 1 };
+    this.from = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), size: 0 };
+    this.goal = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), size: 0 };
     this.t = 1;
     this.time = 1;
     this.lift = 0;
@@ -496,6 +504,7 @@ function breakLines(ink, text, width) {
         for (let from = at; from < at + word.length; ) { // one word that is wider than the paper
           let to = from + 1;
           while (to < at + word.length && widthOf(ink, text.slice(start + from, start + to + 1), heading) <= width) to += 1;
+          if (/[\udc00-\udfff]/.test(text[start + to] ?? "")) to += to - from > 1 ? -1 : 1; // never through the middle of an emoji
           line = { from, to, wide: widthOf(ink, text.slice(start + from, start + to), heading) };
           if (to < at + word.length) close();
           from = to;
@@ -539,8 +548,8 @@ export function print(text, { width, height, margin = width * 0.07, size = 40, l
     if (y + step > height - margin * 0.6) break;
     ink.font = line.heading ? bold : font;
     ink.fillText(text.slice(line.start, line.end), margin, y + step / 2);
-    // Twice, a little fatter: thin letters fade when the sheet is far away.
-    if (!line.heading) ink.fillText(text.slice(line.start, line.end), margin + size * 0.03, y + step / 2);
+    // Twice, a little fatter in both directions: thin letters fade when the sheet is far away.
+    if (!line.heading) ink.fillText(text.slice(line.start, line.end), margin + size * 0.03, y + step / 2 + size * 0.03);
     shown.push({ ...line, y });
     y += step;
   }

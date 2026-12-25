@@ -1,8 +1,8 @@
 """The same questions under several settings, for the "설정을 바꾸면" screen.
 
 Every setting really cuts and indexes the example texts and takes the same exam: questions whose
-right sentence is known (``examples/eval/qa-easy.jsonl``). A question counts as found when the
-piece ranked first contains that sentence.
+right sentence is known (``examples/eval/qa-easy.jsonl``; three have two). A question counts as
+found when the piece ranked first contains a right sentence.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def exam(session: QuerySession, items: Sequence[EvalItem]) -> dict[str, Any]:
     return {
         "right": sum(r["rank"] == 1 for r in results),
         "in_five": sum(r["rank"] is not None for r in results),
-        "read": round(read / len(items)),
+        "read": round(read / len(items)),  # letters of the first piece, mean of all questions
         "results": results,
     }
 
@@ -70,7 +70,7 @@ def settings_view(
         "pieces": pieces,
         "sizes": {size: SIZES[size] for size in pieces},
         "questions": [
-            {"text": item.query, "quote": item.evidence[0].quote, "answer": item.answer}
+            {"text": item.query, "quotes": [e.quote for e in item.evidence], "answer": item.answer}
             for item in items
         ],
         "settings": [

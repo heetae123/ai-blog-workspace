@@ -186,8 +186,8 @@ body.not-loaded .stepper { display: none; }
 .step {
   display: flex;
   flex-direction: column;
-  min-height: min(calc(100vh - var(--bar) - 64px), 720px);
-  min-height: min(calc(100dvh - var(--bar) - 64px), 720px);
+  min-height: min(calc(100vh - var(--bar) - 68px), 720px);
+  min-height: min(calc(100dvh - var(--bar) - 68px), 720px);
   padding-top: 16px;
 }
 .step h1 { margin: 0; font-size: 28px; line-height: 1.3; }
@@ -533,6 +533,13 @@ dialog::backdrop { background: rgba(28, 34, 48, 0.55); }
 @media (max-height: 520px) {
   html { scroll-padding: 8px 0; }
   .bar, .actions { position: static; }
+}
+
+/* With colours of the reader's own choice every border shows: only the chosen page keeps its line. */
+@media (forced-colors: active) {
+  .tabs a:not([aria-current]) { border-color: Canvas; }
+  .stepper a:not([aria-current]) { border-color: GrayText; }
+  .tabs a[aria-current], .stepper a[aria-current] { border-color: Highlight; }
 }
 
 @media (prefers-reduced-motion: reduce) {

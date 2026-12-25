@@ -16,8 +16,10 @@ const STRONG = "#ff9a3c"; // wires that brighten the next bulb
 const WEAK = "#4f9dff"; // wires that dim it
 const EXAGGERATED = 40; // times, for a single correction, which is too small to see
 const TRAINING_SECONDS = 16;
+const REACH = 0.68; // how far from a bulb a press still counts for it: half way to the next one
 const MAP = 4.4; // how far apart the words are drawn on the map
 const LOW = -MAP * 1.1;
+const WHOLE_NET = { width: 21.6, height: 17 };
 const WHOLE_MAP = { width: 12, height: 11.6 };
 
 export const STEP = { meet: 0, problem: 1, signal: 2, guess: 3, correct: 4, train: 5, ask: 6, map: 7, use: 8 };
@@ -249,13 +251,18 @@ export class LearnScene {
 
   /* ---------- steps ---------- */
 
+  /** Is the picture too small for the names of everything? (They need 32 pixels for each unit.) */
+  get small() {
+    return Math.min(this.stage.width / WHOLE_NET.width, this.stage.height / WHOLE_NET.height) < 32;
+  }
+
   enter(step, snap) {
     const same = step === this.step;
     this.step = step;
     this.clock = 0;
     this.corrected = false;
     this.practised = this.view.problems[0];
-    if (step === STEP.train && !same) this.trained = 0;
+    if (step === STEP.train && !same) [this.trained, this.held] = [0, false];
     if (step === STEP.map && !same) this.mapAt = 1;
     if (step === STEP.map && !same) this.mapNow = 0;
     if (step === STEP.use) this.passage = 0;
@@ -264,14 +271,16 @@ export class LearnScene {
     if (stillness.matches || snap) this.finish();
     this.netShown.aim(() => (step >= STEP.map ? 0 : 1));
     this.mapShown.aim(() => (step >= STEP.map ? 1 : 0));
-    const whole = { target: [0, 0.1, 0], width: 21.6, height: 17 };
+    const whole = { target: [0, 0.1, 0], ...WHOLE_NET };
     const word = { target: [0, -0.5, 0], ...WHOLE_MAP };
+    // On a phone there is only room for the wall a step is about.
+    const wall = (x) => (this.stage.width < 520 ? { target: [x, 0.2, 0], width: 13, height: 15.4 } : whole);
     const views = {
       [STEP.meet]: { ...whole, azimuth: -13, elevation: 9 },
-      [STEP.problem]: { target: [-3.7, 0.2, 0], width: 13, height: 15.4, azimuth: 14, elevation: 6 },
-      [STEP.signal]: { ...whole, azimuth: -17, elevation: 12 },
-      [STEP.guess]: { target: [3.7, 0.2, 0], width: 13, height: 15.4, azimuth: -14, elevation: 6 },
-      [STEP.correct]: { ...whole, azimuth: 17, elevation: 12 },
+      [STEP.problem]: { ...wall(-3.7), azimuth: 14, elevation: 6 },
+      [STEP.signal]: { ...whole, target: [0, 0, 0], height: 17.8, azimuth: -17, elevation: 12 },
+      [STEP.guess]: { ...wall(2.2), azimuth: -14, elevation: 6 },
+      [STEP.correct]: { ...whole, azimuth: 8, elevation: 12 },
       [STEP.train]: { ...whole, azimuth: 0, elevation: 10 },
       [STEP.ask]: { ...whole, azimuth: -8, elevation: 7 },
       [STEP.map]: { ...word, azimuth: 24, elevation: 16 },
@@ -313,6 +322,23 @@ export class LearnScene {
   ask(pair) {
     this.pair = [...pair];
     this.panel.refresh();
+  }
+
+  tap(ray) {
+    const word = this.#pointed(ray);
+    if (word >= 0) this.pick(word);
+  }
+
+  over(ray) {
+    return this.#pointed(ray) >= 0;
+  }
+
+  /** The word whose bulb on the left wall is nearest to where the reader points, or -1. */
+  #pointed(ray) {
+    if (this.step !== STEP.ask) return -1;
+    const far = this.shownAt.map(([x, y, z]) => ray.ray.distanceToPoint(this.net.localToWorld(new THREE.Vector3(x, y + 0.5 * BULB, z))));
+    const nearest = Math.min(...far);
+    return nearest < REACH ? far.indexOf(nearest) : -1;
   }
 
   /** The words as they stood before (0) or after (1) the training. */
@@ -388,7 +414,7 @@ export class LearnScene {
     const idle = step === STEP.meet ? 0.16 : 0;
     this.shown.light.aim((w) => (shown.includes(w) ? 1 : idle));
     this.cell.light.aim((k) => (thought ? ((thought.cells[k] + 1) / 2) * middle * 0.9 : idle));
-    this.answer.light.aim((w) => (thought ? Math.sqrt(thought.chances[w]) * end : idle));
+    this.answer.light.aim((w) => (thought ? Math.sqrt(thought.chances[w]) * end : idle)); // LEARN.brighter says so
     const quick = step === STEP.train ? 11 : 7;
     for (const bulbs of [this.shown, this.cell, this.answer]) bulbs.update(dt, quick);
 
@@ -397,7 +423,7 @@ export class LearnScene {
     this.size.aim((i) => {
       const weight = this.weight(i, moment) + (pushed ? (this.weight(i, 1) - this.weight(i, 0)) * pushed : 0);
       this.wires.tint(i, weight >= 0 ? STRONG : WEAK);
-      return 0.006 + Math.min(Math.abs(weight), 2.6) * 0.017;
+      return 0.006 + Math.abs(weight) * 0.017;
     });
     this.fade.aim((i) => this.#opacity(i, shown, moment, pushed));
     this.size.step(6, dt);
@@ -525,8 +551,7 @@ export class LearnScene {
   }
 
   #drawTags() {
-    const { step, view, tags } = this;
-    const small = this.stage.width < 760;
+    const { step, view, tags, small } = this;
     const inNet = step < STEP.map;
     const thought = inNet && step >= STEP.guess && (step !== STEP.ask || this.pair.length === 2) ? this.thought : null;
     const top = thought ? ranked(thought.chances) : [];
@@ -536,7 +561,7 @@ export class LearnScene {
       ? view.first.shown : step === STEP.train ? this.practised.slice(0, 2) : step === STEP.ask ? this.pair : [];
     this.shownTags.forEach((tag, w) => {
       const on = shown.includes(w);
-      tags.show(tag, inNet && (!small || on || step === STEP.ask));
+      tags.show(tag, inNet && (!small || on)); // the bulbs can be pressed even without their names
       tag.node.classList.toggle("on", on);
       tag.node.classList.toggle("pick", step === STEP.ask);
       tag.node.disabled = step !== STEP.ask;
@@ -545,14 +570,13 @@ export class LearnScene {
     });
     const percents = step === STEP.guess || step === STEP.correct || step === STEP.ask;
     this.answerTags.forEach((tag, w) => {
-      const on = this.best.includes(w) || w === right;
-      const text = percents && on ? `${view.words[w].text}\n${percent(thought.chances[w])}` : view.words[w].text;
-      tags.write(tag, text);
-      tags.show(tag, inNet && (!small || on));
+      const told = w === this.best[0] || w === right; // the rest of the numbers stand beside the picture
+      tags.write(tag, percents && told ? `${view.words[w].text}\n${percent(thought.chances[w])}` : view.words[w].text);
+      tags.show(tag, inNet && (!small || told));
       tag.node.classList.toggle("on", thought !== null && w === this.best[0]);
       tag.node.classList.toggle("right", w === right);
     });
-    for (const tag of this.captions) tags.show(tag, inNet && step !== STEP.problem && step !== STEP.guess && !small);
+    for (const tag of this.captions) tags.show(tag, inNet && !small);
     const { question, passages } = view.find;
     const near = step === STEP.use ? new Set([...question, ...passages[this.passage].words]) : null;
     this.mapTags.forEach((tag, w) => {

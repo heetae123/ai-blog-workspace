@@ -101,11 +101,13 @@ def create_app(data_dir: Path, experiments_dir: Path, examples_dir: Path | None 
         if origin is not None and _origin_host(origin) not in _LOCAL_HOSTS:
             return _error(403, "FORBIDDEN_ORIGIN", "requests from other sites are refused")
         # Browsers send Origin with every cross-site request that can change something; this
-        # also covers one that says where it comes from only through the fetch metadata.
+        # also covers one that says where it comes from only through the fetch metadata, and
+        # reading requests of the screen: another site cannot see their answers, but some of them
+        # make this computer work for a while.
         if (
             request.method not in ("GET", "HEAD", "OPTIONS")
-            and request.headers.get("sec-fetch-site", "").strip().lower() == "cross-site"
-        ):
+            or request.url.path.startswith("/studio/")
+        ) and request.headers.get("sec-fetch-site", "").strip().lower() == "cross-site":
             return _error(403, "FORBIDDEN_ORIGIN", "requests from other sites are refused")
         length = request.headers.get("content-length")
         if (

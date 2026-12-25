@@ -3,19 +3,24 @@
 import { canDraw, Stage, stillness } from "/assets/sim/stage.js";
 import { element } from "/assets/sim/kit.js";
 import { pressable } from "/assets/sim/panel.js";
-import { SHELL } from "/assets/sim/text.js";
+import { glued, SHELL } from "/assets/sim/text.js";
 
 const PLAYS = { learn: "play-learn.js", search: "play-search.js", settings: "play-settings.js" };
 const READING = 11; // letters a second, for turning the pages by itself
+const ARM_MS = 400; // the rest of a double click on "다음" must not press what the button has become
+const FILE_TROUBLE = ["PREPARE_FAILED", "NO_FILES"]; // only other files help against these
 
 const page = {
   root: null,
   stage: null,
-  play: null, // the running play: { length, describe, extra, renew, enter, update, settled, dispose }
+  // The running play: { length, describe, extra, renew, enter, update, settled, dispose } and maybe
+  // { start, tools, end, busy, leads, tap, over }.
+  play: null,
   key: "", // which play is on, so that coming back does not start it again
   step: 0,
   playing: false,
   waited: 0,
+  armed: 0, // when the button that just changed its meaning may be pressed again
   load: 0,
   failures: 0,
   parts: {},
@@ -27,10 +32,17 @@ async function load(scene) {
     return await import(`/assets/sim/${PLAYS[scene]}${page.failures ? `?r=${page.failures}` : ""}`);
   } catch (error) {
     page.failures += 1;
+    await api("GET", "/studio/state"); // if the program is off, this says so
     throw error;
   }
 }
 
+/** What is on: only the first scene depends on the question and on the texts. */
+const keyOf = ({ scene, query, source, revision }) =>
+  JSON.stringify(scene === "search" ? [scene, query, source, revision] : [scene]);
+
+/** `options`: the scene; for the first one also the question, the texts (source, revision) and
+ * asked(question), which is told when the reader asks another one here. */
 export async function open(root, options) {
   if (!page.root) build(root);
   const { parts } = page;
@@ -39,9 +51,7 @@ export async function open(root, options) {
     else link.removeAttribute("aria-current");
   }
   page.stage.start();
-  const key = JSON.stringify([options.scene, options.scene === "search" ? [options.query, options.source] : null]);
-  if (key === page.key) return;
-  await start(options, key);
+  if (keyOf(options) !== page.key) await start(options);
 }
 
 export function close() {
@@ -49,17 +59,23 @@ export function close() {
   page.stage?.stop();
 }
 
-async function start(options, key, request = {}) {
+/** `view`: what the server answered already, for a question that was asked on this page. */
+async function start(options, view = null) {
   const { parts, stage } = page;
   page.load += 1;
   const mine = page.load;
-  page.key = key;
+  page.key = keyOf(options);
   setPlaying(false);
   end();
   say(options.scene === "settings" ? SHELL.loadingSettings : SHELL.loading);
+  const restart = (query, next) => {
+    if (mine !== page.load) return; // the reader went on to something else meanwhile
+    options.asked?.(query);
+    start({ ...options, query }, next);
+  };
   try {
     const { create } = await load(options.scene);
-    const play = await create({ stage, api, refresh, options, request, restart: (next) => start(options, key, next) });
+    const play = await create({ stage, api, refresh, options, view, restart });
     await stage.warm();
     if (mine !== page.load) {
       play.dispose();
@@ -70,24 +86,27 @@ async function start(options, key, request = {}) {
     parts.loading.hidden = true;
     parts.story.hidden = false;
     parts.footer.hidden = false;
+    parts.hint.hidden = false;
     parts.tools.replaceChildren(...(play.tools ? [play.tools] : []));
     drawDots();
-    go(0, true);
+    go(play.start ?? 0, true);
+    if (view) parts.title.focus({ preventScroll: true }); // the form that had the focus is gone
   } catch (error) {
     if (mine !== page.load) return;
     page.key = "";
-    say(error.said || SHELL.failed, () => start(options, key, request));
+    say(error.said || SHELL.failed, () => start(options, view), FILE_TROUBLE.includes(error.code));
     if (!error.said) console.error(error);
   }
 }
 
+/** Nothing is on: no story, and nothing in the picture that could be turned. */
 function end() {
+  const { parts, stage } = page;
   page.play?.dispose();
   page.play = null;
-  page.stage.play = null;
-  page.parts.story.hidden = true;
-  page.parts.footer.hidden = true;
-  page.parts.tools.replaceChildren();
+  stage.play = null;
+  for (const part of [parts.story, parts.footer, parts.hint, parts.reset]) part.hidden = true;
+  parts.tools.replaceChildren();
 }
 
 async function api(method, path, body) {
@@ -99,10 +118,13 @@ async function api(method, path, body) {
       ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
     });
   } catch (error) {
-    throw Object.assign(new Error("offline"), { said: SHELL.offline });
+    throw Object.assign(new Error("offline"), { said: SHELL.offline(SHELL.retry), offline: true });
   }
   const data = await response.json().catch(() => null);
-  if (!response.ok || data === null) throw Object.assign(new Error("refused"), { said: data?.error?.message || SHELL.failed });
+  if (!response.ok || data === null) {
+    const { message, code } = data?.error ?? {};
+    throw Object.assign(new Error("refused"), { said: message ? glued(message) : SHELL.failed, code });
+  }
   return data;
 }
 
@@ -132,10 +154,11 @@ function build(root) {
   parts.count = element("p", "sim-count");
   parts.title = element("h1", "sim-title");
   parts.title.tabIndex = -1;
+  parts.lead = element("div", "sim-lead");
   parts.lines = element("div", "sim-lines");
   const spoken = element("div");
   spoken.setAttribute("aria-live", "polite");
-  spoken.append(parts.title, parts.lines);
+  spoken.append(parts.title, parts.lead, parts.lines);
   parts.extra = element("div", "sim-extra");
   parts.story.append(parts.count, spoken, parts.extra);
   if (!picture) body.append(element("p", "sim-note", SHELL.noPicture));
@@ -146,7 +169,10 @@ function build(root) {
   parts.clock = element("span", "sim-clock");
   const row = element("div", "sim-buttons");
   parts.previous = pressable("button secondary", SHELL.previous, () => go(page.step - 1));
-  parts.auto = pressable("button secondary", SHELL.play, () => setPlaying(!page.playing));
+  parts.auto = pressable("button secondary", SHELL.play, () => {
+    if (!page.playing && page.step === page.play.length - 1) go(0); // there is no page left to turn
+    setPlaying(!page.playing);
+  });
   parts.next = pressable("button primary", SHELL.next, forward);
   row.append(parts.previous, parts.auto, parts.next);
   parts.footer.append(parts.dots, parts.clock, row);
@@ -156,10 +182,16 @@ function build(root) {
   parts.reset = pressable("button sim-reset", SHELL.reset, () => page.stage.resetHand());
   const touch = window.matchMedia("(pointer: coarse)").matches;
   parts.hint = element("p", "sim-hint", touch ? SHELL.hintTouch : SHELL.hint);
-  host.append(parts.hint, parts.reset);
+  parts.lost = element("div", "sim-lost");
+  parts.lost.setAttribute("role", "status");
+  parts.lost.hidden = true;
+  parts.lost.append(element("p", "", SHELL.lost), pressable("button secondary", SHELL.redraw, () => location.reload()));
+  host.append(parts.hint, parts.reset, parts.lost);
   frame.append(panel, host);
   root.replaceChildren(frame);
-  page.stage = new Stage(host, picture);
+  page.stage = new Stage(host, picture, (lost) => {
+    parts.lost.hidden = !lost;
+  });
 
   document.addEventListener("keydown", (event) => {
     if (root.hidden || !page.play || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -176,10 +208,15 @@ function build(root) {
   });
 }
 
-function say(text, retry = null) {
+function say(text, retry = null, files = false) {
   const { loading } = page.parts;
   loading.hidden = false;
   loading.replaceChildren(element("p", retry ? "sim-problem-line" : "sim-wait", text));
+  if (files) {
+    const way = element("a", "button primary", SHELL.toFiles);
+    way.href = "#/source";
+    loading.append(way);
+  }
   if (retry) loading.append(pressable("button secondary", SHELL.retry, retry));
 }
 
@@ -199,15 +236,23 @@ function go(step, first = false) {
   if (!play || step < 0 || step >= play.length) return;
   page.step = step;
   page.waited = 0;
+  page.stage.resetHand(); // every step has its own best view
   play.enter(step, stillness.matches);
   parts.count.textContent = SHELL.step(step + 1, play.length);
-  parts.extra.replaceChildren(...[play.extra(step)].filter(Boolean));
+  // Lists and graphs stand below the text, but an answer comes before what is said about it.
+  const extra = [play.extra(step)].filter(Boolean);
+  const leads = play.leads?.(step) ?? false;
+  parts.lead.replaceChildren(...(leads ? extra : []));
+  parts.extra.replaceChildren(...(leads ? [] : extra));
   refresh();
   if (!first) parts.body.scrollTop = 0;
   parts.previous.setAttribute("aria-disabled", String(step === 0));
   const last = step === play.length - 1;
-  parts.next.textContent = last ? SHELL.again : SHELL.next;
-  if (last) setPlaying(false);
+  parts.next.textContent = last ? play.end?.text ?? SHELL.again : SHELL.next;
+  if (last) {
+    setPlaying(false);
+    page.armed = performance.now() + ARM_MS;
+  }
   [...parts.dots.children].forEach((dot, i) => {
     dot.classList.toggle("done", i < step);
     if (i === step) dot.setAttribute("aria-current", "step");
@@ -216,8 +261,11 @@ function go(step, first = false) {
 }
 
 function forward() {
-  if (!page.play) return;
-  go(page.step === page.play.length - 1 ? 0 : page.step + 1);
+  const { play, step } = page;
+  if (!play || performance.now() < page.armed) return;
+  if (step < play.length - 1) go(step + 1);
+  else if (play.end) play.end.run();
+  else go(0);
 }
 
 /** Bring the text up to date; unchanged text is left alone so that it is not read out again. */
@@ -251,7 +299,8 @@ function tick(dt, time) {
   if (root.dataset.settled !== String(settled)) root.dataset.settled = String(settled);
   parts.reset.hidden = !stage.moved;
   if (stage.moved || page.step > 2) parts.hint.classList.add("off"); // understood, or not wanted
-  if (!page.playing || !play.settled) return;
+  // Time stands still while something moves and while the reader looks closer at something.
+  if (!page.playing || !play.settled || play.busy || document.querySelector("dialog[open]")) return;
   page.waited += dt;
   const needed = Math.min(20, 3 + parts.lines.textContent.length / READING);
   parts.clock.style.transform = `scaleX(${Math.min(page.waited / needed, 1)})`;

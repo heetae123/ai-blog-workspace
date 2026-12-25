@@ -475,7 +475,10 @@ def test_damaged_pdf_fails_preparation_naming_the_file(mine: TestClient) -> None
     put(mine, "ok.md", COFFEE)
     assert put(mine, "깨진.pdf", b"%PDF-1.7 broken").status_code == 200
     message = refused(mine.post("/studio/prepare"), 409, "PREPARE_FAILED")
-    assert "깨진.pdf" in message
+    assert "깨진.pdf" in message and "'자료' 화면" in message and "'빼기'" in message
+    # The simulation prepares the texts as well, so it says the same.
+    simulated = mine.post("/studio/simulate/search", json={})
+    assert refused(simulated, 409, "PREPARE_FAILED") == message
     assert state(mine)["status"] == "needs_prepare"
     mine.delete(f"/studio/files/{quote('깨진.pdf')}")
     assert mine.post("/studio/prepare").status_code == 200

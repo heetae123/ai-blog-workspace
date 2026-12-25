@@ -1,13 +1,15 @@
 // What stands beside the stage while an answer is looked for.
-import { element, tint } from "/assets/sim/kit.js";
+import { element, OTHERS, tint } from "/assets/sim/kit.js";
 import { pressable } from "/assets/sim/panel.js";
 import { SEARCH } from "/assets/sim/text.js";
 import { STEP } from "/assets/sim/search.js";
 
 const plain = (name) => name.replace(/\.[^.]+$/, "");
-const brief = (name) => (name.length > 24 ? `${name.slice(0, 23).trim()}…` : name); // inside a sentence
+const brief = (name) => ([...name].length > 24 ? `${[...name].slice(0, 23).join("").trim()}…` : name); // inside a sentence
 const LETTER = /[\p{L}\p{N}]/u;
 const HANGUL = /^[가-힣]+$/;
+// What can follow a noun: 밥까지 and 밥을 are the same word.
+const ENDING = /^(은|는|이|가|을|를|에|의|도|만|과|와|로|으로|에서|에게|한테|까지|부터|처럼|보다|마다|나|이나|랑|이랑|하고|야|이야|요|이요)$/;
 
 export class SearchStory {
   constructor(view, source, scene, picture) {
@@ -18,17 +20,23 @@ export class SearchStory {
     const { words, pieces, answer } = view;
     const best = scene.best.map((i) => ({ i, name: this.name(i), number: pieces[i].number, score: pieces[i].score }));
     const matched = pieces.filter(({ score }) => score > 0).length;
+    const plainWords = scene.colors.filter((color) => color === OTHERS).length;
     this.facts = {
+      picture,
+      waiting: !view.query,
       mine: source === "mine",
       texts: view.n_texts,
       drawnTexts: view.texts.length,
       pieces: view.n_pieces,
       drawnPieces: pieces.length,
-      repeats: pieces.some(({ repeated }) => repeated > 0),
+      titled: pieces.some(({ titled }) => titled),
+      repeats: pieces.some(({ repeated: [from, to] }) => to > from),
       entries: view.n_entries,
       cards: view.cards.length,
-      sample: words.find(({ cut }) => cut.length > 2) ?? { text: "도서관은", cut: ["도", "도서", "서관", "관은"] },
+      sample: words.find(({ text, cut }) => HANGUL.test(text) && cut.length > 2) ?? { text: "도서관은", cut: ["도", "도서", "서관", "관은"] },
       words,
+      colored: words.filter(({ n_pieces: n }) => n).length - plainWords,
+      plainWords,
       nowhere: words.filter(({ n_pieces: n }) => n === 0).map(({ text }) => text),
       matched: view.n_matched,
       drawnMatched: matched,
@@ -36,6 +44,8 @@ export class SearchStory {
       best,
       abstained: answer.abstained,
       missing: answer.missing_words,
+      overlap: this.#overlap(answer.missing_words),
+      quotedRank: view.quote && pieces[view.quote.piece].rank,
     };
   }
 
@@ -53,7 +63,7 @@ export class SearchStory {
     this.renew = () => {};
     const parts = {
       [STEP.read]: () => this.#names(),
-      [STEP.cut]: () => this.#note(SEARCH.press),
+      [STEP.cut]: () => this.#picker(),
       [STEP.index]: () => this.#cards(),
       [STEP.words]: () => this.#words(true),
       [STEP.match]: () => this.#words(false),
@@ -65,7 +75,8 @@ export class SearchStory {
   }
 
   /** A word of a text that got a stroke of the highlighter although it is another word: it only
-   * begins with the same letter. The longer the word of the question, the clearer the example. */
+   * begins with the same letter. The longer the word of the question, the clearer the example.
+   * Words that may be the same one with another ending are no example. */
   #stray() {
     const { words, pieces } = this.view;
     let best = null;
@@ -76,14 +87,59 @@ export class SearchStory {
         let end = to;
         while (end < body.length && LETTER.test(body[end])) end += 1;
         const other = body.slice(from, end);
+        if (ENDING.test(word.slice(1)) || ENDING.test(other.slice(1))) continue;
         if (HANGUL.test(other) && other.length > 1 && (!best || word.length > best.word.length)) best = { word, other };
       }
     }
     return best;
   }
 
-  #note(text) {
-    return element("p", "sim-note", this.picture ? text : "");
+  /** Letters that got a stroke of the highlighter for a word that no text has: 우 for 우주선. */
+  #overlap(missing) {
+    const { words, pieces } = this.view;
+    for (const word of missing) {
+      const w = words.findIndex(({ text, n_pieces: n }) => n && text.startsWith(word));
+      const strokes = pieces.flatMap(({ body, marks }) => marks.filter((mark) => mark[2] === w).map(([from, to]) => body.slice(from, to)));
+      const [letters] = strokes.sort((one, other) => other.length - one.length);
+      if (letters && !letters.includes(word)) return { word, letters };
+    }
+    return null;
+  }
+
+  /** The pieces by name, to look at one closely: not everybody can press the picture. */
+  #picker() {
+    const { scene, view, picture } = this;
+    const box = element("div");
+    const label = element("label", "sim-note", picture ? SEARCH.press : SEARCH.pressPlain);
+    const select = element("select", "sim-select");
+    select.id = "sim-piece";
+    label.htmlFor = select.id;
+    const option = (text, value) => {
+      const one = element("option", "", text);
+      one.value = String(value);
+      return one;
+    };
+    select.append(option(picture ? SEARCH.allPieces : SEARCH.noPiece, -1),
+      ...view.pieces.map(({ number }, i) => option(SEARCH.part(brief(this.name(i)), number), i)));
+    const text = element("div", "sim-reading");
+    text.hidden = true;
+    select.addEventListener("change", () => {
+      const i = Number(select.value);
+      if (picture) {
+        scene.hold(i < 0 ? scene.held : i);
+        return;
+      }
+      text.hidden = i < 0;
+      text.replaceChildren(...(i < 0 ? [] : this.#marked(i, scene.step === STEP.match)));
+    });
+    box.append(label, select, text);
+    if (picture) {
+      this.renew = () => {
+        select.value = String(scene.held);
+      };
+      this.renew();
+    }
+    return box;
   }
 
   #names() {
@@ -106,7 +162,8 @@ export class SearchStory {
     chips.append(...buttons);
     const where = element("p", "sim-note");
     where.setAttribute("aria-live", "polite");
-    box.append(element("p", "sim-note", SEARCH.pressCard), chips, where);
+    if (!buttons.length) return box;
+    box.append(element("p", "sim-note", this.picture ? SEARCH.pressCard : SEARCH.pressCardPlain), chips, where);
     this.renew = () => {
       buttons.forEach((chip, k) => chip.setAttribute("aria-pressed", String(scene.card === k)));
       const card = view.cards[scene.card];
@@ -129,11 +186,13 @@ export class SearchStory {
       const text = element("span", "name");
       text.append(element("strong", "", word.text));
       if (cut && word.n_pieces) text.append(element("small", "", word.cut.join(" · ")));
-      row.append(this.#dot(w), text, element("span", "value", word.n_pieces ? SEARCH.inPieces(word.n_pieces) : SEARCH.nowhere));
+      row.append(this.#dot(w), text, element("span", "value", word.n_pieces ? SEARCH.shared(word.n_pieces) : SEARCH.nowhere));
       return row;
     }));
     const box = element("div");
-    box.append(list, this.#note(cut ? "" : SEARCH.press));
+    if (this.view.words.length) box.append(element("p", "sim-note", SEARCH.sharing));
+    box.append(list);
+    if (!cut && this.view.words.length) box.append(this.#picker());
     return box;
   }
 
@@ -192,9 +251,10 @@ export class SearchStory {
     return place;
   }
 
-  /** The text of a piece with the strokes of the highlighter. */
-  #marked(i) {
-    const { body, marks } = this.view.pieces[i];
+  /** The text of a piece, with the strokes of the highlighter if it got them already. */
+  #marked(i, drawn = true) {
+    const { body } = this.view.pieces[i];
+    const marks = drawn ? this.view.pieces[i].marks : [];
     const parts = [];
     let at = 0;
     for (const [from, to, w] of marks) {

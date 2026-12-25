@@ -7,13 +7,14 @@ A BM25 score is a sum over the tokens of the question, so it splits exactly by w
                        sum over the tokens t of w of  weight(t, piece)
 
 A long library is drawn in part (``MAX_TEXTS``, ``MAX_PIECES``); the counts always are those of
-the whole library.
+the whole library. Places in a text are given as JavaScript counts them (:class:`_Page`).
 """
 
 from __future__ import annotations
 
 import math
 import unicodedata
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from ..stages.index import InvertedIndex
 MAX_TEXTS = 8
 MAX_PIECES = 24
 MAX_CARDS = 14
+_FEW_CARDS = 6  # up to here a card may also lead to something written only once
 _OPENING_CHARS = 700  # of a text, to draw it as a sheet of paper
 
 Mark = tuple[int, int, int]  # start, end, word of the question
@@ -40,6 +42,29 @@ Mark = tuple[int, int, int]  # start, end, word of the question
 class _Word:
     text: str
     tokens: tuple[str, ...]
+
+
+class _Page:
+    """What the sheet of a piece shows: the headings the piece stands under, which count for its
+    score like its own words, and then its text. JavaScript counts a character beyond U+FFFF
+    (most emoji) as two, so every place goes through :meth:`at` or :meth:`in_piece`."""
+
+    def __init__(self, chunk: Chunk) -> None:
+        title = " › ".join(chunk.heading_path)
+        self.titled = bool(title)
+        self.text = f"{title}\n{chunk.text}" if title else chunk.text
+        self._shift = len(self.text) - len(chunk.text)
+        self._wide = [i for i, char in enumerate(self.text) if char > "\uffff"]
+
+    def at(self, place: int) -> int:
+        return place + bisect_left(self._wide, place)
+
+    def in_piece(self, place: int) -> int:
+        """The same for a place in the text of the piece."""
+        return self.at(self._shift + place)
+
+    def marks(self, owner: Mapping[str, int], tokenizer: Tokenizer) -> list[Mark]:
+        return [(self.at(s), self.at(e), w) for s, e, w in _marks(self.text, owner, tokenizer)]
 
 
 def _words(query: str, tokenizer: Tokenizer) -> list[_Word]:
@@ -126,6 +151,7 @@ def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, An
     ranks = {hit["chunk_id"]: int(hit["rank"]) for hit in trace["retrieved"]}
     pieces = _drawn(by_text, [session.chunks[chunk_id] for chunk_id in ranks])
     texts = list(dict.fromkeys(c.source_path for c in pieces))
+    pages = [_Page(chunk) for chunk in pieces]
     row_of = {chunk_id: i for i, chunk_id in enumerate(leg.chunk_ids)}
     owner: dict[str, int] = {}
     for w, word in enumerate(words):
@@ -133,20 +159,19 @@ def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, An
             if token in column:
                 owner.setdefault(token, w)
 
-    def described(chunk: Chunk) -> dict[str, Any]:
+    def described(chunk: Chunk, page: _Page) -> dict[str, Any]:
         before = by_text[chunk.source_path][chunk.index - 1] if chunk.index else None
+        repeated = max(0, before.end - chunk.start) if before is not None else 0
         own = parts[row_of[chunk.chunk_id]]
-        section = " › ".join(chunk.heading_path)
         return {
             "text": texts.index(chunk.source_path),
             "number": chunk.index + 1,
-            "body": chunk.text,
-            "marks": _marks(chunk.text, owner, embedder.tokenizer),
-            "section": section,
-            "section_marks": _marks(section, owner, embedder.tokenizer),
-            "repeated": max(0, before.end - chunk.start) if before is not None else 0,
-            "score": round(float(own.sum()), 3),
-            "parts": [round(float(part), 3) for part in own],
+            "body": page.text,
+            "titled": page.titled,
+            "marks": page.marks(owner, embedder.tokenizer),
+            "repeated": [page.in_piece(0), page.in_piece(repeated)],
+            "score": round(float(own.sum()), 6),
+            "parts": [round(float(part), 6) for part in own],
             "rank": ranks.get(chunk.chunk_id),
         }
 
@@ -160,13 +185,13 @@ def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, An
             {"name": name, "opening": _opening(by_text[name]), "n_pieces": len(by_text[name])}
             for name in texts
         ],
-        "pieces": [described(chunk) for chunk in pieces],
+        "pieces": [described(*one) for one in zip(pieces, pages, strict=True)],
         "words": [
             {"text": word.text, "cut": list(word.tokens), "n_pieces": n}
             for word, n in zip(words, n_found, strict=True)
         ],
         "cards": _cards(index, column, words, pieces, row_of, embedder.tokenizer),
-        "quote": _quote(trace["answer"], pieces),
+        "quote": _quote(trace["answer"], pieces, pages),
     }
 
 
@@ -204,7 +229,7 @@ def _cards(
     for token in sorted(beginnings, key=lambda t: (-beginnings[t] * math.log(n / total(t)), t)):
         if len(chosen) >= MAX_CARDS:
             break
-        if beginnings[token] >= 2:
+        if beginnings[token] >= 2 or len(chosen) < _FEW_CARDS:
             chosen.setdefault(token, None)
     return [
         {"text": token, "word": w, "pieces": places(token), "n_pieces": total(token)}
@@ -212,7 +237,9 @@ def _cards(
     ]
 
 
-def _quote(answer: Mapping[str, Any] | None, pieces: Sequence[Chunk]) -> dict[str, Any] | None:
+def _quote(
+    answer: Mapping[str, Any] | None, pieces: Sequence[Chunk], pages: Sequence[_Page]
+) -> dict[str, Any] | None:
     """The piece and the parts of it that the answer copies."""
     sentences = (answer or {}).get("generator", {}).get("sentences") or []
     if answer is None or answer["abstained"] or not sentences:
@@ -220,5 +247,6 @@ def _quote(answer: Mapping[str, Any] | None, pieces: Sequence[Chunk]) -> dict[st
     by_marker = {c["marker"]: c["chunk_id"] for c in answer["citations"]}
     chunk_id = by_marker[sentences[0]["marker"]]
     at = next(i for i, chunk in enumerate(pieces) if chunk.chunk_id == chunk_id)
-    start = pieces[at].start
-    return {"piece": at, "parts": [[s["start"] - start, s["end"] - start] for s in sentences]}
+    start, place = pieces[at].start, pages[at].in_piece
+    parts = [[place(s["start"] - start), place(s["end"] - start)] for s in sentences]
+    return {"piece": at, "parts": parts}

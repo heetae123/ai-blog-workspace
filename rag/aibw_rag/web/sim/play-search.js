@@ -1,22 +1,35 @@
 import { element } from "/assets/sim/kit.js";
-import { SearchScene } from "/assets/sim/search.js";
+import { SearchScene, STEP } from "/assets/sim/search.js";
 import { SearchStory } from "/assets/sim/search-story.js";
-import { SEARCH } from "/assets/sim/text.js";
+import { SEARCH, SHELL } from "/assets/sim/text.js";
 
-const FIRST = "도서관은 몇 시에 닫아?"; // when nobody has asked anything yet
+const FIRST = "도서관은 몇 시에 닫아?"; // about the example texts, when nobody has asked anything yet
 const LONGEST = 200; // letters of a question; the server accepts no more
 
-export async function create({ stage, api, refresh, options, request, restart }) {
+/** `view` is given when the question was asked on this page: the server has answered it already. */
+export async function create({ stage, api, refresh, options, view: answered, restart }) {
   const look = (query) => api("POST", "/studio/simulate/search", { query });
-  const asked = options.query || FIRST;
-  const view = request.view ?? (await look(asked.slice(0, LONGEST)));
+  const own = options.source === "mine";
+  const asked = [...(options.query || "")]; // letters, so that no emoji is cut in two
+  // Nobody can guess a question that fits the reader's own texts: they are shown without one.
+  let view = answered ?? (await look(asked.slice(0, LONGEST).join("") || (own ? null : FIRST)));
+  if (!view.query && view.source === "example") view = await look(FIRST); // there are no own texts
   const scene = new SearchScene(stage, view, { refresh });
   const story = new SearchStory(view, view.source, scene, stage.renderer !== null);
+
+  const notes = [!own ? SEARCH.usesExample : view.source === "mine" ? SEARCH.usesMine : SEARCH.noneOfMine];
+  if (!view.query) notes.push(SEARCH.askOwn);
+  if (view.method !== "keyword") notes.push(SEARCH.onlyKeyword);
+  if (!answered && asked.length > LONGEST) notes.push(SEARCH.shortened(LONGEST));
+  const tools = questionBar(view.query, look, restart, notes.join(" "));
   return {
     length: scene.length,
-    tools: questionBar(view, look, (next) => restart({ view: next }), !request.view && asked.length > LONGEST),
+    start: answered ? STEP.words : 0, // the texts are read already: a new question begins here
+    end: view.query ? null : { text: SEARCH.write, run: () => tools.querySelector("input").focus() },
+    tools,
     describe: (step) => story.describe(step),
     extra: (step) => story.extra(step),
+    leads: (step) => step === STEP.answer,
     renew: () => story.renew(),
     enter: (step, snap) => scene.enter(step, snap),
     update: (dt, time) => scene.update(dt, time),
@@ -25,48 +38,55 @@ export async function create({ stage, api, refresh, options, request, restart })
     get settled() {
       return scene.settled;
     },
+    get busy() {
+      return scene.held >= 0;
+    },
     dispose: () => scene.dispose(),
   };
 }
 
 /** The question on the stage; another one can be typed. A failure is told here and the stage
  * keeps what it shows. */
-function questionBar(view, look, show, shortened) {
+function questionBar(question, look, show, about) {
   const form = element("form", "sim-question");
-  const label = element("label", "", SEARCH.asked);
+  const label = element("label", "sim-unseen", SEARCH.asked);
   const input = element("input");
   input.type = "text";
   input.maxLength = LONGEST;
-  input.value = view.query;
+  input.value = question;
   input.autocomplete = "off";
   input.id = "sim-query";
   label.htmlFor = input.id;
   const button = element("button", "button primary", SEARCH.ask);
-  const note = element("p", "sim-note", [view.source === "mine" ? SEARCH.usesMine : SEARCH.usesExample, shortened ? SEARCH.shortened(LONGEST) : ""].join(" "));
+  const note = element("p", "sim-note", about);
   note.setAttribute("role", "status");
-  label.className = "sim-unseen";
   form.append(label, input, button, note);
+  const say = (text, problem = false) => {
+    note.textContent = text;
+    note.classList.toggle("problem", problem);
+  };
+  let waiting = false;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (waiting) return;
     const query = input.value.trim();
-    note.classList.remove("problem");
     if (!query) {
-      note.textContent = SEARCH.empty;
-      note.classList.add("problem");
+      say(SEARCH.empty, true);
       input.focus();
       return;
     }
-    button.disabled = true;
+    waiting = true;
+    say(about);
+    button.setAttribute("aria-disabled", "true"); // `disabled` would throw the focus away
     button.textContent = SEARCH.asking;
     try {
-      show(await look(query));
+      show(query, await look(query));
     } catch (error) {
-      note.textContent = error.said;
-      note.classList.add("problem");
-    } finally {
-      button.disabled = false;
-      button.textContent = SEARCH.ask;
+      say(error.offline ? SHELL.offline(SEARCH.ask) : error.said, true);
     }
+    waiting = false;
+    button.removeAttribute("aria-disabled");
+    button.textContent = SEARCH.ask;
   });
   return form;
 }

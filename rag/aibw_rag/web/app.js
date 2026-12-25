@@ -1,6 +1,15 @@
 "use strict";
 
-const TEXT = {
+// Texts with an invisible joiner where a browser would break a line inside a word: ‘밥’|이라는.
+const glued = (value) => {
+  if (typeof value === "string") return value.replace(/([’”'")%])(?=[가-힣])/g, "$1\u2060").replace(/([가-힣])(?=\()/g, "$1\u2060");
+  if (typeof value === "function") return (...given) => glued(value(...given));
+  if (Array.isArray(value)) return value.map(glued);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, glued(one)]));
+};
+
+const TEXT = glued({
   title: "RAG 실험실",
   skip: "본문으로 바로 가기",
   tabUse: "써 보기",
@@ -11,7 +20,7 @@ const TEXT = {
   helpWhat: [
     "글이 아주 많으면 궁금한 내용이 어디에 적혀 있는지 찾기 어렵습니다. 이 도구는 넣어 준 글을 미리 읽어 둡니다. 그리고 질문을 하면 그 질문과 가장 가까운 부분을 찾아서 보여 줍니다.",
     "도서관에서 사서 선생님이 “그 내용은 이 책 몇 쪽에 있어요” 하고 펼쳐 주는 것과 비슷합니다.",
-    "이렇게 ‘답하기 전에 먼저 찾아보는 방식’을 RAG(래그)라고 부릅니다. 이 도구는 그 가운데 ‘찾아보기’를 합니다.",
+    "이렇게 ‘답하기 전에 먼저 찾아보는 방식’을 RAG(래그)라고 부릅니다. 이 도구는 그 가운데 ‘찾는 일’을 합니다.",
   ],
   helpHowTitle: "쓰는 순서",
   helpHow: [
@@ -49,11 +58,11 @@ const TEXT = {
     `넣을 수 있는 파일: ${kinds}. 파일 하나는 ${size}까지. 한글(.hwp)·워드(.docx) 파일은 내용을 메모장에 붙여 넣어 저장한 뒤 넣어 주세요.`,
   kinds: {
     ".txt": "메모장 글(.txt)",
-    ".md": "마크다운(.md)",
-    ".markdown": "마크다운(.md)",
+    ".pdf": "PDF(.pdf)",
     ".html": "웹 문서(.html)",
     ".htm": "웹 문서(.html)",
-    ".pdf": "PDF(.pdf)",
+    ".md": "마크다운(.md)",
+    ".markdown": "마크다운(.md)",
   },
   tiny: "1KB보다 작음",
   fileCount: (n) => `파일 ${n}개`,
@@ -73,6 +82,7 @@ const TEXT = {
     done ? `파일 ${done}개를 올렸고, ${left}개는 올리지 못했습니다.` : `파일 ${left}개를 올리지 못했습니다.`,
   moreRefused: (n) => `넣지 못한 파일이 ${n}개 더 있습니다.`,
   refused: (name, reason) => (reason.includes(name) ? reason : `${name} — ${reason}`),
+  isPicture: "사진이나 그림은 넣을 수 없습니다. 그 안의 글을 메모장에 적어 저장한 뒤 그 파일을 넣어 주세요.",
   badType: "읽을 수 없는 종류의 파일입니다. 내용을 메모장에 붙여 넣어 저장한 뒤 그 파일을 넣어 주세요.",
   tooBig: (size) => `파일이 너무 큽니다. ${size} 이하만 넣을 수 있습니다.`,
   nextPrepare: "다음: 준비",
@@ -142,6 +152,7 @@ const TEXT = {
   noMatch: "질문에 쓴 낱말이 든 문장을 자료에서 찾지 못했습니다. 자료에 적힌 낱말을 넣어서 다시 물어보세요.",
   seeAnswer: "이 답을 어떻게 찾았는지 입체로 보기 →",
   seeRefused: "왜 찾지 못했는지 입체로 보기 →",
+  seeKeyword: "‘낱말로 찾기’는 어떻게 찾는지 입체로 보기 →", // the picture always shows that method
   evidenceTitle: "찾은 글 조각 (질문과 가까운 순서)",
   evidenceWeak: "그나마 가까운 글 조각 (질문과 맞지 않을 수 있습니다)",
   evidenceWeakShow: "그나마 가까운 글 조각 보기",
@@ -158,7 +169,7 @@ const TEXT = {
   network: "실험실 프로그램과 연결이 끊겼습니다. 프로그램이 꺼졌거나 멈췄습니다. start\u2011lab.bat 파일을 다시 실행한 뒤 ‘다시 시도’를 눌러 주세요.",
   failed: "하려던 일을 마치지 못했습니다. 다시 시도해 주세요.",
   retry: "다시 시도",
-};
+});
 
 const STEPS = ["source", "prepare", "ask"];
 const SCENES = ["search", "learn", "settings"];
@@ -195,7 +206,9 @@ const ui = {
   loadError: "",
   // Where the wizard was scrolled to when the simulation was opened.
   left: null,
+  // The last question asked, here or in the simulation, and the one whose answer is shown here.
   lastQuery: null,
+  answeredQuery: null,
   sim: null,
   simSeq: 0,
   simTry: 0,
@@ -237,7 +250,7 @@ async function api(method, path, body) {
   }
   if (!response.ok || data === null) {
     const { message, code } = (data && data.error) || {};
-    throw new ApiError(message || TEXT.failed, false, code);
+    throw new ApiError(message ? glued(message) : TEXT.failed, false, code);
   }
   return data;
 }
@@ -433,11 +446,14 @@ function applyState(state) {
   if (before && before.source !== state.source) {
     $("upload-list").replaceChildren();
     setText("upload-status", "");
+    ui.lastQuery = null; // it was about the other texts
   }
   if (ui.resultSignature && ui.resultSignature !== signature(state)) clearResult();
   if (!before) {
     route();
     ui.booted = true;
+  } else if (ui.scene && before.revision !== state.revision) {
+    openSim(); // the picture shows the texts and the method as they were
   }
   render();
   clearTimeout(ui.pollTimer);
@@ -565,23 +581,28 @@ async function openSim() {
       simStatus(TEXT.simLoading);
       // A browser may remember a failed import, so another try needs another address. That
       // holds even when the simulation was left before the failure arrived.
-      ui.sim = await import(`/assets/sim/sim.js${ui.simTry ? `?r=${ui.simTry}` : ""}`).catch((error) => {
+      ui.sim = await import(`/assets/sim/sim.js${ui.simTry ? `?r=${ui.simTry}` : ""}`).catch(async (error) => {
         ui.simTry += 1;
+        await api("GET", "/studio/state"); // if the program is off, this says so
         throw error;
       });
       if (seq !== ui.simSeq) return;
     }
     ui.simNote?.remove();
-    await ui.sim.open($("sim"), { scene: ui.scene, query: ui.lastQuery, source: ui.state.source });
+    const { source, revision } = ui.state;
+    const asked = (query) => {
+      ui.lastQuery = query;
+    };
+    await ui.sim.open($("sim"), { scene: ui.scene, query: ui.lastQuery, source, revision, asked });
   } catch (error) {
     if (seq !== ui.simSeq) return;
-    console.error(error);
+    if (!error.offline) console.error(error);
     closeSim();
     // A module that loaded but does not work is fetched afresh as well.
     if (ui.sim) ui.simTry += 1;
     ui.sim = null;
     $("sim").replaceChildren();
-    simStatus(TEXT.simFailed, () => {
+    simStatus(error.offline ? error.message : TEXT.simFailed, () => {
       $("sim").focus();
       openSim();
     });
@@ -849,7 +870,7 @@ function checkFile(file) {
   const { extensions, max_file_bytes: maxBytes } = ui.state.limits;
   const dot = file.name.lastIndexOf(".");
   const extension = dot < 0 ? "" : file.name.slice(dot).toLowerCase();
-  if (!extensions.includes(extension)) return TEXT.badType;
+  if (!extensions.includes(extension)) return file.type.startsWith("image/") ? TEXT.isPicture : TEXT.badType;
   if (file.size > maxBytes) return TEXT.tooBig(humanSize(maxBytes));
   return "";
 }
@@ -962,7 +983,7 @@ async function ask() {
     const result = await api("POST", "/studio/ask", { query, ...shown() });
     ui.asking = false;
     // A result that arrives after the material or method changed is out of date.
-    if (seq === ui.askSeq && asked === signature(ui.state)) showResult(result);
+    if (seq === ui.askSeq && asked === signature(ui.state)) showResult(result, query);
     else showNotice("ask", TEXT.dropped);
     render();
   } catch (error) {
@@ -988,8 +1009,9 @@ function clearResult() {
   $("evidence-list").replaceChildren();
 }
 
-function showResult({ answer, evidence }) {
+function showResult({ answer, evidence }, query) {
   ui.resultSignature = signature(ui.state);
+  ui.answeredQuery = query;
   const found = evidence.length > 0;
   const answered = found && answer !== null && !answer.abstained && Boolean(answer.text);
   // Words of the question that the material never uses, as the server named them.
@@ -1002,7 +1024,7 @@ function showResult({ answer, evidence }) {
   setText("answer-note", answered ? TEXT.answerNote(answer.from) : missing ? missing + TEXT.rephrase : TEXT.noMatch);
   $("answer").hidden = false;
   $("see-answer").hidden = false;
-  $("see-answer").textContent = answered ? TEXT.seeAnswer : TEXT.seeRefused;
+  $("see-answer").textContent = ui.state.method !== "keyword" ? TEXT.seeKeyword : answered ? TEXT.seeAnswer : TEXT.seeRefused;
   $("evidence").hidden = !found;
   // Without a part to show, the passages matched only weakly: do not present them as found,
   // and keep them folded until asked for.
@@ -1162,6 +1184,9 @@ function start() {
   setUpDrop();
 
   $("evidence-toggle").addEventListener("click", () => foldEvidence(!$("evidence-list").hidden));
+  $("see-answer").addEventListener("click", () => {
+    ui.lastQuery = ui.answeredQuery; // something else may have been asked in the simulation since
+  });
   for (const radio of document.querySelectorAll('input[name="source"]')) {
     radio.addEventListener("change", () => {
       ui.confirming = null;

@@ -2,7 +2,7 @@
 // the blocks the real scores of the lab (rag/aibw_rag/sim/search.py).
 import * as THREE from "/assets/vendor/three/three.module.js";
 import { clamp, dispose, stillness } from "/assets/sim/stage.js";
-import { desk, FONT, Glide, HUES, Mover, print, sheet, Strokes, Tags, tint, Wires, woodPicture } from "/assets/sim/kit.js";
+import { desk, FONT, Glide, HUES, Mover, OTHERS, print, sheet, Strokes, Tags, tint, Wires, woodPicture } from "/assets/sim/kit.js";
 import { SEARCH } from "/assets/sim/text.js";
 
 export const STEP = { read: 0, cut: 1, index: 2, words: 3, match: 4, score: 5, pick: 6, answer: 7 };
@@ -12,6 +12,7 @@ const TEXT = [2.75, 3.75];
 const PITCH = [2.65, 3.5]; // from piece to piece
 const FLAT = [-90, 0, 0]; // lying on the desk, readable from the front
 const TALLEST = 2.7; // of the towers of blocks
+const STACKED = 2.6; // seconds until the last block has landed
 const TOWER = [0.68, 0.98]; // where a tower stands on its piece
 const BEST = 5;
 
@@ -28,13 +29,13 @@ export class SearchScene {
     this.card = -1; // the entry of the index the reader looks at
     this.shownCard = -1; // or, until the reader picks one, the one whose turn it is
     this.colors = colorsOf(view.words);
-    this.best = view.pieces.map((piece, i) => [piece, i]).filter(([{ rank, score }]) => rank !== null && score > 0)
-      .sort(([one], [other]) => one.rank - other.rank).slice(0, BEST).map(([, i]) => i);
+    this.best = bestOf(view.pieces);
     this.build();
   }
 
+  /** Without a question the show ends where the question would come. */
   get length() {
-    return Object.keys(STEP).length;
+    return this.view.query ? Object.keys(STEP).length : STEP.words;
   }
 
   /* ---------- building ---------- */
@@ -105,7 +106,7 @@ export class SearchScene {
       };
       const marks = strokes(piece.marks.flatMap(([from, to, word]) =>
         page.boxes(from, to).map((box) => ({ box, color: tint(this.colors[word]) }))));
-      const repeated = strokes(page.boxes(0, piece.repeated).map((box) => ({ box, color: "#d9d3c4" })));
+      const repeated = strokes(page.boxes(...piece.repeated).map((box) => ({ box, color: "#d9d3c4" })));
       const quoted = view.quote?.piece === i ? view.quote.parts.flatMap(([from, to]) => page.boxes(from, to)) : [];
       const quote = strokes(quoted.map((box, line) => ({ box, color: "#ffe066", from: line / quoted.length, till: (line + 1) / quoted.length })));
       const tower = new THREE.Group();
@@ -127,7 +128,7 @@ export class SearchScene {
       const mover = this.#mover(group);
       return Object.assign(mover, {
         paper, marks, repeated, quote, tower, blocks, height,
-        score: this.tags.add("", "score", [0, 0, 0]),
+        score: this.tags.add("", "score", [0, 0, 0], { loose: "above" }),
         rank: this.tags.add("", "rank", [0, 0, 0]),
       });
     });
@@ -215,8 +216,8 @@ export class SearchScene {
     const textDeep = Math.ceil(this.texts.length / this.across) * 4.5;
     const whole = Math.max(wide, 11.5) + 1.6;
     return [
-      { target: [0, 0.6, 0.1], width: Math.max(this.across * 3.25, 9) + 2.2, height: textDeep * 0.8 + 3.4, azimuth: 6, elevation: 48 },
-      { target: [0, 0, 0.5], width: wide + 1.6, height: deep * 0.92 + 1.6, azimuth: 0, elevation: 57 },
+      { target: [0, 0.6, 0.7], width: Math.max(this.across * 3.25, 9) + 2.2, height: textDeep * 0.8 + 3.4, azimuth: 6, elevation: 48 }, // room below for the hint
+      { target: [0, 0, 1], width: wide + 1.6, height: deep * 0.92 + 1.6, azimuth: 0, elevation: 57 },
       { target: [0, 0.4, back * 0.1], width: whole, height: deep * 0.72 + 5.2, azimuth: -10, elevation: 38 },
       { target: [0, 1.6, deep / 2 + 1.2], width: Math.max(this.words.length * 2.5 * (this.words[0]?.size ?? 1) * 1.16, 8) + 0.8, height: 6.4, azimuth: 0, elevation: 16 },
       { target: [0, 0.3, back * 0.06], width: whole, height: deep * 0.86 + 4, azimuth: 0, elevation: 50 },
@@ -279,7 +280,7 @@ export class SearchScene {
       if (step === STEP.words) {
         mover.to([this.wordPlace(w, 1.12), 2, deep / 2 + 1.2], { turn: [-10, 0, 0], size, wait: 0.35, time: 1 });
       } else if (step === STEP.match || step === STEP.score) {
-        mover.to([this.wordPlace(w, 1.12), 1.75, back + 0.3], { turn: [-14, 0, 0], size, wait: step === STEP.match ? w * 0.1 : 0, time: 0.9, lift: 1.2 });
+        mover.to([this.wordPlace(w, 1.12), 1.75, back + 0.3], { turn: [-14, 0, 0], size, wait: step === STEP.match ? this.turnOf(w, 0.1, 1.4) : 0, time: 0.9, lift: 1.2 });
       } else {
         // Before the question is cut, its words stand close together like one strip of paper.
         const before = step < STEP.words;
@@ -298,6 +299,7 @@ export class SearchScene {
 
   hold(i) {
     this.held = this.held === i ? -1 : i;
+    this.stage.resetHand(); // a piece is held up to where the step looks from
     this.#pose();
     this.panel.refresh();
   }
@@ -327,8 +329,14 @@ export class SearchScene {
     return ray.intersectObjects(things, false)[0]?.object.userData ?? null;
   }
 
+  /** When it is the turn of word `w`, in seconds: `each` after the one before, but all of them
+   * within `all`, so that a long question takes no longer than a short one. */
+  turnOf(w, each, all) {
+    return w * Math.min(each, all / this.words.length);
+  }
+
   get settled() {
-    const long = { [STEP.index]: 2.6, [STEP.match]: 3.2, [STEP.score]: 2.4, [STEP.answer]: 3 }[this.step] ?? 1.4;
+    const long = { [STEP.index]: 2.6, [STEP.match]: 3.2, [STEP.score]: STACKED, [STEP.answer]: 3 }[this.step] ?? 1.4;
     return this.clock > long && this.moving.every(({ t }) => t >= 1);
   }
 
@@ -367,7 +375,7 @@ export class SearchScene {
       mover.tower.visible = standing > 0.01;
       mover.tower.scale.setScalar(Math.max(standing, 1e-3));
       for (const { mesh, rest, word } of mover.blocks) {
-        const fallen = step === STEP.score ? clamp((clock - 0.4 - word * 0.32 - (i % 5) * 0.06) / 0.7, 0, 1) : 1;
+        const fallen = step === STEP.score ? clamp((clock - 0.4 - this.turnOf(word, 0.32, 1.25) - (i % 5) * 0.06) / 0.7, 0, 1) : 1;
         mesh.visible = fallen > 0;
         mesh.position.z = rest + (1 - bounce(fallen)) * 3.5 + (1 - fallen) * 0.5;
       }
@@ -389,7 +397,7 @@ export class SearchScene {
     this.lineFade.step(6, dt);
     this.wires.mesh.visible = this.lineFade.now.some((fade) => fade > 0.005);
     this.lines.forEach((line, i) => {
-      const wait = line.card >= 0 ? 0.6 + line.card * 0.07 : 0.7 + line.word * 0.12;
+      const wait = line.card >= 0 ? 0.6 + line.card * 0.07 : 0.7 + this.turnOf(line.word, 0.12, 1.6);
       const grown = clamp((clock - wait) / 0.9, 0, 1);
       const fade = this.lineFade.now[i];
       this.wires.draw(i, line.card === card && card >= 0 ? 0.034 : line.card >= 0 ? 0.013 : 0.024, fade, 0.35, grown);
@@ -429,9 +437,9 @@ export class SearchScene {
     this.pieces.forEach((mover, i) => {
       const { score } = view.pieces[i];
       const spot = this.best.indexOf(i);
-      const shown = held < 0 && score > 0 && ((step === STEP.score && clock > 1.9) || (step === STEP.pick && spot >= 0 && clock > 0.9));
+      const shown = held < 0 && score > 0 && ((step === STEP.score && clock > STACKED - 0.3) || (step === STEP.pick && spot >= 0 && clock > 0.9));
       tags.write(mover.score, SEARCH.points(score));
-      mover.score.position.set(TOWER[0], TOWER[1], mover.height + 0.38);
+      mover.score.position.set(TOWER[0], TOWER[1], mover.height);
       mover.node.localToWorld(mover.score.position);
       tags.show(mover.score, shown);
       const ranked = held < 0 && step === STEP.pick && spot >= 0 && clock > 0.9;
@@ -450,13 +458,20 @@ export class SearchScene {
   }
 }
 
-/** One colour for every word of the question that is found somewhere, grey for the others. */
+/** The pieces that are taken out, best first. */
+export function bestOf(pieces) {
+  return pieces.map((piece, i) => [piece, i]).filter(([{ rank, score }]) => rank !== null && score > 0)
+    .sort(([one], [other]) => one.rank - other.rank).slice(0, BEST).map(([, i]) => i);
+}
+
+/** Grey for a word of the question that is nowhere, a colour of its own for every other one. The
+ * ninth and all after it share one more: a colour used twice would mix up two words. */
 export function colorsOf(words) {
   let next = 0;
   return words.map(({ n_pieces: n }) => {
-    if (!n || next >= HUES.length) return GREY;
+    if (!n) return GREY;
     next += 1;
-    return HUES[next - 1];
+    return HUES[next - 1] ?? OTHERS;
   });
 }
 

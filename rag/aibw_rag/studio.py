@@ -8,8 +8,8 @@
     DELETE /studio/files/{name}        removes the library copy only
     POST   /studio/prepare             parse -> chunk -> embed -> index; optional body as settings
     POST   /studio/ask                 {"query": "...", "source"?: ..., "method"?: ...}
-    POST   /studio/simulate/search     {"query": "..."}   how the answer is found (3.7, scene 1)
-    GET    /studio/simulate/learning   ?seed=7            a small network learning (scene 2)
+    POST   /studio/simulate/search     {"query"?: "..."}  how the answer is found (3.7, scene 1)
+    GET    /studio/simulate/learning                      a small network learning (scene 2)
     GET    /studio/simulate/settings   the same exam under several settings (scene 3)
 
 ``prepare`` and ``ask`` answer 409 ``CHANGED`` when the source or method sent with them is no
@@ -37,10 +37,10 @@ from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from time import perf_counter
+from time import monotonic, perf_counter
 from typing import Any, Literal
 
-from fastapi import APIRouter, FastAPI, Query, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -64,7 +64,7 @@ from .pipeline import (
     scan_sources,
 )
 from .sim.compare import SETTINGS, SIZES, settings_view
-from .sim.learn import DEFAULT_SEED, MAX_SEED, learning_view
+from .sim.learn import learning_view
 from .sim.search import search_view
 from .stages.parse import SUPPORTED_SUFFIXES
 
@@ -154,6 +154,7 @@ _STEP_LABELS = {
 }
 
 _SIMULATE_WAIT = 60.0  # seconds a simulation waits for a run, or a run for a simulation
+_LOOK_AGAIN = 0.02  # seconds between two looks whether it is over
 _MAX_MISSING_WORDS = 5
 _MAX_MISSING_WORD_CHARS = 20
 
@@ -178,6 +179,9 @@ def _shown_answer(answer: Mapping[str, Any]) -> dict[str, Any]:
         "from": sentences[0]["marker"] if sentences else None,
         "missing_words": words,
     }
+
+
+_NO_ANSWER = {"text": "", "abstained": True, "from": None, "missing_words": []}
 
 
 class StudioError(Exception):
@@ -251,7 +255,8 @@ class StudioAskRequest(PrepareRequest):
 
 class SimulateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    query: str = Field(min_length=1, max_length=200)  # what fits on the stage
+    # What fits on the stage. Without a question: only what happens before there is one.
+    query: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 def check_name(raw: str) -> str:
@@ -374,11 +379,11 @@ def _prepare_message(cause: BaseException, files: Sequence[str]) -> str:
         return "준비하는 동안 자료가 바뀌었습니다. '준비하기'를 다시 눌러 주세요."
     if "needs pypdf" in detail:
         which = f"'{name}' 파일을" if name else "PDF 파일을"
-        return f"PDF를 읽는 구성 요소(pypdf)가 설치되어 있지 않습니다. {which} 지워 주세요."
+        return f"PDF를 읽는 구성 요소(pypdf)가 설치되어 있지 않습니다. {which} 빼 주세요."
     if name and "PDF" in detail:
         return (
-            f"'{name}' PDF를 읽지 못했습니다. 암호가 걸렸거나 손상된 파일일 수 있습니다. "
-            "다른 파일로 바꾸거나 지운 뒤 다시 준비해 주세요."
+            f"'{name}' PDF를 읽지 못했습니다. 암호가 걸렸거나 망가진 파일일 수 있습니다. "
+            "'자료' 화면에서 이 파일 옆의 '빼기'를 누른 뒤, 다시 '준비하기'를 눌러 주세요."
         )
     if any(k in detail for k in ("no text found", "produced no chunks", "vocabulary is empty")):
         return (
@@ -389,10 +394,13 @@ def _prepare_message(cause: BaseException, files: Sequence[str]) -> str:
         return "자료가 너무 적습니다. 글을 더 넣거나 '낱말로 찾기'를 골라 주세요."
     if name:
         return (
-            f"'{name}' 파일을 읽지 못했습니다. 파일 내용을 고쳐 다시 올리거나 "
-            "지운 뒤 '준비하기'를 눌러 주세요."
+            f"'{name}' 파일을 읽지 못했습니다. "
+            "'자료' 화면에서 이 파일 옆의 '빼기'를 누른 뒤, 다시 '준비하기'를 눌러 주세요."
         )
-    return "준비하지 못했습니다. 최근에 넣은 파일을 지우고 '준비하기'를 다시 눌러 주세요."
+    return (
+        "준비하지 못했습니다. '자료' 화면에서 최근에 넣은 파일을 빼고, "
+        "다시 '준비하기'를 눌러 주세요."
+    )
 
 
 @dataclass
@@ -424,6 +432,7 @@ class _Studio:
         self._digests_lock = threading.Lock()
         self._compared: tuple[str, dict[str, Any]] | None = None  # the last settings view
         self._simulating = False  # whether the run that holds ``run_lock`` is a simulation's
+        self._door = threading.Lock()  # held for a moment to read or change both together
 
     # -- sources -----------------------------------------------------------------------------
 
@@ -618,7 +627,7 @@ class _Studio:
         files = self.library_files()
         examples = self.example_files()
         opened: _Opened | None = None
-        if self.run_lock.locked() and not self._simulating:
+        if self._preparing():
             status = "busy"
         elif source == "mine" and not files:
             status = "empty"
@@ -650,19 +659,33 @@ class _Studio:
             }
         return state
 
+    def _preparing(self) -> bool:
+        with self._door:
+            return self.run_lock.locked() and not self._simulating
+
+    def _begin(self, simulation: bool) -> bool:
+        """Takes the one-run-at-a-time lock if it is free."""
+        with self._door:
+            begun = self.run_lock.acquire(blocking=False)
+            if begun:
+                self._simulating = simulation
+            return begun
+
     @contextmanager
     def _alone(self, simulation: bool = False) -> Iterator[None]:
         """Holds the one-run-at-a-time lock. While another run goes on this refuses at once. Only
         a simulation waits and is waited for: opening its page starts it, not a button."""
-        wait = _SIMULATE_WAIT if simulation or self._simulating else 0
-        if not self.run_lock.acquire(timeout=wait):
-            raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
-        self._simulating = simulation
+        until = monotonic() + _SIMULATE_WAIT
+        while not self._begin(simulation):
+            if monotonic() >= until or (self._preparing() and not simulation):
+                raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
+            time.sleep(_LOOK_AGAIN)
         try:
             yield
         finally:
-            self._simulating = False
-            self.run_lock.release()
+            with self._door:
+                self._simulating = False
+                self.run_lock.release()
 
     def _build(self, source: str, method: str) -> tuple[PipelineRun, _Opened]:
         """Reads, cuts and indexes the material. The caller holds the run lock."""
@@ -759,9 +782,9 @@ class _Studio:
     def simulate_search(self, request: SimulateRequest) -> dict[str, Any]:
         """How the keyword method answers a question about the selected material, step by step.
         Prepares it when needed; without files of one's own the example texts are used."""
-        if not request.query.strip():
+        if request.query is not None and not request.query.strip():
             raise StudioError(422, "INVALID_REQUEST", "질문을 입력해 주세요.")
-        source, _ = self.settings()
+        source, method = self.settings()
         if source == "mine" and not self.library_files() and self.example_files():
             source = "example"
         opened = self.open(source, "keyword")
@@ -769,7 +792,11 @@ class _Studio:
             with self._alone(simulation=True):
                 opened = self.open(source, "keyword") or self._build(source, "keyword")[1]
         try:
-            trace = opened.session.ask(request.query, log=False)
+            trace = (
+                {"query": "", "retrieved": [], "answer": None}
+                if request.query is None
+                else opened.session.ask(request.query, log=False)
+            )
             view = search_view(opened.session, trace)
         except (RagError, OSError) as exc:
             _log.warning("studio: simulation failed: %s", exc)
@@ -777,7 +804,9 @@ class _Studio:
                 409, "SIMULATE_FAILED", "장면을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요."
             ) from exc
         answer = trace["answer"]
-        return {"source": source, "answer": answer and _shown_answer(answer), **view}
+        shown = _NO_ANSWER if answer is None else _shown_answer(answer)
+        # The scene always shows the keyword method; with another one chosen it has to say so.
+        return {"source": source, "method": method, "answer": shown, **view}
 
     def simulate_settings(self) -> dict[str, Any]:
         """The exam on the example texts under every setting of ``compare.SETTINGS``."""
@@ -1046,10 +1075,8 @@ def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path 
         return studio.simulate_search(body)
 
     @router.get("/studio/simulate/learning")
-    def simulate_learning(
-        seed: int = Query(default=DEFAULT_SEED, ge=0, le=MAX_SEED),
-    ) -> dict[str, Any]:
-        return learning_view(seed)
+    def simulate_learning() -> dict[str, Any]:
+        return learning_view()
 
     @router.get("/studio/simulate/settings")
     def simulate_settings() -> dict[str, Any]:

@@ -14,7 +14,7 @@ const APART = 6.4;
 const RAISED = [4.9, 6.5];
 const RACK = -4.3;
 const LAMPS_IN_ROW = 5;
-const SHEET_LETTERS = 13; // letters that one sheet of a stack stands for
+export const SHEET_LETTERS = 13; // letters that one sheet of a stack stands for
 const FIRST = "#0aac23";
 const IN_FIVE = "#fbb315";
 
@@ -30,6 +30,12 @@ function layout(n) {
   return best;
 }
 
+/** Where the right sentences stand in a piece: [from, to] of every one that is in it. */
+export const spotsOf = (body, quotes) => quotes.flatMap((quote) => {
+  const at = body.indexOf(quote);
+  return at < 0 ? [] : [[at, at + quote.length]];
+}).sort(([one], [other]) => one - other);
+
 export class SettingsScene {
   constructor(stage, view, panel) {
     this.stage = stage;
@@ -41,7 +47,8 @@ export class SettingsScene {
     this.step = -1;
     this.clock = 0;
     this.held = -1;
-    this.question = this.#telling();
+    this.opening = this.#telling();
+    this.question = this.opening;
     this.picked = false; // whether the reader pressed a lamp in this step
     this.build();
   }
@@ -208,7 +215,7 @@ export class SettingsScene {
       this.moving.splice(this.moving.indexOf(one), 1);
       dispose(one.node);
     }
-    const { quote } = this.view.questions[this.question];
+    const { quotes } = this.view.questions[this.question];
     this.raised = this.bySize.map(({ size, results }, t) => {
       const { first } = results[this.question];
       const body = this.view.pieces[size][first]?.body ?? SETTINGS.nothing;
@@ -216,8 +223,7 @@ export class SettingsScene {
       const group = new THREE.Group();
       const paper = sheet(page, ...RAISED);
       paper.userData.raised = t;
-      const at = body.indexOf(quote);
-      const boxes = at < 0 ? [] : page.boxes(at, at + quote.length);
+      const boxes = spotsOf(body, quotes).flatMap(([from, to]) => page.boxes(from, to));
       const quoted = new Strokes(boxes.map((box, line) => ({ box, color: "#ffe066", from: line / boxes.length, till: (line + 1) / boxes.length })), page, ...RAISED, 0.016);
       group.add(paper, quoted.mesh);
       this.root.add(group);
@@ -262,7 +268,7 @@ export class SettingsScene {
 
   #pose() {
     const { step, view } = this;
-    const { quote } = view.questions[this.question];
+    const { quotes } = view.questions[this.question];
     SIZES.forEach((size, t) => {
       const same = step === STEP.methods && t !== 1;
       const out = step === STEP.ask ? this.raised[t].first : -1;
@@ -273,7 +279,7 @@ export class SettingsScene {
       this.same[t].forEach((mover, i) => {
         mover.to(mover.home, { turn: [-90, 0, mover.lean], size: same ? 1 : 0, wait: same ? 0.3 + i * 0.04 : 0, time: 0.5, lift: same ? 1 : 0 });
       });
-      const right = step === STEP.ask ? view.pieces[size].flatMap(({ body }, i) => (body.includes(quote) && i !== out ? [i] : [])) : [];
+      const right = step === STEP.ask ? view.pieces[size].flatMap(({ body }, i) => (spotsOf(body, quotes).length && i !== out ? [i] : [])) : [];
       this.pins[t].forEach((pin, k) => {
         const spot = right[k] === undefined ? [this.trayX(t), 0.1, 0] : this.cards[t][right[k]].home;
         pin.to(spot, { size: right[k] === undefined ? 0 : 1, wait: right[k] === undefined ? 0 : 1, time: 0.5 });
@@ -306,6 +312,7 @@ export class SettingsScene {
 
   hold(t) {
     this.held = this.held === t ? -1 : t;
+    this.stage.resetHand(); // a piece is held up to where the step looks from
     this.#pose();
     this.panel.refresh();
   }

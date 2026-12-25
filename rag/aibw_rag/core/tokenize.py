@@ -32,6 +32,7 @@ from .errors import ConfigError
 _CJK = "\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff"
 _MIXED = re.compile(rf"(?P<cjk>[{_CJK}]+)|(?P<word>[^\W_{_CJK}]+)")
 _WORD = re.compile(r"[^\W_]+")
+_UNBROKEN = re.compile(r"\S+")
 # A character with what combines with it: marks above or below, or the letters of one syllable.
 _CLUSTER = re.compile(
     r"[\u1100-\u115f\ua960-\ua97f]+[\u1160-\u11a7\ud7b0-\ud7c6]*[\u11a8-\u11ff\ud7cb-\ud7fb]*"
@@ -125,8 +126,16 @@ class Tokenizer:
 
     def spans(self, text: str) -> list[tuple[str, int, int]]:
         """The tokens of :meth:`tokenize`, in the same order, each with the part of ``text`` it
-        was cut from. Empty in the rare case that normalizing the text piece by piece differs
-        from normalizing it whole, so a position is never wrong."""
+        was cut from. A word (up to the next space) is left out in the rare case that
+        normalizing it piece by piece differs from normalizing it whole ("ㅠㅅㅠ", whose last
+        two letters would become one syllable), so a position is never wrong."""
+        return [
+            (token, word.start() + start, word.start() + end)
+            for word in _UNBROKEN.finditer(text)
+            for token, start, end in self._spans_of(word.group())
+        ]
+
+    def _spans_of(self, text: str) -> list[tuple[str, int, int]]:
         clusters = list(_CLUSTER.finditer(text))
         pieces = [normalize_text(m.group(), lowercase=self._lower) for m in clusters]
         joined = "".join(pieces)

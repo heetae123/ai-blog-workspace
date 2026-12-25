@@ -12,6 +12,8 @@ export async function create({ stage, api, refresh }) {
     renew: () => story.renew(),
     enter: (step, snap) => scene.enter(step, snap),
     update: (dt, time) => scene.update(dt, time),
+    tap: (ray) => scene.tap(ray),
+    over: (ray) => scene.over(ray),
     get settled() {
       return scene.settled;
     },

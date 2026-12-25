@@ -2,7 +2,7 @@
 import { element } from "/assets/sim/kit.js";
 import { bars, legend, pressable, table } from "/assets/sim/panel.js";
 import { SETTINGS } from "/assets/sim/text.js";
-import { SIZES, STEP } from "/assets/sim/settings.js";
+import { SHEET_LETTERS, SIZES, spotsOf, STEP } from "/assets/sim/settings.js";
 
 export class SettingsStory {
   constructor(view, scene, picture) {
@@ -12,8 +12,10 @@ export class SettingsStory {
     this.renew = () => {};
     const facts = ({ right, in_five: inFive, read }) => ({ right, inFive, read });
     this.facts = {
+      picture,
       texts: view.texts.length,
       questions: view.questions.length,
+      sheet: SHEET_LETTERS,
       pieces: SIZES.map((size) => view.pieces[size].length),
       sizes: scene.bySize.map(facts),
       methods: scene.byMethod.map(facts),
@@ -29,9 +31,9 @@ export class SettingsStory {
    * lost if that explains why it did not. */
   #asked() {
     const { scene, view } = this;
-    const { text, quote } = view.questions[scene.question];
+    const { text, quotes } = view.questions[scene.question];
     const ranks = scene.bySize.map(({ results }) => results[scene.question].rank);
-    const holding = (size) => view.pieces[size].filter(({ body }) => body.includes(quote)).map(({ body }) => body);
+    const holding = (size) => view.pieces[size].filter(({ body }) => spotsOf(body, quotes).length).map(({ body }) => body);
     let lost = "";
     if (ranks[0] !== 1 && ranks[1] === 1) {
       const [small, medium] = [holding("small"), holding("medium")];
@@ -42,7 +44,7 @@ export class SettingsStory {
         }
       }
     }
-    return { question: text, ranks, lost };
+    return { question: text, ranks, lost, opening: scene.question === scene.opening };
   }
 
   extra(step) {
@@ -125,14 +127,18 @@ export class SettingsStory {
     return box;
   }
 
-  /** The piece a setting puts first, with the sentence that holds the answer marked. */
+  /** The piece a setting puts first, with the sentences that hold an answer marked. */
   #quoted({ size, results }) {
     const { first } = results[this.scene.question];
-    const { quote } = this.view.questions[this.scene.question];
+    const { quotes } = this.view.questions[this.scene.question];
     const body = this.view.pieces[size][first]?.body ?? SETTINGS.nothing;
-    const at = body.indexOf(quote);
-    if (at < 0) return [body];
-    return [body.slice(0, at), element("mark", "", quote), body.slice(at + quote.length)];
+    const parts = [];
+    let done = 0;
+    for (const [from, to] of spotsOf(body, quotes)) {
+      parts.push(body.slice(done, from), element("mark", "", body.slice(from, to)));
+      done = to;
+    }
+    return [...parts, body.slice(done)];
   }
 
   /** What the lamps mean, and the question of the lamp that was pressed. */

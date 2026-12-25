@@ -87,8 +87,7 @@ HIDDEN = 12
 RATE = 0.1
 ROUNDS = 60  # times the whole practice is repeated
 START_SCALE = 0.3
-DEFAULT_SEED = 7
-MAX_SEED = 9999
+DEFAULT_SEED = 7  # of the network on the screen; others learn as well (tests/test_sim.py)
 #: The state is kept after so many problems of the first round, and after so many rounds.
 _KEPT_PROBLEMS = (0, 1, 10, 25, 50, 75)
 _KEPT_ROUNDS = (1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 26, 34, 45, ROUNDS)

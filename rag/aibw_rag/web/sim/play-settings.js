@@ -17,6 +17,9 @@ export async function create({ stage, api, refresh }) {
     get settled() {
       return scene.settled;
     },
+    get busy() {
+      return scene.held >= 0;
+    },
     dispose: () => scene.dispose(),
   };
 }

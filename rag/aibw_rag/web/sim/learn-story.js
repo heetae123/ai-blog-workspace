@@ -18,6 +18,7 @@ export class LearnStory {
     const alike = words.map((word, w) => [word, words[mostAlike(view.likeness, w)]]);
     const wrong = alike.find(([word, other]) => word.group !== other.group);
     this.facts = {
+      picture,
       words: words.length,
       cells,
       wires: count(words.length * cells * 2),
@@ -45,7 +46,8 @@ export class LearnStory {
   }
 
   describe(step) {
-    return LEARN.steps[step](this.facts);
+    const { title, lines } = LEARN.steps[step](this.facts);
+    return { title, lines: lines.filter(Boolean) };
   }
 
   extra(step) {
@@ -54,7 +56,7 @@ export class LearnStory {
       [STEP.meet]: () => this.#wireLegend(),
       [STEP.problem]: () => element("p", "sim-problem", this.facts.problem),
       [STEP.signal]: () => this.#wireLegend(),
-      [STEP.guess]: () => this.#guesses(0),
+      [STEP.guess]: () => this.#noted(this.#guesses(0), LEARN.brighter),
       [STEP.correct]: () => this.#correction(),
       [STEP.train]: () => this.#training(),
       [STEP.ask]: () => this.#asking(),
@@ -65,6 +67,7 @@ export class LearnStory {
   }
 
   #wireLegend() {
+    if (!this.picture) return null;
     return legend([["strong", LEARN.legendStrong], ["weak", LEARN.legendWeak], ["thick", LEARN.legendThick]]);
   }
 
@@ -75,6 +78,14 @@ export class LearnStory {
     return bars(rows.map(({ word, chance }, i) => ({
       name: this.view.words[word].text, part: chance, value: percent(chance), on: i === 0, mark: word === answer ? LEARN.rightAnswer : "",
     })));
+  }
+
+  /** `node` with what it does not say itself; about the picture only where there is one. */
+  #noted(node, text) {
+    const box = element("div");
+    box.append(node);
+    if (this.picture) box.append(element("p", "sim-note", text));
+    return box;
   }
 
   #guesses(moment) {
@@ -116,7 +127,7 @@ export class LearnStory {
     slider.setAttribute("aria-label", LEARN.slider);
     slider.addEventListener("input", () => scene.hold(Number(slider.value) / (history.length - 1)));
     const again = pressable("button secondary", LEARN.replay, () => scene.replay());
-    box.append(figures, graph.node, slider, again);
+    box.append(figures, element("p", "sim-note", LEARN.counted), graph.node, slider, again);
     this.renew = () => {
       const moment = Math.floor(scene.moment + 1e-6);
       const now = history[moment];
@@ -178,8 +189,10 @@ export class LearnStory {
       row.append(dot, element("span", "", name));
       return row;
     }));
-    box.append(choice, groups, legend([["alike", LEARN.legendAlike]]), element("p", "sim-note", LEARN.flattened(this.view.cells)));
+    const closer = element("p", "sim-note", LEARN.closer);
+    box.append(choice, closer, groups, legend([["alike", LEARN.legendAlike]]), element("p", "sim-note", LEARN.flattened(this.view.cells, this.view.places_share)));
     this.renew = () => {
+      closer.hidden = scene.mapAt !== 0;
       for (const [one, at] of buttons) one.setAttribute("aria-pressed", String(scene.mapAt === at));
     };
     this.renew();

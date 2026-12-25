@@ -21,9 +21,11 @@ export function canDraw() {
 
 export class Stage {
   /** Without `picture` (no 3D on this computer) everything runs the same but nothing is drawn:
-   * the steps, texts and numbers beside the stage need no picture. */
-  constructor(host, picture = true) {
+   * the steps, texts and numbers beside the stage need no picture. `onLost(lost)` is called when
+   * the graphics card gives the picture up (it was reset, say) and when it is back. */
+  constructor(host, picture = true, onLost = () => {}) {
     this.host = host;
+    this.onLost = onLost;
     this.width = 1;
     this.height = 1;
     this.scene = new THREE.Scene();
@@ -63,6 +65,11 @@ export class Stage {
     this.scene.background = backdrop();
     this.scene.environment = softboxes(renderer);
     this.scene.environmentIntensity = 0.5;
+    renderer.domElement.addEventListener("webglcontextlost", () => this.onLost(true));
+    renderer.domElement.addEventListener("webglcontextrestored", () => {
+      this.scene.environment = softboxes(renderer); // the only picture that three.js cannot send again
+      this.onLost(false);
+    });
   }
 
   /** Move the camera so that `width` x `height` around `target` is in the picture. */
@@ -125,7 +132,7 @@ export class Stage {
   /** Send everything in the scene to the graphics card now, a little at a time, so that nothing
    * stutters when it first comes into view. */
   async warm() {
-    if (!this.renderer) return;
+    if (!this.renderer || this.renderer.getContext().isContextLost()) return;
     const pictures = new Set();
     this.scene.traverse(({ material }) => {
       for (const one of [material].flat()) if (one?.map) pictures.add(one.map);
@@ -237,7 +244,7 @@ export class Stage {
       if (fingers.size === 0) canvas.classList.remove("held");
     };
     canvas.addEventListener("pointerup", (event) => {
-      if (fingers.size === 1 && travelled < 6) this.play?.tap?.(this.#ray(event));
+      if (fingers.size === 1 && travelled < 6 && event.button === 0) this.play?.tap?.(this.#ray(event));
       release(event);
     });
     canvas.addEventListener("pointerleave", () => {
@@ -309,7 +316,7 @@ export function dispose(root) {
       for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
       material.dispose();
     }
-    if (node.isInstancedMesh) node.dispose();
+    if (node.isInstancedMesh || node.isLight) node.dispose(); // a light has the picture of its shadows
   });
   root.removeFromParent();
 }

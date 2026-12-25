@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import random
+import shutil
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from .test_studio import ask, make_client, put, refused, state
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 EASY = EXAMPLES / "easy"
 EXAM = EXAMPLES / "eval" / "qa-easy.jsonl"
+GUIDE = EXAMPLES.parent / "GUIDE.md"
 FIRST_QUESTION = "도서관은 몇 시에 닫아?"  # what the screen shows before anybody has asked
 # The questions offered on the screen, with words that a right answer has.
 ANSWERED = {
@@ -126,8 +128,15 @@ def test_what_the_screen_says_about_the_shipped_network() -> None:
     before, once, after = chances(0), chances(1), chances(-1)
     assert before.argmax() != answer  # "처음에는 아무렇게나 답합니다"
     assert before[answer] < once[answer] < after[answer]  # "맞는 답은 더 밝아지고"
-    assert once[before.argmax()] < before[before.argmax()]  # "틀린 답은 더 어두워지게"
     assert after[answer] > 0.9
+
+    # Where the words stand on the map: the axes are those of the network after the training.
+    last = np.array(view["history"][-1]["a"])
+    u, s, _ = np.linalg.svd(last - last.mean(axis=0), full_matrices=False)
+    on_axes = np.abs(u * s)[:, :3]
+    places = np.abs(np.array(view["history"][-1]["places"]))
+    assert np.allclose(places, on_axes / on_axes.max(), atol=2e-3)
+    assert view["places_share"] == pytest.approx((s[:3] ** 2).sum() / (s**2).sum(), abs=1e-3)
 
     alike = np.array(view["likeness"]) - 3 * np.eye(len(words))
     nearest = alike.argmax(axis=1)
@@ -135,14 +144,21 @@ def test_what_the_screen_says_about_the_shipped_network() -> None:
     assert odd == [("잔다", "기차")]  # the mistake the screen points out
 
 
-def test_words_and_seeds_of_the_network(easy: TestClient) -> None:
-    default = easy.get("/studio/simulate/learning").json()
-    assert default == json.loads(json.dumps(learn.learning_view(learn.DEFAULT_SEED)))
-    assert easy.get("/studio/simulate/learning?seed=8").json() != default
-    for bad in ("-1", str(learn.MAX_SEED + 1), "x", ""):
-        refused(easy.get(f"/studio/simulate/learning?seed={bad}"), 422, "INVALID_REQUEST")
-    practised = {tuple(sorted(s)) for s in learn.PRACTICE}
-    assert not practised & {tuple(sorted(s)) for s in learn.NEW}  # new ones really are new
+def test_the_problems_of_the_network(easy: TestClient) -> None:
+    view = easy.get("/studio/simulate/learning").json()
+    assert view == json.loads(json.dumps(learn.learning_view(learn.DEFAULT_SEED)))
+    # The new ones really are new, in whatever order their words come, and no sentence is there
+    # twice, which would count its problems twice.
+    practised = [frozenset(sentence) for sentence in learn.PRACTICE]
+    new = [frozenset(sentence) for sentence in learn.NEW]
+    assert len(set(practised)) == len(practised) == len(view["problems"]) / 3
+    assert not set(practised) & set(new)
+    # Every count belongs to the moment it stands at.
+    for (solved, net), moment in zip(learn.train(learn.DEFAULT_SEED), view["history"], strict=True):
+        assert moment["solved"] == solved
+        assert moment["right"] == learn.solved(net, learn.problems(learn.PRACTICE))
+        assert moment["right_new"] == learn.solved(net, learn.new_problems())
+    assert view["history"][0]["right_new"] < view["history"][-1]["right_new"]
 
 
 # -- scene "답을 찾는 과정" ----------------------------------------
@@ -152,6 +168,7 @@ def test_words_and_seeds_of_the_network(easy: TestClient) -> None:
     "query", [*ANSWERED, NOT_IN_THE_TEXTS, "콩이 밥은 언제 줘요?", "ㅋㅋㅋ", "???"]
 )
 def test_the_blocks_are_the_scores_of_the_search(easy: TestClient, query: str) -> None:
+    tokenizer = Tokenizer()
     view = simulate(easy, query)
     assert view["n_texts"] == 8 and view["n_pieces"] == len(view["pieces"]) == 16
     for piece in view["pieces"]:
@@ -162,8 +179,12 @@ def test_the_blocks_are_the_scores_of_the_search(easy: TestClient, query: str) -
     assert [p["rank"] for p in ranked] == list(range(1, len(ranked) + 1))
     assert ranked == sorted(ranked, key=lambda p: -p["score"])
     assert view["n_matched"] == len(ranked)
+    # Counted from the texts, not from the scores: a word is in a piece if they share a letter-cut.
+    cuts = [set(tokenizer.tokenize(piece["body"])) for piece in view["pieces"]]
     for w, word in enumerate(view["words"]):
-        assert word["n_pieces"] == sum(p["parts"][w] > 0 for p in view["pieces"])
+        holding = [bool(cut & set(word["cut"])) for cut in cuts]
+        assert word["n_pieces"] == sum(holding)
+        assert [p["parts"][w] > 0 for p in view["pieces"]] == holding
 
 
 def test_the_scores_are_those_of_a_normal_question(exams: dict[tuple[str, str], Exam]) -> None:
@@ -189,10 +210,11 @@ def test_the_sheets_carry_the_texts_as_they_are(easy: TestClient) -> None:
         assert "".join(piece["body"].split()) in "".join(texts[name].split())
         if before is not None and before["text"] == piece["text"]:
             assert piece["number"] == before["number"] + 1
-            repeated = piece["body"][: piece["repeated"]]
+            repeated = piece["body"][slice(*piece["repeated"])]
             assert repeated and before["body"].endswith(repeated.rstrip())
         else:
-            assert piece["number"] == 1 and piece["repeated"] == 0
+            assert piece["number"] == 1 and piece["repeated"] == [0, 0]
+        assert not piece["titled"]  # these texts have no headings
         before = piece
 
 
@@ -207,6 +229,33 @@ def test_the_marker_only_touches_what_the_question_shares(easy: TestClient) -> N
             found = set(tokenizer.tokenize(piece["body"][start:end]))
             assert found & set(view["words"][w]["cut"]), piece["body"][start:end]
         assert {w for *_, w in piece["marks"]} == {w for w, p in enumerate(piece["parts"]) if p > 0}
+
+
+def test_letters_two_words_share_belong_to_the_first(easy: TestClient) -> None:
+    view = simulate(easy, "소풍 소풍은 언제 가?")
+    first, second = view["words"][0], view["words"][1]
+    assert set(first["cut"]) < set(second["cut"])
+    touched = {w for piece in view["pieces"] for *_, w in piece["marks"]}
+    marked = {
+        piece["body"][start:end]
+        for piece in view["pieces"]
+        for start, end, w in piece["marks"]
+        if w == 0
+    }
+    assert 0 in touched and "소풍" in marked
+    for piece in view["pieces"]:
+        for start, end, w in piece["marks"]:
+            assert w != 1 or not piece["body"][start:end].startswith("소풍")
+
+
+def test_looking_leaves_no_trace(mini: Mini) -> None:
+    """The history is for questions somebody asked, not for every look at a picture."""
+    with make_client(mini, EASY) as client:
+        simulate(client, FIRST_QUESTION)
+        client.get("/studio/simulate/settings")
+        assert Lab(mini.data_dir).registry.list_queries() == []
+        assert ask(client, FIRST_QUESTION).status_code == 200
+        assert len(Lab(mini.data_dir).registry.list_queries()) == 1
 
 
 def test_the_cards_lead_to_the_pieces_with_their_letters(easy: TestClient) -> None:
@@ -251,22 +300,29 @@ def test_positions_belong_to_the_tokens() -> None:
         "각",
         "e\u0301clair 카페",
         "a\u200bb 도서관은\n\n도서관",
+        "소풍이 취소됐다 ㅠㅅㅠ 그래서 영화를 봤다",
+        "🐶🐶 두부는 밥을 🍚 먹는다",
     ]
     pick = random.Random(5)
     letters = "가나다 도서관은abC1２ㅋ.\n①é\u0301각-_"
     texts += ["".join(pick.choices(letters, k=30)) for _ in range(300)]
-    empty = 0
     for text in texts:
         spans = tokenizer.spans(text)
-        if not spans and tokenizer.tokenize(text):
-            empty += 1  # allowed: no places rather than wrong ones
-            continue
-        assert [token for token, *_ in spans] == tokenizer.tokenize(text), repr(text)
+        # A word whose letters change places when they are put in order has no places rather than
+        # wrong ones; nothing else is left out.
+        expected = [
+            token
+            for word in text.split()
+            if len(tokenizer.spans(word)) == len(tokenizer.tokenize(word))
+            for token in tokenizer.tokenize(word)
+        ]
+        assert [token for token, *_ in spans] == expected, repr(text)
         for token, start, end in spans:
-            assert token in "".join(tokenizer.tokenize(text[start:end])) or start < end
-    assert empty < len(texts) / 4 and all(
-        tokenizer.spans(p.read_text("utf-8")) for p in EASY.iterdir()
-    )
+            assert token in tokenizer.tokenize(text[start:end]), (token, repr(text[start:end]))
+            assert not text[start].isspace() and not text[end - 1].isspace()
+    whole = [p.read_text(encoding="utf-8") for p in EASY.iterdir()]
+    for text in [*whole, "소풍이 취소됐다 ㅠㅅㅠ 그래서 영화를 봤다", "🐶🐶 두부는 밥을 🍚 먹는다"]:
+        assert len(tokenizer.spans(text)) >= len(tokenizer.tokenize(text)) - 3, text
 
 
 def test_a_long_library_is_drawn_in_part_but_counted_whole(mini: Mini) -> None:
@@ -350,33 +406,116 @@ def test_what_the_screen_says_about_the_settings(easy: TestClient) -> None:
     assert len({row["right"] for (size, _), row in rows.items() if size == "medium"}) == 1
     # The question the scene opens with: the small piece with the answer lost the word for it.
     q = next(
-        i for i, one in enumerate(view["questions"]) if one["text"] == "떡볶이를 덜 맵게 하려면?"
+        i
+        for i, one in enumerate(view["questions"])
+        if one["text"] == "떡볶이 양념은 어떻게 만들어?"
     )
-    assert [row["results"][q]["rank"] for row in (small, medium, whole)] == [None, 1, 1]
-    quote = view["questions"][q]["quote"]
+    assert [row["results"][q]["rank"] for row in (small, medium, whole)] == [3, 1, 1]
+    (quote,) = view["questions"][q]["quotes"]
     holding = [p["body"] for p in view["pieces"]["small"] if quote in p["body"]]
     assert holding and not any("떡볶이" in body for body in holding)
     for row in rows.values():
+        read = []
         for question, result in zip(view["questions"], row["results"], strict=True):
             first = view["pieces"][row["size"]][result["first"]]["body"]
-            assert (result["rank"] == 1) == (question["quote"] in first)
+            read.append(len(first))
+            assert (result["rank"] == 1) == any(quote in first for quote in question["quotes"])
+        assert row["read"] == round(sum(read) / len(read))  # of the piece that came first
+
+
+def test_the_exam_is_fair() -> None:
+    """Every sentence of the key is in its text word for word, and stands in no other text."""
+    texts = {p.name: p.read_text(encoding="utf-8") for p in EASY.iterdir()}
+    items = load_eval_items(EXAM)
+    assert len({item.query for item in items}) == len(items) == 20
+    asked = {spec.source_path for item in items for spec in item.evidence}
+    assert asked == set(texts)  # about every one of the texts
+    for item in items:
+        assert item.answerable and item.evidence
+        # Several sentences are several right answers to one question, not several to find.
+        assert len({spec.group for spec in item.evidence}) == 1
+        for spec in item.evidence:
+            holding = [name for name, text in texts.items() if spec.quote in text]
+            assert holding == [spec.source_path]
+
+
+def test_the_comparison_is_made_anew_when_something_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, exam = tmp_path / "easy", tmp_path / "eval" / "qa-easy.jsonl"
+    shutil.copytree(EASY, folder)
+    exam.parent.mkdir()
+    shutil.copyfile(EXAM, exam)
+    counted: list[int] = []
+    real = studio.settings_view
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        counted.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(studio, "settings_view", counting)
+    with TestClient(create_app(tmp_path / "var", tmp_path / "x", folder), base_url=LOCAL) as client:
+
+        def compared() -> dict[str, Any]:
+            response = client.get("/studio/simulate/settings")
+            assert response.status_code == 200, response.text
+            view: dict[str, Any] = response.json()
+            return view
+
+        first = compared()
+        assert compared() == first and len(counted) == 1  # kept, because nothing changed
+        lines = exam.read_text(encoding="utf-8").splitlines()
+        exam.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+        shorter = compared()
+        assert len(shorter["questions"]) == len(first["questions"]) - 1 and len(counted) == 2
+        with min(folder.iterdir()).open("a", encoding="utf-8") as text:
+            text.write("\n\n덧붙인 문장입니다.\n")
+        longer = compared()
+        assert len(counted) == 3
+        assert any("덧붙인 문장입니다." in p["body"] for p in longer["pieces"]["whole"])
+
+
+def in_the_guide(beginning: str) -> list[str]:
+    """The other cells of the first table row of GUIDE.md that begins like this."""
+    lines = GUIDE.read_text(encoding="utf-8").replace("**", "").splitlines()
+    row = next(line for line in lines if line.startswith(f"| {beginning}"))
+    return [cell.strip() for cell in row.strip("| ").split("|")][1:]
+
+
+def test_the_table_of_the_guide(easy: TestClient) -> None:
+    """GUIDE.md chapter 7 tells why nobody has to choose a setting."""
+    view = easy.get("/studio/simulate/settings").json()
+    for size, name in (("small", "작게 (100자"), ("medium", "보통 (400자"), ("whole", "통째로 (")):
+        (row,) = [r for r in view["settings"] if (r["size"], r["method"]) == (size, "keyword")]
+        assert in_the_guide(name) == [
+            str(len(view["pieces"][size])),
+            f"20개 중 {row['right']}개",
+            f"20개 중 {row['in_five']}개",
+            f"{row['read']}자",
+        ]
 
 
 def test_the_easy_report_card_of_the_guide(easy: TestClient) -> None:
     """GUIDE.md chapter 11: how often the blue box shows the answer, and where it is otherwise."""
     assert easy.post("/studio/prepare", json={}).status_code == 200
     right, elsewhere = 0, {}
-    for line in EXAM.read_text(encoding="utf-8").splitlines():
-        question = json.loads(line)
-        quote = question["evidence"][0]["quote"]
-        shown = easy.post("/studio/ask", json={"query": question["query"]}).json()
-        if quote in shown["answer"]["text"]:
+    for item in load_eval_items(EXAM):
+        quotes = [spec.quote for spec in item.evidence]
+        shown = easy.post("/studio/ask", json={"query": item.query}).json()
+        if any(quote in shown["answer"]["text"] for quote in quotes):
             right += 1
         else:
-            elsewhere[question["query"]] = next(
-                piece["rank"] for piece in shown["evidence"] if quote in piece["text"]
+            elsewhere[item.query] = next(
+                piece["rank"]
+                for piece in shown["evidence"]
+                if any(quote in piece["text"] for quote in quotes)
             )
-    assert (right, len(elsewhere)) == (13, 7)
+    assert (right, len(elsewhere)) == (14, 6)
+    assert in_the_guide("파란 칸에 바로 답이 되는 문장이 나옴") == [f"20개 중 {right}개"]
+    settings = easy.get("/studio/simulate/settings").json()["settings"]
+    (usual,) = [row for row in settings if (row["size"], row["method"]) == ("medium", "keyword")]
+    assert in_the_guide("1번 조각에 답이 있음") == [f"20개 중 {usual['right']}개"]
+    assert in_the_guide("화면의 조각 5개 안에 답이 있음") == [f"20개 중 {usual['in_five']}개"]
     assert set(elsewhere.values()) == {1, 2}  # "답은 모두 오른쪽 1번이나 2번 조각에"
     assert elsewhere["도서관은 무슨 요일에 쉬어?"] == 1  # the guide sends the reader to look
 
@@ -422,10 +561,27 @@ def test_the_first_look_needs_no_preparation(mini: Mini) -> None:
 
 
 @pytest.mark.parametrize(
-    "body", [{}, {"query": ""}, {"query": "  "}, {"query": "가" * 201}, {"query": "가", "top_k": 3}]
+    "body",
+    [
+        {"query": ""},
+        {"query": "  "},
+        {"query": 3},
+        {"query": "가" * 201},
+        {"query": "가", "top_k": 3},
+    ],
 )
 def test_bad_simulation_requests(easy: TestClient, body: dict[str, Any]) -> None:
     refused(easy.post("/studio/simulate/search", json=body), 422, "INVALID_REQUEST")
+
+
+def test_another_page_cannot_make_the_lab_work(easy: TestClient) -> None:
+    """A page on the web could not read the answer, but it could keep the computer busy."""
+    for path in ("learning", "settings"):
+        for site, status in (("cross-site", 403), ("same-origin", 200), ("none", 200)):
+            answer = easy.get(f"/studio/simulate/{path}", headers={"Sec-Fetch-Site": site})
+            assert answer.status_code == status, (path, site)
+    # A link to the screen from elsewhere still opens it.
+    assert easy.get("/", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
 
 
 def test_simulations_are_as_local_as_the_rest(easy: TestClient) -> None:
