@@ -353,6 +353,10 @@
   margin: 0 0 18px;
 }
 
+.a03-home .ask-box:has(.hint) {
+  margin-bottom: 38px;
+}
+
 .a03-hero {
   display: flex;
   align-items: center;

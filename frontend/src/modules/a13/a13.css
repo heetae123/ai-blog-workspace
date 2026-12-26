@@ -1,5 +1,9 @@
 /* A13: questions about one's own posts. The box itself is .ask-box in app.css. */
 
+.a13-page {
+  container-type: inline-size;
+}
+
 .a13-page > .ask-box {
   margin-top: 16px;
 }
@@ -120,12 +124,20 @@
   font-weight: 700;
 }
 
+.a13-help .btn {
+  background: var(--surface);
+}
+
+.a13-help > .btn {
+  margin: 10px 0;
+}
+
 .a13-command {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  margin: 10px 0 0;
+  margin: 10px 0;
 }
 
 .a13-command code {
@@ -136,10 +148,6 @@
   font-size: 1rem;
   overflow-wrap: anywhere;
   user-select: all;
-}
-
-.a13-command .btn {
-  background: var(--surface);
 }
 
 /* ---- the answer, and the posts it comes from beside it ---- */
@@ -161,16 +169,35 @@
   box-shadow: inset 0 0 0 1px var(--border-soft);
 }
 
-/* The whole question, where the box is too narrow for it. */
+/* The whole question, where the box is too narrow for it. In rem, because the letters can be made larger. */
 .a13-question {
+  display: none;
   margin: 0;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border-soft);
   font-weight: 700;
 }
 
-.a13-question:not(.is-long) {
-  display: none;
+.a13-question.is-over-46 {
+  display: block;
+}
+
+@container (max-width: 55rem) {
+  .a13-question.is-over-18 {
+    display: block;
+  }
+}
+
+@container (max-width: 30rem) {
+  .a13-question.is-over-12 {
+    display: block;
+  }
+}
+
+@container (max-width: 20rem) {
+  .a13-question.is-over-9 {
+    display: block;
+  }
 }
 
 .a13-answer-title {
@@ -204,6 +231,12 @@
   animation: a13-blink 1s steps(2) infinite;
 }
 
+/* The last word of a sentence and its numbers go to the next line together: no number stands alone at its beginning. */
+.a13-tied {
+  display: inline-block;
+  max-width: 100%;
+}
+
 /* The number of a post, small beside the sentence and 44 pixels to press. */
 .a13-ref {
   display: inline-grid;
@@ -223,10 +256,10 @@
   vertical-align: 0.12em;
 }
 
-/* 44 pixels to press around the number; what is more than the number itself takes no room in the text. */
+/* 44 pixels to press around the number; what is more than the number itself takes no room in the text. The numbers
+   mean nothing elsewhere: who copies the answer gets it without them. */
 .a13-ref-button {
-  display: inline-grid;
-  place-items: center;
+  display: inline-block;
   width: 44px;
   height: 44px;
   margin: -9px -7px -9px -5px;
@@ -234,8 +267,10 @@
   border: 0;
   background: none;
   font: inherit;
+  text-align: center;
   vertical-align: 0.1em;
   cursor: pointer;
+  user-select: none;
 }
 
 .a13-ref-button .a13-ref {
@@ -351,6 +386,12 @@
 
 .a13-piece p {
   margin: 4px 0;
+  white-space: pre-wrap; /* as code is indented */
+}
+
+.a13-piece .is-heading {
+  margin-top: 10px;
+  font-weight: 700;
 }
 
 .a13-piece mark {
@@ -426,16 +467,13 @@
     padding: 18px 18px 20px;
   }
 
-  .a13-question:not(.is-long) {
-    display: block;
-  }
-
   .a13-text {
     font-size: 1.125rem;
   }
 
   .a13-source {
     padding-inline: 4px;
+    scroll-margin-bottom: calc(var(--ws-tabs-h) + 24px); /* the bar lies over the page */
   }
 }
 

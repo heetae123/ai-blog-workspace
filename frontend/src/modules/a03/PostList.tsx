@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { ASK_ROUTE_ID, askPath } from '../../shared/ask'
+import { ASK_ROUTE_ID, askPath, useAskAnew } from '../../shared/ask'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
@@ -37,6 +37,7 @@ export function PostList({ mode }: { mode: ListMode }) {
   const navigate = useNavigate()
   const hasPurge = useHasRoute('a09.post-delete')
   const canAsk = useHasRoute(ASK_ROUTE_ID) && mode === 'all'
+  const askAnew = useAskAnew()
   const categories = useCategories()
   const tags = useTags()
   // The header search (A01) opens this list with ?q=; a new header search replaces the current one.
@@ -82,9 +83,9 @@ export function PostList({ mode }: { mode: ListMode }) {
   const chosen = Object.values(ui).filter(Boolean).length
   // The search only finds these very words. A question is answered from what the posts say.
   const ask = canAsk && appliedQ !== '' && (
-    <Link className="btn btn-quiet a03-ask" to={askPath(appliedQ)}>
+    <Link className="btn btn-quiet a03-ask" to={askPath(appliedQ)} onClick={() => askAnew(appliedQ)}>
       <Glyph name="ask" size={20} />
-      <span>‘{appliedQ}’ 내 글에 물어보기</span>
+      <span>내 글에 물어보기: ‘{appliedQ}’</span>
     </Link>
   )
 

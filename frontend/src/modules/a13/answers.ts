@@ -3,7 +3,7 @@
 // question: whoever comes back from a post or from the 3D page finds the same answer.
 import { queryOptions, QueryObserver, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../shared/api/client'
-import { askKeys } from '../../shared/ask'
+import { askKeys, readyQuery } from '../../shared/ask'
 import { getAnswer, postQuestion, type AskAnswer } from './api'
 
 const LOOK_AGAIN_MS = 400
@@ -23,6 +23,9 @@ export const askedQuery = (question: string) =>
   queryOptions({
     queryKey: askKeys.asked(question),
     queryFn: async ({ client }) => {
+      // The posts are just being read for this question: once is enough, and one reader keeps one of the few workers of
+      // the server busy, not two.
+      if (client.getQueryState(askKeys.ready)?.fetchStatus === 'fetching') await client.query(readyQuery).catch(() => undefined)
       const left = unfinished(client)
       const answer = await postQuestion(question, left?.id)
       if (left) {
@@ -35,6 +38,7 @@ export const askedQuery = (question: string) =>
     },
     staleTime: Infinity,
     gcTime: KEPT_MS,
+    networkMode: 'always', // see readyQuery
   })
 
 export const answerQuery = (id: string) =>
@@ -43,6 +47,7 @@ export const answerQuery = (id: string) =>
     queryFn: ({ signal }) => getAnswer(id, signal),
     staleTime: Infinity,
     gcTime: KEPT_MS,
+    networkMode: 'always',
     // A request that gets lost does not lose the answer, nor does the server when it tries nothing for five seconds
     // after it could not reach the search once. An answer that is gone does not come back.
     retry: (times, error) => times < 6 && !(error instanceof ApiError && error.status === 404),

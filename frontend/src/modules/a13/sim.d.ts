@@ -22,8 +22,8 @@ declare module '@aibw/sim/sim.js' {
     learning: () => Promise<unknown>
     settings: () => Promise<unknown>
     writing?: (query: string) => SimWriting
-    /** The last button of the scene about a question. */
-    end?: { text: string; run: () => void }
+    /** The last button of the scene about a question. It is given the one that was asked last on this page. */
+    end?: { text: string; run: (query: string) => void }
   }
 
   export interface SimOptions {

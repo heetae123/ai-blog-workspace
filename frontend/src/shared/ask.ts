@@ -1,6 +1,6 @@
 // Asking a question about one's own posts (A13), as far as other modules offer it: the home page, the post list and
 // the sidebar have a way there. The page itself is modules/a13.
-import { queryOptions } from '@tanstack/react-query'
+import { queryOptions, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from './api/client'
 import type { components } from './api/schema'
 
@@ -10,6 +10,7 @@ export const ASK_ROUTE_ID = 'a13.ask'
 export const MAX_QUESTION = 200
 /** The server first sends posts that have changed to the search, so this can take longer than an ordinary request. */
 export const ASK_TIMEOUT_MS = 35_000
+const LOOK_AGAIN_MS = 5_000
 
 export const askKeys = {
   ready: ['a13', 'ready'] as const,
@@ -37,4 +38,20 @@ export const readyQuery = queryOptions({
   queryKey: askKeys.ready,
   queryFn: async () => (await apiFetch<components['schemas']['AskReady']>('/ask/ready', { method: 'POST', timeoutMs: ASK_TIMEOUT_MS })).data,
   staleTime: 60_000,
+  // The workspace and its AI are on this computer: they also work without the internet.
+  networkMode: 'always',
+  // Where it is shown how the AI can be started or installed, it also shows by itself that this worked.
+  refetchInterval: ({ state }) => (state.data && state.data.posts > 0 && state.data.ai !== 'READY' ? LOOK_AGAIN_MS : false),
 })
+
+/**
+ * To be called with a question that somebody asks by hand, wherever that is: it is answered from the posts as they are
+ * now, also when the same question has been answered before. One that is just being sent (a double click) is not sent twice.
+ */
+export function useAskAnew(): (question: string) => void {
+  const client = useQueryClient()
+  return (question) => {
+    const queryKey = askKeys.asked(tidyQuestion(question))
+    if (client.isFetching({ queryKey }) === 0) void client.resetQueries({ queryKey })
+  }
+}

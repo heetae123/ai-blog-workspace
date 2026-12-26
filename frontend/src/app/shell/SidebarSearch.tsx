@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { ASK_ROUTE_ID, askPath } from '../../shared/ask'
+import { ASK_ROUTE_ID, askPath, useAskAnew } from '../../shared/ask'
 import { Glyph } from '../../shared/ui/Glyph'
 import { useRegistry } from './contexts'
 import { SearchIcon } from './icons'
@@ -14,6 +14,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 export function SidebarSearch({ path, onDone }: { path: string; onDone: () => void }) {
   const navigate = useNavigate()
   const canAsk = useRegistry().routeById.has(ASK_ROUTE_ID)
+  const askAnew = useAskAnew()
   const [text, setText] = useState('')
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -24,7 +25,10 @@ export function SidebarSearch({ path, onDone }: { path: string; onDone: () => vo
     void navigate(q ? `${path}?q=${encodeURIComponent(q)}` : path)
   }
   const ask = () => {
+    // As above: with the focus still in here, the button would stay open over the menu.
+    ;(document.activeElement as HTMLElement | null)?.blur()
     onDone()
+    askAnew(text)
     void navigate(askPath(text))
   }
 

@@ -313,6 +313,11 @@ a {
   background: var(--surface);
 }
 
+/* A long button gets shorter instead of wider than the page. */
+.state .actions {
+  max-width: 100%;
+}
+
 .state-error {
   border-style: solid;
   border-color: var(--err-text);
@@ -711,7 +716,8 @@ a {
   outline-offset: 1px;
 }
 
-.ask-box .field-error {
+.ask-box .field-error,
+.ask-box .hint {
   position: absolute;
   top: calc(100% + 6px);
   left: 4px;

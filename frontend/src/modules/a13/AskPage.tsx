@@ -2,20 +2,20 @@ import { Fragment, useId, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useRecentPosts } from '../../shared/api/queries'
-import { askPath, readyQuery, tidyQuestion } from '../../shared/ask'
+import { askPath, readyQuery, tidyQuestion, useAskAnew } from '../../shared/ask'
 import { AskBox } from '../../shared/ui/AskBox'
 import { Glyph } from '../../shared/ui/Glyph'
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import type { AskAnswer, AskReady, AskSource } from './api'
 import { useAnswer } from './answers'
-import { linesOf, partsOf, withoutNumbers, type Sentence } from './parts'
+import { lastWordAt, linesOf, runsOf, saidFrom, withoutNumbers, type Line, type Run } from './parts'
 import { ASK } from './text'
 import { scenePath } from './scenes'
 import './a13.css'
 
 const LONGEST_EXAMPLE = 60 // letters of a title that still reads well inside of a question
-/** Letters of a question that the box shows without cutting it off, on a phone and on a PC. */
-const FITS = { phone: 12, pc: 50 }
+/** Letters of a question that the box shows without cutting it off, on wide pages and on narrower ones (measured, a13.css). */
+const FITS = [46, 18, 12, 9]
 
 /** Questions about the caller's own posts (A13). The question stands in the address, so back and forward lead through what was asked. */
 export default function AskPage() {
@@ -56,6 +56,7 @@ function NoPosts() {
 function Before() {
   const ready = useQuery(readyQuery)
   const recent = useRecentPosts()
+  const askAnew = useAskAnew()
   if (ready.isPending) return <LoadingState />
   if (ready.isError) return <ErrorState error={ready.error} onRetry={() => void ready.refetch()} action={searchLink} />
   if (ready.data.posts === 0) return <NoPosts />
@@ -74,7 +75,7 @@ function Before() {
               const question = ASK.examples[i](title)
               return (
                 <li key={title}>
-                  <Link to={askPath(question)}>
+                  <Link to={askPath(question)} onClick={() => askAnew(question)}>
                     <Glyph name="ask" size={20} />
                     <span>{question}</span>
                   </Link>
@@ -100,7 +101,7 @@ function Before() {
           ))}
         </ol>
         <p className="text hint">{ASK.scope}</p>
-        <Link className="btn btn-quiet a13-see" to={scenePath('search', '')}>
+        <Link className="btn btn-quiet a13-see" to={scenePath('search', '')} state={{ from: askPath('') }}>
           {ASK.see}
         </Link>
       </section>
@@ -108,20 +109,24 @@ function Before() {
   )
 }
 
-/** What to do when the AI cannot write: it is off, or there is none yet. */
-function AiHelp({ ready }: { ready: AskReady }) {
+/** What to do when the AI cannot write: it is off, or there is none yet. Without a title where that has been said already. */
+function AiHelp({ ready, titled = true }: { ready: Pick<AskReady, 'ai' | 'model'>; titled?: boolean }) {
   if (ready.ai === 'WAKING') return <p className="text hint">{ASK.sleeping}</p>
-  if (ready.ai === 'NO_MODEL') return <InstallAi model={ready.model} />
+  if (ready.ai === 'NO_MODEL') return <InstallAi model={ready.model} titled={titled} />
   if (ready.ai !== 'OFF') return null
   return (
     <div className="a13-help">
-      <p className="a13-help-title">{ASK.aiOffTitle}</p>
+      {titled && <p className="a13-help-title">{ASK.aiOffTitle}</p>}
       <p className="text">{ASK.aiOff}</p>
+      <a className="btn btn-quiet" href={ASK.aiDownloadPage} target="_blank" rel="noreferrer noopener">
+        {ASK.aiDownload}
+      </a>
+      <p className="text">{ASK.aiOffNext}</p>
     </div>
   )
 }
 
-function InstallAi({ model }: { model: string }) {
+function InstallAi({ model, titled }: { model: string; titled: boolean }) {
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const command = ASK.installCommand(model)
   const copy = async () => {
@@ -134,7 +139,7 @@ function InstallAi({ model }: { model: string }) {
   }
   return (
     <div className="a13-help">
-      <p className="a13-help-title">{ASK.aiMissingTitle}</p>
+      {titled && <p className="a13-help-title">{ASK.aiMissingTitle}</p>}
       <p className="text">{ASK.aiMissing}</p>
       <p className="a13-command">
         <code>{command}</code>
@@ -143,6 +148,7 @@ function InstallAi({ model }: { model: string }) {
         </button>
         <span role="status">{copied === 'yes' ? ASK.copied : copied === 'no' ? ASK.copyFailed : ''}</span>
       </p>
+      <p className="text">{ASK.aiMissingNext}</p>
     </div>
   )
 }
@@ -151,47 +157,62 @@ function InstallAi({ model }: { model: string }) {
 
 function Answered({ question }: { question: string }) {
   const { answer, error, again } = useAnswer(question)
-  const [picked, setPicked] = useState<number | null>(null)
+  // Which source was pressed, and of which answer: when the question is asked again, the numbers mean something else.
+  const [picked, setPicked] = useState<{ n: number; of: string | undefined } | null>(null)
   const listId = useId()
   const sourceId = (n: number) => `${listId}-${n}`
   const show = (n: number) => {
-    setPicked(n)
+    setPicked({ n, of: answer?.id })
     const card = document.getElementById(sourceId(n))
     card?.focus({ preventScroll: true })
     card?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
 
-  if (error) return <ErrorState error={error} onRetry={again} action={searchLink} />
+  if (error) {
+    const ways = (
+      <>
+        <button type="button" className="btn" onClick={again}>
+          {ASK.again}
+        </button>
+        {searchLink}
+      </>
+    )
+    return <ErrorState error={error} action={ways} />
+  }
   const letters = [...question].length
+  const fits = FITS.find((most) => letters > most)
   const done = answer?.state === 'DONE'
   const waits = answer ? ASK.waits[answer.state] : ASK.asking
   const sources = answer?.sources ?? []
+  const beside = !done || answer.result === 'ANSWERED' || sources.some((source) => source.cited)
   return (
     <>
       <p className="sr-only" role="status">
         {done ? spoken(answer) : waits}
       </p>
-      <div className={`a13-result${done && !sources.some((source) => source.cited) ? ' is-single' : ''}`}>
+      <div className={`a13-result${beside ? '' : ' is-single'}`}>
         <section className="a13-answer" aria-label={ASK.answerTitle} aria-busy={!done}>
-          {letters > FITS.phone && <p className={`a13-question${letters > FITS.pc ? ' is-long' : ''}`}>{question}</p>}
+          {fits && <p className={`a13-question is-over-${fits}`}>{question}</p>}
           {!done && answer?.state !== 'WRITING' && (
             <p className="a13-wait" aria-hidden="true">
               <span className="a13-pulse" />
               {waits}
             </p>
           )}
-          {answer?.state === 'WRITING' && <Written title={ASK.answerTitle} text={answer.text} growing />}
+          {answer?.state === 'WRITING' && <Written title={ASK.answerTitle} runs={runsOf(answer.text)} growing />}
           {done && <Finished answer={answer} onSource={show} again={again} />}
         </section>
-        {sources.length > 0 && <Sources answer={answer} done={done} picked={picked} idOf={sourceId} />}
+        {answer && sources.length > 0 && <Sources answer={answer} picked={picked?.of === answer.id ? picked?.n : undefined} idOf={sourceId} />}
       </div>
     </>
   )
 }
 
 /** What a screen reader says at the end; never while the answer still grows. */
-function spoken({ result, text }: AskAnswer): string {
-  return result === 'NOT_IN_POSTS' ? ASK.notFoundTitle : ASK.finished(withoutNumbers(text))
+function spoken({ result, text, unsupported_numbers }: AskAnswer): string {
+  if (result === 'NOT_IN_POSTS') return ASK.notFoundTitle
+  if (result === 'QUOTED') return ASK.finishedQuoting(text)
+  return [ASK.finished(withoutNumbers(text)), ...(unsupported_numbers.length > 0 ? [ASK.numbers(unsupported_numbers)] : [])].join(' ')
 }
 
 function Finished({ answer, onSource, again }: { answer: AskAnswer; onSource: (n: number) => void; again: () => void }) {
@@ -210,7 +231,11 @@ function Finished({ answer, onSource, again }: { answer: AskAnswer; onSource: (n
         </>
       ) : (
         <>
-          <Written title={result === 'QUOTED' ? ASK.quoteTitle : ASK.answerTitle} text={text} onSource={onSource} />
+          {result === 'QUOTED' ? (
+            <Written title={ASK.quoteTitle} runs={[{ text, sources: [] }]} />
+          ) : (
+            <Written title={ASK.answerTitle} runs={runsOf(text)} onSource={onSource} />
+          )}
           {trouble && <p className="text">{ASK.troubles[trouble]}</p>}
         </>
       )}
@@ -229,7 +254,7 @@ function Finished({ answer, onSource, again }: { answer: AskAnswer; onSource: (n
           </button>
         )}
         {nothing && searchLink}
-        <Link className="btn btn-quiet" to={scenePath('search', question)}>
+        <Link className="btn btn-quiet" to={scenePath('search', question)} state={{ from: askPath(question) }}>
           {ASK.how}
         </Link>
       </div>
@@ -237,31 +262,53 @@ function Finished({ answer, onSource, again }: { answer: AskAnswer; onSource: (n
   )
 }
 
-/** What helps when the AI did not write the answer because it is off, or because there is none yet. */
+/** What helps when the AI did not write the answer because it is off or not there yet, and, once that has helped, what is next. */
 function HowToWake({ trouble }: { trouble: NonNullable<AskAnswer['trouble']> }) {
-  const ready = useQuery({ ...readyQuery, enabled: trouble === 'AI_NO_MODEL' })
-  if (trouble === 'AI_OFF') return <p className="text hint">{ASK.aiOff}</p>
-  return trouble === 'AI_NO_MODEL' && ready.data ? <InstallAi model={ready.data.model} /> : null
+  const lacking = trouble === 'AI_OFF' ? 'OFF' : trouble === 'AI_NO_MODEL' ? 'NO_MODEL' : null
+  const ready = useQuery({ ...readyQuery, staleTime: 0, enabled: lacking !== null })
+  if (lacking === null) return null
+  // What was known before the question may be from a time when the AI was still there.
+  const now = ready.isFetchedAfterMount ? ready.data : undefined
+  if (now?.ai === 'READY') {
+    return (
+      <p className="text" role="status">
+        {ASK.aiReady}
+      </p>
+    )
+  }
+  if (now) return <AiHelp ready={now} titled={false} />
+  return lacking === 'OFF' ? <AiHelp ready={{ ai: lacking, model: '' }} titled={false} /> : null
 }
 
-function Written({ title, text, growing = false, onSource }: { title: string; text: string; growing?: boolean; onSource?: (n: number) => void }) {
+function Written({ title, runs, growing = false, onSource }: { title: string; runs: readonly Run[]; growing?: boolean; onSource?: (n: number) => void }) {
+  const number = (n: number, i: number) =>
+    onSource ? (
+      <button key={i} type="button" className="a13-ref-button" aria-label={ASK.goSource(n)} onClick={() => onSource(n)}>
+        <span className="a13-ref">{n}</span>
+      </button>
+    ) : (
+      <span key={i} className="a13-ref">
+        {n}
+      </span>
+    )
   return (
     <>
       <h2 className="a13-answer-title">{title}</h2>
       <p className={`a13-text${growing ? ' is-growing' : ''}`}>
-        {partsOf(text).map((part, i) =>
-          'text' in part ? (
-            <span key={i}>{part.text}</span>
-          ) : onSource ? (
-            <button key={i} type="button" className="a13-ref-button" aria-label={ASK.goSource(part.source)} onClick={() => onSource(part.source)}>
-              <span className="a13-ref">{part.source}</span>
-            </button>
-          ) : (
-            <span key={i} className="a13-ref">
-              {part.source}
-            </span>
-          ),
-        )}
+        {runs.map((run, i) => {
+          const last = lastWordAt(run)
+          return (
+            <Fragment key={i}>
+              <span>{run.text.slice(0, last)}</span>
+              {run.sources.length > 0 && (
+                <span className="a13-tied">
+                  {run.text.slice(last)}
+                  {run.sources.map(number)}
+                </span>
+              )}
+            </Fragment>
+          )
+        })}
       </p>
     </>
   )
@@ -269,18 +316,23 @@ function Written({ title, text, growing = false, onSource }: { title: string; te
 
 /* ---------- the posts it comes from ---------- */
 
-function Sources({ answer, done, picked, idOf }: { answer: AskAnswer | undefined; done: boolean; picked: number | null; idOf: (n: number) => string }) {
-  const sources = answer?.sources ?? []
-  const cited = done ? sources.filter((source) => source.cited) : []
-  const others = done ? sources.filter((source) => !source.cited) : []
-  // A quoted sentence has no number after it: it is the text of the one source that is named.
-  const said = answer?.result === 'QUOTED' ? `${answer.text}[${cited[0]?.n}]` : (answer?.text ?? '')
-  const lines = new Map(sources.map((source) => [source.n, linesOf(source, said)]))
-  const marked = cited.some(({ n }) => lines.get(n)?.some((line) => line.some((sentence) => sentence.alike)))
+function Sources({ answer, picked, idOf }: { answer: AskAnswer; picked: number | undefined; idOf: (n: number) => string }) {
+  const { sources, result, text } = answer
+  const done = answer.state === 'DONE'
+  const cited = sources.filter((source) => source.cited)
+  // The AI may forget to say which of them it used: then everything it has read is shown.
+  const unnamed = result === 'ANSWERED' && cited.length === 0
+  const shown = unnamed ? sources : cited
+  const others = unnamed ? [] : sources.filter((source) => !source.cited)
+  const said = ({ n, cited }: AskSource) => (result === 'ANSWERED' ? saidFrom(text, n) : cited ? [text] : [])
+  const lines = new Map(sources.map((source) => [source.n, linesOf(source, said(source))]))
+  const marked = shown.some(({ n }) => lines.get(n)?.some((line) => line.sentences.some((sentence) => sentence.alike)))
+  const order = [...shown, ...others]
+  const isMore = (source: AskSource) => order.findIndex(({ post_id }) => post_id === source.post_id) < order.indexOf(source)
   const cards = (list: readonly AskSource[]) => (
     <ol className="a13-sources">
       {list.map((source) => (
-        <Source key={source.n} source={source} lines={lines.get(source.n) ?? []} id={idOf(source.n)} picked={picked === source.n} />
+        <Source key={source.n} source={source} more={isMore(source)} lines={lines.get(source.n) ?? []} id={idOf(source.n)} picked={picked === source.n} />
       ))}
     </ol>
   )
@@ -301,17 +353,17 @@ function Sources({ answer, done, picked, idOf }: { answer: AskAnswer | undefined
   } else {
     content = (
       <>
-        {cited.length > 0 && cards(cited)}
+        {shown.length > 0 && cards(shown)}
         {others.length > 0 && (
           <details className="a13-others">
-            <summary>{cited.length > 0 ? ASK.others(others.length) : ASK.closest(others.length)}</summary>
+            <summary>{shown.length > 0 ? ASK.others(others.length) : ASK.closest(others.length)}</summary>
             {cards(others)}
           </details>
         )}
       </>
     )
   }
-  const title = done ? (cited.length > 0 ? ASK.sourcesTitle : null) : ASK.foundTitle
+  const title = !done ? ASK.foundTitle : unnamed ? ASK.readTitle : cited.length > 0 ? ASK.sourcesTitle : null
   return (
     <section className="a13-from" aria-label={title ?? ASK.closest(others.length)}>
       {title && <h2 className="section-title">{title}</h2>}
@@ -321,20 +373,24 @@ function Sources({ answer, done, picked, idOf }: { answer: AskAnswer | undefined
   )
 }
 
-function Source({ source, lines, id, picked }: { source: AskSource; lines: Sentence[][]; id: string; picked: boolean }) {
+/** `more`: another part of the same post stands above. */
+function Source({ source, more, lines, id, picked }: { source: AskSource; more: boolean; lines: Line[]; id: string; picked: boolean }) {
   const { n, post_id, title, section } = source
+  const where = [more && ASK.samePost, section].filter(Boolean).join(' › ')
   return (
     <li id={id} className={`a13-source${picked ? ' is-picked' : ''}`} tabIndex={-1}>
-      <span className="a13-num" aria-label={ASK.source(n)}>
+      <span className="a13-num" aria-hidden="true">
         {n}
       </span>
       <div className="a13-source-text">
-        <h3>{title}</h3>
-        {section && <p className="hint">{section}</p>}
+        <h3>
+          <span className="sr-only">{ASK.source(n)}</span> {title}
+        </h3>
+        {where && <p className="hint">{where}</p>}
         <div className="a13-piece">
-          {lines.map((line, i) => (
-            <p key={i}>
-              {line.map(({ text, alike }, j) => (
+          {lines.map(({ heading, sentences }, i) => (
+            <p key={i} className={heading ? 'is-heading' : undefined}>
+              {sentences.map(({ text, alike }, j) => (
                 <Fragment key={j}>
                   {j > 0 && ' '}
                   {alike ? <mark>{text}</mark> : text}

@@ -43,13 +43,16 @@ export const ASK = {
   again: '다시 물어보기',
   goSource: (n: number) => `근거 ${n}번 글 보기`,
   finished: (text: string) => `답이 나왔습니다. ${text}`,
+  finishedQuoting: (text: string) => `글에서 그대로 옮긴 문장입니다. ${text}`,
 
   /* the posts it comes from */
   sourcesTitle: '답을 찾은 글',
+  readTitle: 'AI가 읽은 글', // the answer does not say which of them it comes from
   marked: '답과 비슷한 문장에 색을 칠했습니다.',
   foundTitle: '먼저 찾은 글',
   others: (n: number) => `함께 찾은 다른 부분 ${n}곳`,
   source: (n: number) => `${n}번`,
+  samePost: '같은 글의 다른 부분',
   openPost: '이 글 열기',
   openPostNamed: (title: string) => `‘${title}’ 글 열기`,
 
@@ -62,23 +65,29 @@ export const ASK = {
   /* the AI could not write it */
   quoteTitle: '글에서 그대로 옮긴 문장',
   troubles: {
-    AI_OFF: 'AI가 꺼져 있어서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
-    AI_NO_MODEL: 'AI가 아직 설치되지 않아서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
+    AI_OFF: 'AI가 꺼져 있거나 설치되지 않아서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
+    AI_NO_MODEL: 'AI를 아직 내려받지 않아서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
     AI_FAILED: 'AI가 답을 끝내지 못해서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
     AI_TOO_SLOW: 'AI가 너무 오래 걸려서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
   } satisfies Record<Trouble, string>,
   nothingToQuote: {
-    AI_OFF: 'AI가 꺼져 있어서 글자가 같은 낱말로만 찾았습니다. AI를 켜면 비슷한 말로도 찾습니다.',
-    AI_NO_MODEL: 'AI가 아직 설치되지 않아서 글자가 같은 낱말로만 찾았습니다. AI를 설치하면 비슷한 말로도 찾습니다.',
+    AI_OFF: 'AI가 꺼져 있거나 설치되지 않아서 글자가 같은 낱말로만 찾았습니다. AI가 켜지면 비슷한 말로도 찾습니다.',
+    AI_NO_MODEL: 'AI를 아직 내려받지 않아서 글자가 같은 낱말로만 찾았습니다. AI를 내려받으면 비슷한 말로도 찾습니다.',
     AI_FAILED: 'AI가 답을 끝내지 못했습니다. 다시 물어보면 될 수 있습니다.',
     AI_TOO_SLOW: 'AI가 너무 오래 걸려서 멈췄습니다. 다시 물어보면 될 수 있습니다.',
   } satisfies Record<Trouble, string>,
 
-  /* how to get the AI going */
-  aiOffTitle: 'AI가 꺼져 있습니다',
-  aiOff: '컴퓨터에서 Ollama(올라마) 프로그램을 켜면 AI가 새 문장으로 답합니다. 켜기 전에는 글에 있는 문장을 그대로 보여 드립니다.',
-  aiMissingTitle: 'AI가 아직 설치되지 않았습니다',
-  aiMissing: 'Windows 시작 메뉴에서 ‘cmd’를 찾아 연 다음, 아래 한 줄을 붙여 넣고 Enter를 누르세요. AI를 내려받는 데 시간이 걸리지만 한 번만 하면 됩니다.',
+  /* how to get the AI going, one step after the other: the page looks by itself how far it is */
+  aiOffTitle: 'AI가 꺼져 있거나 아직 설치되지 않았습니다',
+  aiOff: '설치한 적이 있으면 Windows 시작 메뉴에서 Ollama(올라마)를 찾아 누르세요. 처음이면 먼저 내려받아 설치해야 합니다.',
+  aiDownload: 'Ollama 내려받기 (새 창)',
+  aiDownloadPage: 'https://ollama.com/download',
+  aiOffNext: '다 되면 이 안내가 저절로 바뀝니다. 그동안에도 물어볼 수 있고, 글에 있는 문장을 그대로 보여 드립니다.',
+  aiMissingTitle: 'Ollama는 켜졌습니다. 이제 AI를 내려받으세요',
+  aiMissing:
+    'Windows 시작 메뉴에서 ‘cmd’를 찾아 연 다음, 아래 한 줄을 붙여 넣고 Enter를 누르세요. 크기가 6GB쯤이라 오래 걸릴 수 있지만 한 번만 하면 됩니다.',
+  aiMissingNext: '맨 아랫줄에 ‘success’가 나오면 끝입니다. 이 안내도 저절로 사라집니다.',
+  aiReady: 'AI가 준비되었습니다. ‘다시 물어보기’를 누르면 새 문장으로 답합니다.',
   installCommand: (model: string) => `ollama pull ${model}`,
   copy: '복사',
   copied: '복사했습니다',
