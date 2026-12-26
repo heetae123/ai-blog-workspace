@@ -1,4 +1,5 @@
-# NOT run by default and NOT verified against a real server (no Ollama on the development PC).
+# NOT run by default. The LLM step was tried with a real server on 2026-12-26 (Ollama 0.40.26 and
+# gemma3:4b-it-qat, with keyword search); the neural embeddings were NOT.
 # To try it: install Ollama, `ollama pull bge-m3` and `ollama pull gemma3:4b`, then run it by
 # path: `aibw-rag run examples/experiments/optional/ollama-bge-m3.toml`.
 name = "ollama-bge-m3"

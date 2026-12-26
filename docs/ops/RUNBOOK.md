@@ -15,6 +15,7 @@
 1. TEST: `python scripts/make_env_test.py` → `.env.test`.
 2. STAGING: `.env.staging.example`을 `.env.staging`으로 복사해 채우고, `AIBW_SECRETS_DIR` 폴더에 5개 비밀 파일(`django_secret_key`, `postgres_password`, `token_enc_keys`, `google_client_secret`, `github_client_secret`)을 만든다. 실계정이 없으면 client secret 파일에 자리표시 값을 넣되 `AIBW_EXTERNAL_MODE=real`의 외부 기능은 "미검증"이다.
 3. PROD: `docs/ops/prod.env.example`을 저장소 밖 운영자 폴더로 복사한다. [PROD_ISOLATION.md](PROD_ISOLATION.md)를 먼저 끝낸다.
+4. (선택) AI: 이 PC에 [Ollama](https://ollama.com/download)를 설치하고 `ollama pull gemma4:e4b-it-qat`을 한 번 실행한다. 세 환경이 함께 쓴다. env 파일에 더할 것은 없다. 자세한 것은 [9절](#9-내-글에-물어보기-rag-서비스와-ai).
 
 ## 2. 배포 (`deploy.sh`)
 
@@ -23,7 +24,7 @@ scripts/ops/deploy.sh --env STAGING --version 0.1.0              # 계획만 (�
 scripts/ops/deploy.sh --env STAGING --version 0.1.0 --execute
 ```
 
-순서: 사전 확인(작업 트리 깨끗함, HEAD가 `<version>` 태그, `check_stubs --mode staging`, 릴리스 기록) → 백업 → 이미지 build·태그 `aibw-backend:<version>`/`aibw-frontend:<version>`(STAGING) → `migrate --plan` 출력 → worker·scheduler·backend·frontend 정지 → `migrate` → `up -d` → `/api/v1/health`(environment·version 일치)·`manage.py check_runtime`(45초 안의 worker·sync_scheduler·asset_scheduler heartbeat) → `smoke.sh` → 릴리스 기록 갱신.
+순서: 사전 확인(작업 트리 깨끗함, HEAD가 `<version>` 태그, `check_stubs --mode staging`, 릴리스 기록) → 백업 → 이미지 build·태그 `aibw-backend:<version>`/`aibw-frontend:<version>`(STAGING) → `migrate --plan` 출력 → worker·scheduler·frontend·backend·rag 정지 → `migrate` → `up -d` → `/api/v1/health`(environment·version 일치)·`manage.py check_runtime`(45초 안의 worker·sync_scheduler·asset_scheduler heartbeat) → `smoke.sh` → 릴리스 기록 갱신.
 
 - STAGING은 이미지 ID를 `docs/ops/releases/<version>.json`에 적는다(`release_record.py staging-build`). 같은 버전을 다시 배포하면 커밋을 새로 적고, 이미지 ID가 바뀌었으면 `staging.verified`를 지운다: 확인 표시는 그 이미지에 대해서만 유효하므로 다시 확인해야 PROD 배포가 된다. 릴리스 기록은 `scripts/ops/release_record.py init <version> --commit <sha>`로 만들 수도 있다.
 - 되돌릴 수 없는 migration(삭제·형 변환)이면 릴리스 작성자가 기록의 `migrations.reversible`을 `false`로 적고, 배포 때 확인 문구(`IRREVERSIBLE <version>`)를 한 번 더 받는다(TEST·STAGING은 `--confirm`으로 줄 수 있음).
@@ -86,3 +87,21 @@ scripts/ops/rollback.sh --env PROD --to 0.0.9 --restore-backup <backup_id> --bac
 
 2026-12-12 STAGING에서 실제로 확인한 것(`Test Report/build-log-mvp-a.md`): Google·Drive·GitHub 실계정, `deploy.sh` 정식 배포, `age` 암호화 백업 → 임시 프로젝트 복원 → `verify_restore` PASSED. PROD는 운영자 절차 `PROD_FIRST_DEPLOY.md`.
 - GitHub 저장소 병합 보호(AUD-04)
+
+## 9. 내 글에 물어보기 (`rag` 서비스와 AI)
+
+계약 22절, 기획 [B01](../planning/B01_WORKSPACE_LINK.md). `rag`는 다른 서비스와 함께 켜지고 꺼지며 따로 할 일이 없다. 백업할 것도 없다(글을 메모리에만 두고, 비면 다음 질문에서 저절로 채운다).
+
+아래의 `<compose>`는 그 환경의 `docker compose -p <프로젝트> --env-file <env> -f compose.yaml -f compose.<env>.yaml`이다. PROD에서는 운영자만 실행한다.
+
+| 증상 | 까닭 | 할 일 |
+|---|---|---|
+| "글에서 그대로 옮긴 문장" + AI가 꺼져 있다는 말 | 이 PC의 Ollama가 꺼져 있음 | 시작 메뉴에서 Ollama를 켠다. 작업 공간은 다시 시작하지 않아도 된다 |
+| AI가 아직 설치되지 않았다는 말 | 모델이 없음 | 화면에 나온 명령(`ollama pull …`)을 실행한다 |
+| "지금은 물어볼 수 없습니다" | `rag`가 꺼졌거나 다시 시작하는 중 | `<compose> ps rag`, `<compose> logs --tail 50 rag`(글·질문은 기록되지 않는다), `<compose> up -d rag` |
+| 답이 늘 느림 | 그래픽 카드를 못 쓰거나 메모리가 모자람 | `ollama ps`의 `PROCESSOR` 칸이 GPU인지 본다. 작은 모델(`gemma4:e2b-it-qat`)은 더 빠르지만 더 틀린다 |
+
+- **끄고 싶으면**: `<compose> stop rag`. 물어보기만 안 되고 나머지는 그대로 동작한다.
+- **다른 주소·모델을 쓰려면**(보통은 필요 없음): env 파일에 `AIBW_OLLAMA_URL`(기본 `http://host.docker.internal:11434`), `AIBW_AI_MODELS`(쉼표로 이은 이름, 앞의 것부터 설치된 것을 씀)를 적고 `<compose> up -d rag`. 모델을 바꾸기 전에 시험을 본다: `cd rag && .venv/Scripts/python -m aibw_rag.workspace.exam --model <이름>`.
+- **되돌리기**: 이 서비스가 없던 버전(0.2.2까지)의 이미지로 되돌리면 `rag` 컨테이너는 아무 일도 하지 않고 기다린다. 따로 지울 것은 없다.
+- Ollama는 이 PC 안에서만 듣는다(기본 `127.0.0.1:11434`). `OLLAMA_HOST=0.0.0.0`으로 바꾸지 않는다 — 다른 기기에서 열리게 되며, 컨테이너가 닿는 데에도 필요 없다(Docker Desktop의 `host.docker.internal`로 닿는 것을 확인함).

@@ -11,7 +11,8 @@ listen on 127.0.0.1 and it refuses requests that come from another site's page.
     GET  /runs/{id}/files/{name}?offset&limit   lines of an output file
     GET  /compare?experiments=a,b           latest metrics side by side
 
-The blog service (A) does not call this API; integration is a later, separate step.
+The blog service (A) does not call this API. What it calls is a service of its own:
+``aibw_rag.workspace``.
 """
 
 from __future__ import annotations

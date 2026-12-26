@@ -1,6 +1,6 @@
 # 모듈 간 선행 계약 — 검토용 v0.4
 
-2026-12-11 KST. 사용자가 승인한 기능 방향을 개발 가능한 초기 계약으로 구체화한 제안. v0.2는 감사 후 사용자 결정 AUD-01~12([`../decisions/AUDIT_FINAL_DECISIONS.md`](../decisions/AUDIT_FINAL_DECISIONS.md))를 반영했다(새 경로·필드 이름은 작성자 제안). 구현·API 실연동 결과가 아니며, A00 기반 구현 전 검토/승인/기준 커밋 필요. OpenAPI 3.1 및 JSON Schema 2020-12. API 경로는 `/api/v1` 기준, UI 경로는 11절. v0.4(2026-12-12)는 S1 계약 보강으로 8~12절(모듈 오류 코드, A04 변환, A09-Core 작업, A01 등록·조회, A10 인증)을 더했다. 모두 작성자 제안이며 검토가 필요하다.
+2026-12-11 KST. 사용자가 승인한 기능 방향을 개발 가능한 초기 계약으로 구체화한 제안. v0.2는 감사 후 사용자 결정 AUD-01~12([`../decisions/AUDIT_FINAL_DECISIONS.md`](../decisions/AUDIT_FINAL_DECISIONS.md))를 반영했다(새 경로·필드 이름은 작성자 제안). 구현·API 실연동 결과가 아니며, A00 기반 구현 전 검토/승인/기준 커밋 필요. OpenAPI 3.1 및 JSON Schema 2020-12. API 경로는 `/api/v1` 기준, UI 경로는 11절. v0.4(2026-12-12)는 S1 계약 보강으로 8~12절(모듈 오류 코드, A04 변환, A09-Core 작업, A01 등록·조회, A10 인증)을 더했다. 모두 작성자 제안이며 검토가 필요하다. 2026-12-26(OpenAPI 0.8.0)에 22절(A13 내 글에 물어보기)을 더했다.
 
 ## 1. 공통 원칙
 - 동일 origin session cookie + unsafe method CSRF header, 서버 owner 검사. OAuth 로그인 시작(GET, google_login 전용)은 비인증 허용하되 외부 연결 시작은 로그인한 사용자의 POST + CSRF로만 하고 state·nonce·PKCE를 검증한다. callback은 state 필수·1회용(12절). 운영 루프백 한정.
@@ -21,6 +21,7 @@
 | A01-C10 | A10 | /auth/me, /auth/logout |
 | A01-C11 | A00 | Error schema, loading/error UI |
 | A01-C12 | A02/A03/A06 | UI routes /posts/new, /posts, /references |
+| A01-C13 | A13 | UI routes /ask, /ask/how/:scene. 메뉴 항목은 없고 홈의 질문 칸과 글 검색에서 이어진다(22.6) |
 
 ## 3. 서비스 내부 공개 계약(동일 Django 프로세스, HTTP 강제 없음)
 | ID | 제공 → 소비 | 입출력 및 책임 |
@@ -35,6 +36,7 @@
 | C09-JOB | A09 → A02/A03/A05/A06/A07/A11 | A09-Core(AUD-10): enqueue(JobRequest) → Job; read/retry/cancel; lease and checkpoint state; register_handler(kind, handler). Core는 A00 외 모듈에 의존하지 않는다. 실제 워크플로 결합은 A09-Orchestration. 함수 모양·상태 전이·확인 입력은 10절 |
 | C10-AUTH | A10 → all | principal/role/owner scope; scoped credentials server-only; no raw token in response/log. get_access_token·report_connection_result·update_user는 12.4절 |
 | C11-OBS | A11 → A01/A12 | health/logs/backup/notifications; read-only system metrics |
+| C13-ASK | A03 → A13 | post_versions(owner) → 휴지통에 없는 글의 (ID, 판); read_post_texts(owner, ids) → 제목과 본문의 글자. 읽기만 한다. 다른 모듈은 A13을 부르지 않는다(22절) |
 
 ## 4. 중요한 상태·필드 조건
 - DraftWrite: base_revision가 현재 값과 다르면 409; 동일 키+동일 요청의 재전송만 이전 결과 반환. 메타 변경과 본문 변경이 revision을 올리는 규칙을 A03가 일원화. 저장 중 후속 버전 유지. Snapshot source는 DB/DRIVE 실제 조회 출처.
@@ -171,6 +173,8 @@ OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixt
 | `A08_SELF_RELATION` | 422 | false | 같은 글끼리의 관계 |
 | `A08_RELATION_DUPLICATE` | 409 | false | 정규화한 같은 종류·같은 두 글의 관계가 이미 있음. `details.existing_id` |
 | `A08_LIMIT_EXCEEDED` | 422 | false | 관계 수 한도 초과(소유자 20,000개, 글당 200개). `details.limit` |
+| `A13_UNAVAILABLE` | 503 | true | 답하는 서비스(`rag`)가 꺼졌거나 제때 답하지 않음. 글쓰기·저장·발행과는 상관없다. 22.4 |
+| `A13_ANSWER_GONE` | 404 | false | 그 답이 더는 없음(서비스가 다시 시작됨, 30분이 지남, 남의 답). 다시 물어보면 된다 |
 
 ## 9. A04 변환 계약 (AUD-P1-09, AUD-P2-23, 작성자 제안)
 
@@ -471,6 +475,8 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | `/jobs/:jobId` | `a09.job` | A09 | S1 또는 S5 | 로그인 | 없음 | 알림의 `target` |
 | `/admin/logs` | `a11.logs` | A11 | S5 | ADMIN | system/30/logs | 그 밖의 `/admin/*`는 S5에서 추가 |
 | `/settings` | `a01.settings` | A01 | S1 | 로그인 | system/40/settings | 화면 설정(테마·글자 크기·알림). 저장은 A10 API |
+| `/ask` | `a13.ask` | A13 | 2차 | 로그인 | 없음(B-10) | `?q=`가 있으면 그 질문에 답한다. 22.6 |
+| `/ask/how/:scene` | `a13.scene` | A13 | 2차 | 로그인 | 없음 | `search`·`learn`·`settings`. `ownBar` |
 | `*` | `a01.not-found` | A01 | S1 | 모두 | 없음 | 404 |
 
 ### 11.2 메뉴·홈·헤더가 쓰는 조회
@@ -488,6 +494,7 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | 홈 Drive 상태 | `GET /storage/drive/status` | A05 | S2 |
 | 홈 발행 상태 | `GET /publish/status`(전체 집계 필드는 S4) | A07 | S4 |
 | "발행 이력" | 없음. S4에서 추가 | A07 | S4 |
+| 홈의 질문 칸 | 칸을 누르면 `POST /ask/ready`(준비), Enter는 `/ask?q=`로 이동. 실패해도 홈의 다른 요소에 영향이 없다 | A13 | 2차 |
 
 - A01은 요소마다 따로 조회하고 하나가 실패해도 다른 요소를 막지 않는다. 아직 구현되지 않은 operation의 요소는 오류·재시도 상태로 보이며 가상 수치를 넣지 않는다.
 - 화면 문구는 MVP-A에서 한국어뿐이다. `language=en`은 저장만 되고 번역은 없다(번역 범위는 사용자 결정 대기).
@@ -515,6 +522,8 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | admin/20 | 시스템 로그 | `/admin/logs` | `a11.logs` | logs | |
 | admin/30 | 사용자 관리 | `/admin/users` | `a11.users` | users | |
 | admin/40 | 백업 기록 | `/admin/backups` | `a11.backups` | backup | |
+
+A13(내 글에 물어보기)은 메뉴 항목을 더하지 않는다(사용자 결정 B-10). 들어가는 길은 22.6에 있다.
 
 메뉴가 없어진 경로: `/recent`(홈의 '이어 쓰기'가 대신함), `/posts/drafts`·`/categories`·`/tags`·`/posts/trash`(글 탭), `/assets`(자료 탭), `/publish/history`(발행 탭), `/jobs`(알림·작업 탭), `/storage/drive`·`/storage/sync`(연결 탭), `/system/health`('시스템 상태'로 합침. 경로는 남겨 링크가 깨지지 않게 한다), `/settings`(설정으로 이동).
 
@@ -854,6 +863,17 @@ class PostMetaData:
 
 def read_post_meta(owner_id: UUID, post_id: UUID) -> PostMetaData: ...           # 현재 revision의 메타(build_original의 meta와 같은 값)
 def category_scope(owner_id: UUID, category_id: UUID) -> tuple[UUID, ...]: ...    # 그 분류와 소분류의 ID. 없거나 남의 것이면 NOT_FOUND
+
+# A13 추가 (2026-12-26). 뜻과 쓰는 순서는 22.3
+@dataclass(frozen=True)
+class PostTextData:
+    post_id: UUID
+    version: str                          # post_versions()가 준 값과 같은 뜻
+    title: str
+    blocks: tuple[tuple[int, str], ...]   # (제목 단계 1~6, 본문은 0; 글자). 읽는 순서
+
+def post_versions(owner_id: UUID) -> list[tuple[UUID, str]]: ...                  # 휴지통에 없는 글 전부, 최근 수정순. 제목이나 본문이 바뀌면 값이 달라진다
+def read_post_texts(owner_id: UUID, post_ids: Sequence[UUID]) -> list[PostTextData]: ...   # 지금의 제목과 본문. 휴지통·없는 글·남의 글은 빠진다. Drive를 부르지 않는다
 ```
 
   A03은 본문이 바뀌어 revision이 오르는 모든 경로(`write_draft`, 가져오기, 복제, `apply_external_document`, `restore_from_original`)에서 sink가 등록돼 있으면 같은 트랜잭션 안에서 `check_assets` → (저장) → `record_usage` 순으로 부른다. `check_assets`가 낸 오류는 그대로 응답한다(`PUT /posts/{id}/draft`는 422 `A06_ASSET_NOT_USABLE`). sink가 없으면 건너뛴다. `set_published_revision`의 호출자는 A07이다(17.7).
@@ -1993,11 +2013,11 @@ A12는 `backend/apps/*`와 `frontend/src/modules/*`를 고치지 않는다. A12 
 | 비밀 | env 값(시험 전용) | 파일(Compose `secrets`) | 파일(Compose `secrets`, 운영 계정만 읽음) |
 | 이미지 | 그 자리에서 build | build 후 `aibw-backend:<version>`·`aibw-frontend:<version>` 태그, 이미지 ID를 릴리스 기록에 적음 | **build 없음.** STAGING에서 검증한 이미지 ID만 사용 |
 | migration | backend 시작 때 자동 | `deploy.sh`가 실행 | `deploy.sh`가 실행(사용자) |
-| 자원 한도(초기값) | 현행 `compose.test.yaml` | backend 1.0 CPU·768M, worker 0.5·512M, scheduler 각 0.25·256M, db 1.0·1G, frontend 0.5·128M | STAGING과 같음 |
+| 자원 한도(초기값) | 현행 `compose.test.yaml` | backend 1.0 CPU·768M, worker 0.5·512M, scheduler 각 0.25·256M, rag 1.0·512M, db 1.0·1G, frontend 0.5·128M | STAGING과 같음 |
 | 재시작 정책 | 현행 | `unless-stopped` | `unless-stopped` |
 | 에이전트 실행 | 허용 | 허용 | 금지 |
 
-- 세 환경 모두 `frontend`만 `127.0.0.1:<port>:8080`으로 publish한다. `db`·`backend`·`worker`·scheduler는 publish가 없다. `0.0.0.0`·`::` publish, 터널, 포트 전달을 쓰지 않는다. IPv6(`::1`)는 publish하지 않는다.
+- 세 환경 모두 `frontend`만 `127.0.0.1:<port>:8080`으로 publish한다. `db`·`backend`·`worker`·scheduler·`rag`는 publish가 없다. `0.0.0.0`·`::` publish, 터널, 포트 전달을 쓰지 않는다. IPv6(`::1`)는 publish하지 않는다.
 - worker replica는 1이다(19.3). TEST 프로젝트를 여러 개 띄워야 할 때(에이전트 병렬 작업)는 `-p aibw-test-<이름>`과 `AIBW_HTTP_PORT=185xx`(18581~18599)를 쓴다. 백엔드 단위 시험은 기존 `compose.testdb.yaml`(55480)과 `POSTGRES_DB=aibw_test_<app>` 규칙을 그대로 쓴다.
 - 비밀 파일(STAGING·PROD): `django_secret_key`, `postgres_password`, `token_enc_keys`, `google_client_secret`, `github_client_secret`. Compose `secrets`로 `/run/secrets/<name>`에 넣고 `DJANGO_SECRET_KEY_FILE`, `POSTGRES_PASSWORD_FILE`, `AIBW_TOKEN_ENC_KEYS_FILE`(12.4에 이미 있음), `AIBW_GOOGLE_CLIENT_SECRET_FILE`, `AIBW_GITHUB_CLIENT_SECRET_FILE`로 읽는다. `db` 서비스는 postgres 이미지의 `POSTGRES_PASSWORD_FILE`을 쓴다. STAGING·PROD는 비밀이 env 값으로 들어오면 시작을 거부한다(`*_FILE`만 허용). 이 읽기 규칙은 `backend/config/env.py`의 변경이 필요하다(통합자).
 - 같은 산출물의 승격: 이미지 저장소가 없으므로 "같은 산출물"은 **이미지 ID(`sha256:…`)가 같다**는 뜻으로 정한다. `compose.prod.yaml`은 `image: ${AIBW_BACKEND_IMAGE}`·`${AIBW_FRONTEND_IMAGE}`(이미지 ID)를 쓰고 `build`를 두지 않는다. 릴리스 기록에 적힌 ID와 다르면 `deploy.sh`가 거부한다.
@@ -2094,6 +2114,8 @@ Playwright(`tests/e2e/`, Chromium, 1280×800과 390×844 두 화면 크기)로 D
 | STAGING에서 실계정으로(사용자가 시험 계정 준비 뒤) | INT-06, INT-07, INT-20, INT-01의 실제 Google 동의, INT-13의 실제 응답 코드, AUD-01 저장소 화면 표시 |
 | 사용자만 할 수 있음 | INT-21(두 OS 계정, `verify_isolation.sh`), INT-27(저장소 설정 확인), PROD 배포·복원 |
 
+A13은 `ask.spec`이 맡는다(22.9). AI 프로그램이 없는 CI에서도, 있는 PC에서도 같은 시험이 통과해야 한다.
+
 핵심 여정 하나(`journey.spec`)는 처음부터 끝까지 실제 상태 전이로 지난다: 로그인 → 새 글 → 편집·자동 저장 → 이미지 업로드 → Drive 동기화 완료 표시 → 발행 미리보기·승인 → 발행 완료 → 관계 추가 → 휴지통 → 영구 삭제(발행 기록 유지 확인) → 철회. 음성 사례: 다른 사용자의 글·작업·알림 접근 404, USER의 `/admin/*` 403, 만료된 삭제 토큰, 같은 `idempotency_key` 재전송, 비활성화된 계정의 다음 요청 401.
 
 ### 21.9 CI 추가와 커버리지 정의 (AUD-P2-19)
@@ -2118,3 +2140,82 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 검증하지 못하는 것(문서로 대체하지 않고 "미검증"으로 기록): 실제 Google·GitHub 계정이 필요한 모든 것(OAuth 동의, Drive·GitHub 실제 응답, 저장소 화면 표시), 두 OS 계정이 필요한 운영 격리, 이 PC의 Docker Desktop에서 엔진을 나누는 방법, 다른 기기에서의 접속 차단, 절전 복귀 뒤의 실제 동작, 복구 시간·시점 목표의 실측, GitHub 저장소의 병합 보호 설정(AUD-04).
 
 사용자 결정이 필요한 것: 백업 매체와 암호화 도구(`age` 제안), 백업 실행 주체(작업 스케줄러 제안), Drive 원본의 별도 복사본 여부, 운영 격리의 엔진 분리 방법, STAGING 시험 계정·폴더·저장소.
+
+## 22. A13 내 글에 물어보기 계약 (사용자 결정 B-10~14, 세부는 작성자 제안)
+
+2026-12-26, OpenAPI 0.8.0. 자기가 쓴 글에 대해 물으면, 글에서 찾아 AI가 답하고 근거가 된 글을 함께 보인다. 기획과 고른 까닭은 [`../planning/B01_WORKSPACE_LINK.md`](../planning/B01_WORKSPACE_LINK.md)에 있다. 스키마는 `AskWrite`·`AskAnswer`·`AskSource`·`AskReady`·`AskSceneRequest`·`AskScene`·`AskFixedScene`이다. 폴더는 `backend/apps/ask/`, `frontend/src/modules/a13/`, `rag/aibw_rag/workspace/`이고, 다른 화면이 쓰는 들어가는 길은 `frontend/src/shared/ask.ts`·`shared/ui/AskBox.tsx`에 둔다.
+
+### 22.1 소유 데이터와 의존 방향
+
+- A13은 **테이블이 없다.** 질문·답·글의 사본을 DB·파일·로그에 남기지 않는다. 글이나 설정을 바꾸는 기능도 없다.
+- 의존 방향은 `A13 → A03·A10`이다. 글은 `posts.interfaces`의 `post_versions`·`read_post_texts`(13.10)로만 읽는다. 다른 모듈은 A13을 import하지 않으며, 다른 화면의 들어가는 길은 경로 `a13.ask`가 등록돼 있을 때만 보인다.
+- 답은 별도 프로세스인 `rag` 서비스가 만든다. `backend`는 HTTP로만 부르고 `rag/`의 코드를 import하지 않는다. Compose에도 `depends_on`을 두지 않는다.
+- **글을 쓰고 저장하고 발행하는 길은 A13을 부르지 않는다**(PRODUCT 7절 독립성). 글은 저장할 때가 아니라 물어볼 때 보낸다.
+
+### 22.2 API
+
+| operation | 응답 | 하는 일 |
+|---|---|---|
+| `POST /ask/ready` | 200 `AskReady` | 바뀐 글을 미리 보내고 AI를 깨운다. 질문 칸을 누르거나 `/ask`를 열 때 부른다. 부르지 않아도 답은 나온다 |
+| `POST /ask` (`AskWrite`) | 202 `AskAnswer` | 질문을 받는다. 찾은 부분 5곳이 바로 들어 있고, 답은 그 뒤에 쓰인다 |
+| `GET /ask/answers/{id}` | 200 `AskAnswer` | 답이 어디까지 됐는지. `state=DONE`이면 더 바뀌지 않는다 |
+| `POST /ask/scene` (`AskSceneRequest`) | 200 `AskScene` | 입체 장면 "답을 찾는 과정"의 숫자. 질문이 없으면 묻기 전의 세 장면만 |
+| `GET /ask/scenes/{name}` | 200 `AskFixedScene` | 실험실의 두 장면 `learning`·`settings`. 다른 이름은 404 |
+
+- 모두 로그인이 필요하고 `POST`는 CSRF 헤더가 필요하다. 질문은 앞뒤 공백을 뺀 1~200자이며 요청 **본문**으로만 받는다(주소는 접근 기록에 남는다. nginx 접근 기록은 화면 주소의 `?` 뒤를 적지 않는다).
+- 상태: `WAITING` → (`WAKING`) → `READING` → `WRITING` → `DONE`. 첫 번째에 답을 못 찾으면 `SEARCHING`을 거쳐 한 번 더 읽는다.
+- 결과: `ANSWERED`(AI가 씀. 문장 뒤 `[n]`이 근거 번호) · `NOT_IN_POSTS`(글에 없음. `text`는 비고 `missing_words`에 글에 없는 낱말) · `QUOTED`(AI를 쓸 수 없어 글의 문장을 그대로 옮김). AI를 쓰지 못한 까닭은 `trouble`이다.
+- `unsupported_numbers`: 답에 나온 숫자 가운데 찾은 부분에도 질문에도 없는 것. 화면은 이것을 짚어 알린다.
+- 브라우저는 `DONE`까지 0.4초마다 읽는다. 흘려보내기(streaming)를 쓰지 않는 까닭은 gunicorn sync worker 2개의 자리를 답이 끝날 때까지 차지하지 않기 위해서다.
+- `instead_of`: 같은 사람이 더 기다리지 않는 답의 ID. 그 답은 그만 쓴다. 이 값이 없으면 앞의 답도 끝까지 쓴다(탭 두 개에서 물은 경우).
+- 남의 답은 404 `A13_ANSWER_GONE`이다(있는지 알리지 않는다).
+
+### 22.3 글을 맞추는 순서
+
+1. A13이 `post_versions`로 휴지통에 없는 글 전부의 `(ID, 판)` 목록을 만들어 질문과 함께 `rag`에 보낸다. 판은 `revision`과 수정 시각을 이은 값이다(백업에서 되돌리면 같은 `revision`이 다른 내용으로 다시 생길 수 있어서).
+2. `rag`는 목록에 없는 글을 버리고, 없거나 판이 다른 글의 ID를 `missing`으로 돌려준다.
+3. A13이 그 글들을 `read_post_texts`로 읽어 20편씩 보내고 1부터 다시 한다. 보내는 사이 또 바뀌면 세 번까지 되풀이하고, 그래도 맞지 않으면 503이다.
+
+그래서 고친 글은 다음 질문부터 새 내용으로, 휴지통에 넣은 글은 바로 빠진다. `rag`가 다시 시작돼 비어 있어도 다음 질문에서 저절로 채워진다.
+
+### 22.4 `rag` 서비스 (Compose 안에서만)
+
+`GET /health`, `POST /v1/{owner}/ready|ask|scene|posts`, `GET /v1/{owner}/answers/{id}`, `GET /v1/scenes/{learning|settings}`. 로그인이 없으므로 밖으로 여는 포트를 두지 않고, 모르는 `Host`는 거부한다. 오류에는 받은 글자를 하나도 담지 않는다(`{"error": {"code", "message"}}`).
+
+- 메모리에만 두며 사람마다 나눈다: 8명, 한 사람에 답 30개. 30분 동안 묻지 않으면 그 사람의 글과 답을 모두 잊는다.
+- 한 번에 답 하나만 쓴다. 기다리는 답이 넷을 넘으면 가장 오래 기다린 것을 그만둔다.
+- A13 쪽 시간 제한: 연결 2초(이름 찾기 포함), 응답 25초(gunicorn의 30초보다 짧게). 연결하지 못하면 503 `A13_UNAVAILABLE`이고, 그 프로세스는 5초 동안 다시 부르지 않고 바로 503을 준다. 화면은 답을 읽다 실패하면 1초 간격으로 여섯 번까지 다시 읽는다.
+
+### 22.5 AI
+
+- 이 PC의 Ollama를 쓴다. 주소는 `AIBW_OLLAMA_URL`(기본 `http://host.docker.internal:11434`), 모델은 `AIBW_AI_MODELS`(쉼표로 구분, 기본은 `gemma4:e4b-it-qat`, `gemma4:e2b-it-qat`)에서 설치된 첫 번째다. **둘 다 정하지 않아도 된다.** `backend`가 `rag`를 찾는 주소 `AIBW_RAG_URL`은 기본값(`http://rag:8591`)이 Compose와 맞으므로 Compose가 넘기지 않는다. A13만 끄려면 `rag` 서비스를 멈춘다(22.4의 503이 되고 나머지는 그대로 동작한다).
+- AI에는 질문과 찾은 부분 5곳만 준다. 글은 이 PC 밖으로 나가지 않는다.
+- 꺼짐(`AI_OFF`)·모델 없음(`AI_NO_MODEL`)·실패(`AI_FAILED`)·180초 넘음(`AI_TOO_SLOW`)이면 글의 문장을 옮긴다(`QUOTED`). 옮길 문장이 없으면 `NOT_IN_POSTS`에 `trouble`을 함께 준다.
+
+### 22.6 화면
+
+- 들어가는 길: 홈의 질문 칸(홈의 `글 0개` 상태에서는 보이지 않는다), 왼쪽 메뉴의 글 검색 칸에 글자를 적으면 나오는 `내 글에 물어보기`(Enter는 그대로 글 검색), 글 목록의 검색 결과. 메뉴 항목은 없다(B-10).
+- `/ask`: 묻기 전에는 읽어 둔 글의 수와 예시 질문, 물은 뒤에는 답과 답을 찾은 글. 상태마다 할 일을 적는다(B01 3절의 표). 화면의 말은 `modules/a13/text.ts` 한 곳에 둔다.
+- `/ask/how/:scene`: 실험실의 입체 장면과 **같은 코드**(`rag/aibw_rag/web/sim`, 별칭 `@aibw/sim`)다. 다른 것은 장면에 넘기는 `host`(`modules/a13/simHost.ts`)뿐이다. 그래서 frontend 이미지의 build에는 `rag/aibw_rag/web/sim`과 `web/vendor/three`가 필요하다. 이 코드는 이 화면을 열 때만 내려받는다.
+- 근거 글에서 답과 비슷한 문장에 색을 칠한다. 두 글자 묶음이 절반 넘게 겹치는 문장이며, 답에서 그 근거 번호가 붙은 문장하고만 견준다.
+
+### 22.7 환경과 배포
+
+- `rag`는 `backend`와 **같은 이미지**를 쓰고 명령만 다르다(이미지 안의 `/opt/rag`, 전용 가상 환경). 비밀·볼륨·DB 접속 정보·공개 포트가 없다. 세 환경 모두 1.0 CPU·512M이다.
+- 이 서비스가 없던 버전(0.2.2까지)의 이미지에는 `/opt/rag`가 없다. 그때 컨테이너는 아무 일도 하지 않고 기다리며 상태 확인도 통과한다. 그래서 `rollback.sh`를 고칠 것이 없다.
+- `deploy.sh`·`rollback.sh`·`restore.sh`는 `rag`도 함께 멈추고 켠다. 백업할 것은 없다.
+
+### 22.8 실측과 한도 (2026-12-26, 개발 PC, 컨테이너 1.0 CPU·512M)
+
+| 글 수(한 편 평균 1,460자) | 처음 준비 | 그다음 질문의 글 찾기 | 입체 장면(글이 바뀐 뒤 처음) | `rag` 메모리 |
+|---|---|---|---|---|
+| 1,500 | 4.2초 | 0.06초 | 6.7초 | 243 MB |
+| 3,000 | 10.8초 | 0.15초 | 15초 | 465 MB(앞의 1,500편도 들고 있는 상태) |
+
+- 3,000편을 넘는 양은 재지 않았다. 메모리 한도를 넘으면 `rag`만 다시 시작되고 다음 질문에서 다시 채운다.
+- 서비스가 꺼져 있을 때: 첫 요청 2초, 그다음 5초 동안은 0.03초 만에 503. 홈 조회 0.04초로 평소와 같다.
+- AI의 답: B01 6절.
+
+### 22.9 시험 추적
+
+L-01~L-08(B01 5절). backend `tests/a13`(실제 PostgreSQL, 실제 저장 API로 쓴 글, RAG 서비스처럼 말하는 시험용 서버), RAG `tests/test_workspace.py`·`tests/test_screen_workspace.py`(실제 서비스의 응답을 이 절의 스키마로 검사), frontend `src/modules/a13`, E2E `ask.spec`(묻기 → 답 → 입체 화면 → 되돌아오기, 고침·휴지통 반영, 남의 글·답, 서비스가 꺼진 동안의 글쓰기).

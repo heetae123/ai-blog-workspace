@@ -2,7 +2,9 @@
 
 검색 증강 생성(RAG)의 여덟 단계를 라이브러리에 맡기지 않고 Python과 NumPy로 직접 구현한 실험실입니다. 단계마다 따로 실행하고, 결과를 열어 보고, 설정을 바꿔 다시 비교할 수 있습니다. 모델(신경망 임베딩, LLM) 없이 전부 동작합니다.
 
-블로그 서비스(A)와는 독립입니다. `backend/`·`frontend/`의 코드를 쓰지 않고, A도 이 폴더를 쓰지 않습니다. 기획은 [`docs/planning/B00_RAG_LAB.md`](../docs/planning/B00_RAG_LAB.md)에 있습니다.
+실험실은 블로그 서비스(A) 없이 돌아갑니다. `backend/`·`frontend/`의 코드를 쓰지 않습니다. 기획은 [`docs/planning/B00_RAG_LAB.md`](../docs/planning/B00_RAG_LAB.md)에 있습니다.
+
+이 폴더에는 A의 `내 글에 물어보기`에 답하는 작은 서비스도 있습니다(`aibw_rag/workspace/`, [아래](#작업-공간에-답하는-서비스)). 실험실과 같은 단계 코드를 쓰지만 화면·포트·자료는 따로입니다.
 
 ```text
 parse → chunk → embed → index → retrieve → rerank → generate → evaluate
@@ -290,9 +292,20 @@ ks = [1, 3, 5, 10]
 
 바이그램만 쓰면 "값", "키" 같은 한 글자 낱말을 찾지 못합니다(질문 "값"과 문서의 "값을"이 일치하지 않음). 모든 낱글자를 넣으면 찾기는 하지만 흔한 글자 때문에 질문이 거의 모든 청크와 조금씩 일치합니다. 다만 이 선택도 질문 34개로 내린 것이라, 다른 자료에서는 직접 비교해 보아야 합니다. `[retriever.embed.tokenizer]`에서 `lead_syllable`, `ngram_min`, `ngram_max`를 바꿀 수 있습니다.
 
-## 모델 붙이기 (선택, 미검증)
+## 모델 붙이기 (선택)
 
-신경망 임베딩과 LLM은 [Ollama](https://ollama.com) 서버 어댑터로 붙일 수 있게 해 두었습니다. 다만 개발 PC에 Ollama가 없어 **실제 서버로는 검증하지 못했고**, 가짜 서버로 요청·응답 형식만 시험했습니다. 설정 예는 `examples/experiments/optional/ollama-bge-m3.toml`에 있습니다.
+신경망 임베딩과 LLM은 [Ollama](https://ollama.com) 서버 어댑터로 붙일 수 있습니다. 설정 예는 `examples/experiments/optional/ollama-bge-m3.toml`에 있습니다.
+
+- **LLM(답 쓰기)**: 2026-12-26에 실제 서버(Ollama 0.40.26, `gemma3:4b-it-qat`)로 쉬운 문제 6개를 풀려 확인했습니다. 이 어댑터는 모델의 "생각하는 과정"을 끄지 않으므로, 먼저 생각하는 모델(`gemma4` 등)은 시간 제한에 걸릴 수 있습니다.
+- **임베딩(뜻으로 찾기)**: 아직 실제 서버로 확인하지 못했습니다. 가짜 서버로 요청·응답 형식만 시험했습니다.
+
+## 작업 공간에 답하는 서비스
+
+`python -m aibw_rag.workspace`는 A의 `backend`만 부르는 HTTP 서비스입니다(8591, Compose의 `rag`). 글·질문·답을 메모리에만 두고, 이 PC의 Ollama로 답을 씁니다. 기획은 [B01](../docs/planning/B01_WORKSPACE_LINK.md), API와 한도는 [계약 22절](../docs/contracts/MODULE_CONTRACTS.md)에 있습니다.
+
+- 의존성: `requirements-service.txt`(NumPy·FastAPI·uvicorn만). 이미지에는 backend의 것과 따로 가상 환경을 둡니다.
+- 모델을 바꾸거나 AI에게 주는 말을 고치기 전에는 시험을 봅니다: `python -m aibw_rag.workspace.exam --model <이름>` (문제 60개, 진짜 AI가 필요하므로 CI에서는 돌지 않습니다).
+- 입체 장면(`web/sim/`)은 실험실과 작업 공간이 **같은 코드**를 씁니다. 다른 점은 장면에 넘기는 `host`뿐입니다(실험실 `web/sim/lab.js`, 작업 공간 `frontend/src/modules/a13/simHost.ts`). 장면을 고치면 둘 다 확인합니다.
 
 ## 폴더
 
@@ -307,6 +320,7 @@ rag/
 │   ├── api.py       HTTP API (로컬 전용)
 │   ├── studio.py    화면용 API (/studio/*)
 │   ├── sim/         시뮬레이션이 그릴 값 계산 (search, learn, compare)
+│   ├── workspace/   작업 공간의 `내 글에 물어보기`에 답하는 서비스 (library, answers, service, exam)
 │   └── web/         화면 (HTML·CSS·JS, 외부 주소에서 불러오는 것 없음)
 │       ├── sim/     시뮬레이션 화면 (입체 무대와 장면 세 개)
 │       └── vendor/  three.js 원본 (MIT, 출처와 sha256 함께)

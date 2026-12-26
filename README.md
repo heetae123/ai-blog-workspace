@@ -71,15 +71,21 @@
 flowchart TD
     P["📝 AI Blog Workspace"] --> A["A · 학습 및 블로그 서비스 (MVP-A)<br/>먼저 개발 · RAG 없이도 동작"]
     P --> B["B · RAG 개발 및 연구<br/>같은 저장소의 rag/ · 독립 실행"]
-    A --> C["🔗 독립 개발·검증 이후 연동"]
+    A --> C["🔗 내 글에 물어보기<br/>작업 공간의 글을 RAG로 찾고 AI가 답함"]
     B --> C
 ```
 
 **MVP-A 범위:** 작업 공간 · 블록/Markdown 편집기 · 게시글·카테고리·태그·검색 · 문서 변환 · Google Drive 원본 저장 · 자료·첨부 · GitHub 발행 · 지식 그래프 · 상태·복구 · 인증·권한 · 관리·모니터링
 
-> **MVP-A에서 제외 (후속 확장 후보):** Blogger 연동, AI 템플릿, AI 자동 글 작성, 일반 AI 설명·검토, 외부 자료 자동 검색·수집, RAG 검색·자동 색인·RAG 편집기 연동
+> **MVP-A에서 제외 (후속 확장 후보):** Blogger 연동, AI 템플릿, AI 자동 글 작성, 일반 AI 설명·검토, 외부 자료 자동 검색·수집, RAG 편집기 연동. (RAG 검색은 MVP-A 뒤에 `내 글에 물어보기`로 더했습니다 — 아래.)
 
 **B — RAG 개발 및 연구**는 이 저장소의 [`rag/`](./rag/) 폴더에서 독립 프로젝트로 진행합니다(2026-12-24 결정 B-01: 별도 저장소 → 같은 저장소. 의존성·실행·CI는 A와 분리). 설정 없이 3단계로 쓰는 화면과, 답을 찾는 과정·신경망이 배우는 과정을 보여 주는 입체 시뮬레이션이 있고(`rag/start-lab.bat`), 처음 쓰는 분은 [쉬운 안내서](./rag/GUIDE.md)(RAG가 무엇인지부터 화면 사진과 함께 설명)를, 개발자는 [`rag/README.md`](./rag/README.md)를 보세요. 기획은 [B00](./docs/planning/B00_RAG_LAB.md)에 있습니다. 문서 파싱 → 청킹 → 임베딩 → 벡터 저장 → 유사도 검색 → 리랭킹 → LLM 답변 생성 → 성능 평가를 단계별로 실험합니다. Python·NumPy로 직접 구현하는 데서 시작하고, API는 FastAPI를 씁니다.
+
+**🔗 내 글에 물어보기 (A·B 연동)** — 작업 공간 홈의 칸에 "떡볶이는 몇 분 끓이지?"처럼 적으면, B의 RAG가 **내가 쓴 글에서** 찾고 이 PC의 AI(Ollama)가 새 문장으로 답합니다. 어느 글을 보고 답했는지와, 어떻게 찾았는지(입체 그림)도 보여 줍니다. 고를 것도 설정할 것도 없고, 글을 고치면 다음 질문부터 저절로 반영됩니다. RAG나 AI가 꺼져 있어도 글쓰기·저장·발행은 그대로 됩니다.
+
+![내 글에 물어보기](docs/ask-guide-images/03-answer.png)
+
+쓰는 법은 [쉬운 안내서](./docs/ASK_GUIDE.md), 기획과 시험 결과는 [B01](./docs/planning/B01_WORKSPACE_LINK.md)에 있습니다.
 
 ---
 
@@ -154,6 +160,8 @@ docker compose -p aibw-test --env-file .env.test -f compose.yaml -f compose.test
 # 브라우저: http://127.0.0.1:18580  ·  API: http://127.0.0.1:18580/api/v1/health
 docker compose -p aibw-test down           # 중지 (볼륨 유지)
 ```
+
+`내 글에 물어보기`에서 AI가 새 문장으로 답하게 하려면 [Ollama](https://ollama.com/download)를 설치하고 `ollama pull gemma4:e4b-it-qat`(약 6.1 GB)을 한 번 실행합니다. 없어도 동작하며, 그때는 글의 문장을 그대로 옮겨 보여 줍니다.
 
 백엔드 시험용 DB(실제 PostgreSQL, 시험 전용 계정, 데이터는 메모리에만):
 
@@ -329,7 +337,7 @@ flowchart LR
 | 4 | 모듈별 개발과 단위 테스트, PR·CI·독립 검토 | ✅ A01~A12 구현 (TEST, 검토 대기) |
 | 5 | STAGING 실제 외부 연동, E2E·복구 검증으로 **MVP-A 완성** → 로컬 PROD | ⏳ |
 | 6 | 하위 기획 B: 독립적인 RAG 연구·개발 | 🟡 1차 구현 (`rag/`: 모델 없이 직접 구현한 8단계 실험실) |
-| 7 | RAG 품질 검증 후 A·B 연동 | ⏳ |
+| 7 | RAG 품질 검증 후 A·B 연동 | 🟡 첫 연동 구현: 내 글에 물어보기 (B01, TEST에서 확인). 편집기 연동은 다음 |
 
 ---
 
@@ -393,16 +401,18 @@ ai-blog-workspace/
 ├── backend/                     # Django + DRF (config, shared, apps/accounts, tests)
 ├── frontend/                    # React + Vite + TS (src/app, src/shared, src/modules)
 ├── tests/contract/              # OpenAPI · JSON Schema 정적 검사
-├── scripts/                     # check.sh · check_stubs.py · make_env_test.py
+├── rag/                         # 하위 기획 B: RAG 실험실 · 내 글에 답하는 서비스(aibw_rag/workspace)
+├── scripts/                     # check.sh · check_rag.sh · check_stubs.py · make_env_test.py
 ├── compose.yaml, compose.test.yaml, compose.testdb.yaml
 ├── .github/workflows/ci.yml     # 필수 검사 정의 (Push 후 동작)
 └── docs/
     ├── README.md                # 문서 체계 · 문서별 버전 · 버전 규칙
     ├── PROJECT_OVERVIEW.md      # 프로젝트 개요 (상위)
     ├── PRODUCT.md               # 상위 기획서 v1.1 (검토용 개정안)
+    ├── ASK_GUIDE.md             # 내 글에 물어보기 쉬운 안내서
     ├── decisions/
     │   └── DECISION_REGISTER.md # 최종 결정 · 검토 필요 사항
-    ├── planning/                # 모듈 상세 기획 A00~A12
+    ├── planning/                # 모듈 상세 기획 A00~A12 · RAG 기획 B00, 연동 기획 B01
     ├── architecture/            # 시스템 아키텍처 · 모듈 의존성
     ├── contracts/               # OpenAPI · JSON Schema · 모듈 계약 · registry 타입
     │   └── schemas/

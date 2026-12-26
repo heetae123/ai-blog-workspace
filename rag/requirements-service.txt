@@ -1,4 +1,5 @@
-# What the service behind "내 글에 물어보기" needs (backend/Dockerfile installs it into /opt/rag/venv).
+# What the service behind A13 needs (backend/Dockerfile installs it into /opt/rag/venv).
+# ASCII only: on Windows pip reads this file in the encoding of the system.
 # The lab and its tests are installed from pyproject.toml instead.
 numpy==2.5.5
 fastapi==0.168.5

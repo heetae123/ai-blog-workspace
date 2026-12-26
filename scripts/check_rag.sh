@@ -37,6 +37,7 @@ done
 if [ "$AUDIT" = 1 ]; then
   step "rag: dependency audit (high+ blocks release)"
   "$PY" -m pip_audit --skip-editable
+  "$PY" -m pip_audit -r requirements-service.txt
 fi
 
 printf '\nRAG CHECKS PASSED\n'
