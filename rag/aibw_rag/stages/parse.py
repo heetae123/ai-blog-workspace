@@ -21,7 +21,7 @@ import re
 import unicodedata
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from html.entities import html5
 from html.parser import HTMLParser
@@ -135,6 +135,29 @@ def parse_text(raw: str) -> Parsed:
     """Plain text: content as it is (normalized), one level-0 section."""
     text, sections = _assemble(_clean_input(raw).split("\n"), [])
     return text, sections, None
+
+
+def parse_blocks(title: str, blocks: Iterable[tuple[int, str]]) -> Parsed:
+    """A text that comes in parts already, such as a post of the workspace: ``(0, text)`` for
+    what is written, ``(1 to 6, text)`` for a heading. The title stands above all of it, as the
+    first line; a first heading that only repeats it is left out."""
+    title = " ".join(title.replace("\x00", " ").split())
+    lines: list[str] = [title, ""] if title else []
+    marks: list[_Mark] = [_Mark(0, 0, title)] if title else []
+    first = True
+    for level, raw in blocks:
+        text = _clean_input(raw.replace("\x00", " ")).strip("\n")
+        if level > 0:
+            text = " ".join(text.split())
+        if not text.strip():
+            continue
+        if level > 0 and not (first and text == title):
+            marks.append(_Mark(len(lines), level, text))
+        if not (level > 0 and first and text == title):
+            lines += [*text.split("\n"), ""]
+        first = False
+    text, sections = _assemble(lines, marks)
+    return text, sections, title or None
 
 
 # -- markdown ------------------------------------------------------------------------------------

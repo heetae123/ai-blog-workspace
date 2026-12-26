@@ -29,7 +29,7 @@ from .core.models import (
     read_chunks,
     read_documents,
 )
-from .core.protocols import Embedding
+from .core.protocols import Embedding, Generator
 from .core.stage import Lab, StageResult
 from .stages import chunk, embed, evaluate, generate, index, parse, rerank, retrieve
 
@@ -324,66 +324,31 @@ def run_experiment(
 # -- single questions ----------------------------------------------------------------------------
 
 
-class QuerySession:
-    """Answers questions against the stored index of an experiment.
-
-    The index must already exist (``run_experiment(..., until="index")`` or a full run); opening
-    a session never builds anything, so asking a question cannot silently trigger a long job.
-    """
+class Session:
+    """The pieces of some texts with their index: finds those for a question and answers from
+    them. Nothing here reads a file: :class:`QuerySession` fills one from the stored outputs of
+    an experiment, :mod:`aibw_rag.workspace` one from texts it only holds in memory."""
 
     def __init__(
-        self, lab: Lab, cfg: ExperimentConfig, sources: list[dict[str, Any]] | None = None
+        self,
+        experiment: str,
+        chunks: Iterable[Chunk],
+        legs: Sequence[retrieve.Leg],
+        *,
+        retrieve_cfg: Mapping[str, Any],
+        rerank_cfg: Mapping[str, Any],
+        generator: Generator | None = None,
+        embedding: Embedding | None = None,
+        artifacts: Mapping[str, str] | None = None,
     ) -> None:
-        """``sources`` is the result of ``scan_sources(cfg)`` when the caller already has it."""
-        self._lab = lab
-        self._plan = plan = build_plan(cfg)
-        self.experiment = cfg.name
-        if sources is None:
-            sources = scan_sources(cfg)
-        documents = self._need(
-            lab.find("parse", parse.VERSION, {**plan.parse, "sources": sources}, {}), "parse"
-        )
-        chunks_ref = self._need(
-            lab.find("chunk", chunk.VERSION, plan.chunk, {"documents": documents}), "chunk"
-        )
-        self._legs: list[retrieve.Leg] = []
-        self._embedding: Embedding | None = None
-        self.artifacts: dict[str, str] = {"parse": documents.key, "chunk": chunks_ref.key}
-        # Recorded before anything is read, so a replacement during loading is noticed afterwards.
-        loaded = [(ref, ref.content_digest()) for ref in (documents, chunks_ref)]
-        for r in cfg.retrievers:
-            emb = self._need(
-                lab.find("embed", embed.VERSION, plan.embed[r.name], {"chunks": chunks_ref}),
-                f"embed[{r.name}]",
-            )
-            idx = self._need(
-                lab.find("index", index.VERSION, plan.index[r.name], {"embedding": emb}),
-                f"index[{r.name}]",
-            )
-            loaded += [(ref, ref.content_digest()) for ref in (emb, idx)]
-            self._legs.append(retrieve.load_leg(r.name, emb.path, idx.path))
-            self.artifacts[f"embed:{r.name}"] = emb.key
-            self.artifacts[f"index:{r.name}"] = idx.key
-            if plan.rerank_leg == r.name:
-                self._embedding = embed.load_embedding(emb.path)
-        self._chunks: dict[str, Chunk] = {
-            c.chunk_id: c for c in read_chunks(chunks_ref.file(CHUNKS_FILE))
-        }
-        self._generator = (
-            generate.make_generator(
-                plan.generate,
-                corpus=list(self._chunks.values()),
-                headings=generate.heading_titles(read_documents(documents.file(DOCUMENTS_FILE))),
-            )
-            if generate.enabled(plan.generate)
-            else None
-        )
-        if isinstance(self._generator, generate.ExtractiveGenerator):
-            self._generator.prepare()  # so that the first question does not wait for it
-        self._loaded = loaded
-        self._experiment_id = lab.registry.upsert_experiment(
-            cfg.name, plan.summary(), digest(plan.summary())
-        )
+        self.experiment = experiment
+        self.artifacts = dict(artifacts or {})
+        self._chunks = {c.chunk_id: c for c in chunks}
+        self._legs = list(legs)
+        self._retrieve_cfg = dict(retrieve_cfg)
+        self._rerank_cfg = dict(rerank_cfg)
+        self._generator = generator
+        self._embedding = embedding  # what the reranker needs, if it needs vectors
 
     @property
     def chunks(self) -> Mapping[str, Chunk]:
@@ -394,30 +359,14 @@ class QuerySession:
     def legs(self) -> Sequence[retrieve.Leg]:
         return self._legs
 
-    def is_current(self) -> bool:
-        """False once any output this session loaded was replaced or removed on disk (a forced
-        re-run keeps the key but changes the files). A long-lived holder such as the API server
-        must then open a new session instead of answering from what it has in memory."""
-        try:
-            return all(ref.content_digest() == content for ref, content in self._loaded)
-        except Exception:  # unreadable or malformed in any way: not what was loaded
-            return False
-
-    def _need(self, ref: ArtifactRef | None, what: str) -> ArtifactRef:
-        if ref is None:
-            raise DataError(
-                f"experiment {self.experiment!r} has no stored output for {what} with the current "
-                "settings and corpus; run the experiment (at least until 'index') first"
-            )
-        return ref
-
-    def ask(self, query: str, *, top_k: int | None = None, log: bool = True) -> dict[str, Any]:
+    def ask(self, query: str, *, top_k: int | None = None, answer: bool = True) -> dict[str, Any]:
         """Retrieve, rerank and generate for one question. The returned trace shows every chunk
-        with its scores and source, the prompt, the answer and its citations."""
+        with its scores and source, the prompt, the answer and its citations. Without ``answer``
+        it ends with the chunks found."""
         query = query.strip()
         if not query:
             raise DataError("the question is empty")
-        retrieve_cfg = dict(self._plan.retrieve)
+        retrieve_cfg = dict(self._retrieve_cfg)
         if top_k is not None:
             if top_k < 1:
                 raise DataError("top_k must be at least 1")
@@ -429,7 +378,7 @@ class QuerySession:
         timing.update({f"retrieve.{k}": v for k, v in retrieve_timing.items()})
 
         started = perf_counter()
-        ranked = rerank.rerank(query, hits, self._chunks, self._plan.rerank, self._embedding)
+        ranked = rerank.rerank(query, hits, self._chunks, self._rerank_cfg, self._embedding)
         timing["rerank"] = (perf_counter() - started) * 1000
 
         trace: dict[str, Any] = {
@@ -441,7 +390,7 @@ class QuerySession:
             "answer": None,
             "timing_ms": timing,
         }
-        if self._generator is not None:
+        if answer and self._generator is not None:
             started = perf_counter()
             generation = self._generator.generate(query, [self._chunks[h.chunk_id] for h in ranked])
             timing["generate"] = (perf_counter() - started) * 1000
@@ -460,8 +409,6 @@ class QuerySession:
                 "prompt": generation.prompt,
                 "generator": generation.info,
             }
-        if log:
-            trace["query_log_id"] = self._lab.registry.log_query(self._experiment_id, query, trace)
         return trace
 
     def _describe(self, hit: Hit) -> dict[str, Any]:
@@ -477,6 +424,106 @@ class QuerySession:
             "text": c.text,
             "detail": hit.detail,
         }
+
+
+class QuerySession(Session):
+    """Answers questions against the stored index of an experiment.
+
+    The index must already exist (``run_experiment(..., until="index")`` or a full run); opening
+    a session never builds anything, so asking a question cannot silently trigger a long job.
+    """
+
+    def __init__(
+        self, lab: Lab, cfg: ExperimentConfig, sources: list[dict[str, Any]] | None = None
+    ) -> None:
+        """``sources`` is the result of ``scan_sources(cfg)`` when the caller already has it."""
+        self._lab = lab
+        plan = build_plan(cfg)
+        if sources is None:
+            sources = scan_sources(cfg)
+        documents = _need(
+            cfg, lab.find("parse", parse.VERSION, {**plan.parse, "sources": sources}, {}), "parse"
+        )
+        chunks_ref = _need(
+            cfg, lab.find("chunk", chunk.VERSION, plan.chunk, {"documents": documents}), "chunk"
+        )
+        legs: list[retrieve.Leg] = []
+        embedding: Embedding | None = None
+        artifacts: dict[str, str] = {"parse": documents.key, "chunk": chunks_ref.key}
+        # Recorded before anything is read, so a replacement during loading is noticed afterwards.
+        loaded = [(ref, ref.content_digest()) for ref in (documents, chunks_ref)]
+        for r in cfg.retrievers:
+            emb = _need(
+                cfg,
+                lab.find("embed", embed.VERSION, plan.embed[r.name], {"chunks": chunks_ref}),
+                f"embed[{r.name}]",
+            )
+            idx = _need(
+                cfg,
+                lab.find("index", index.VERSION, plan.index[r.name], {"embedding": emb}),
+                f"index[{r.name}]",
+            )
+            loaded += [(ref, ref.content_digest()) for ref in (emb, idx)]
+            legs.append(retrieve.load_leg(r.name, emb.path, idx.path))
+            artifacts[f"embed:{r.name}"] = emb.key
+            artifacts[f"index:{r.name}"] = idx.key
+            if plan.rerank_leg == r.name:
+                embedding = embed.load_embedding(emb.path)
+        chunks = list(read_chunks(chunks_ref.file(CHUNKS_FILE)))
+        generator = (
+            generate.make_generator(
+                plan.generate,
+                corpus=chunks,
+                headings=generate.heading_titles(read_documents(documents.file(DOCUMENTS_FILE))),
+            )
+            if generate.enabled(plan.generate)
+            else None
+        )
+        if isinstance(generator, generate.ExtractiveGenerator):
+            generator.prepare()  # so that the first question does not wait for it
+        super().__init__(
+            cfg.name,
+            chunks,
+            legs,
+            retrieve_cfg=plan.retrieve,
+            rerank_cfg=plan.rerank,
+            generator=generator,
+            embedding=embedding,
+            artifacts=artifacts,
+        )
+        self._loaded = loaded
+        self._experiment_id = lab.registry.upsert_experiment(
+            cfg.name, plan.summary(), digest(plan.summary())
+        )
+
+    def is_current(self) -> bool:
+        """False once any output this session loaded was replaced or removed on disk (a forced
+        re-run keeps the key but changes the files). A long-lived holder such as the API server
+        must then open a new session instead of answering from what it has in memory."""
+        try:
+            return all(ref.content_digest() == content for ref, content in self._loaded)
+        except Exception:  # unreadable or malformed in any way: not what was loaded
+            return False
+
+    def ask(
+        self, query: str, *, top_k: int | None = None, answer: bool = True, log: bool = True
+    ) -> dict[str, Any]:
+        """As :meth:`Session.ask`; with ``log`` the question is kept in the run history."""
+        trace = super().ask(query, top_k=top_k, answer=answer)
+        if log:
+            trace["query_log_id"] = self._lab.registry.log_query(
+                self._experiment_id, str(trace["query"]), trace
+            )
+        return trace
+
+
+def _need(cfg: ExperimentConfig, ref: ArtifactRef | None, what: str) -> ArtifactRef:
+    if ref is None:
+        raise DataError(
+            f"experiment {cfg.name!r} has no stored output for {what} with the current "
+            "settings and corpus; run the experiment (at least until 'index') first"
+        )
+    return ref
 
 
 def default_data_dir(base: Path | None = None) -> Path:

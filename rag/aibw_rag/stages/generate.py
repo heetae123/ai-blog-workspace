@@ -64,6 +64,8 @@ _KIND_KEYS: dict[str, set[str]] = {
     "ollama": {"model", "base_url", "timeout_s", "temperature", "seed"},
 }
 _MARKER = re.compile(r"\[(\d+)\]")
+_MAX_SHOWN_WORDS = 5
+_MAX_SHOWN_WORD_CHARS = 20
 _RUN = re.compile(r"[^\W_]+")
 _PARTICLE = (
     "에서는|으로는|에서|으로|까지|부터|보다|처럼|이란|이나|에는|에도"
@@ -720,6 +722,27 @@ class ExtractiveGenerator:
             citations = (Citation(marker=number, chunk_id=chunk.chunk_id),)
             return Generation(answer, False, citations, prompt, info)
         return Generation(ABSTAIN_TEXT, True, (), prompt, info)
+
+
+def shown_answer(answer: Mapping[str, Any]) -> dict[str, Any]:
+    """What a screen shows of a quoted answer (``answer`` of the trace of ``Session.ask``): the
+    passage as plain text, the number of the source it comes from, and the words of the question
+    that the material does not have."""
+    info = answer["generator"]
+    sentences = info.get("sentences") or []
+    text = ""
+    for sentence in sentences:  # lines of a list stay lines
+        text += ("\n" if sentence.get("new_line") else " ") + sentence["text"].strip()
+    words = [
+        word if len(word) <= _MAX_SHOWN_WORD_CHARS else word[:_MAX_SHOWN_WORD_CHARS] + "…"
+        for word in list(info.get("missing_words") or [])[:_MAX_SHOWN_WORDS]
+    ]
+    return {
+        "text": text.strip() or answer["text"],
+        "abstained": answer["abstained"],
+        "from": sentences[0]["marker"] if sentences else None,
+        "missing_words": words,
+    }
 
 
 class OllamaGenerator:

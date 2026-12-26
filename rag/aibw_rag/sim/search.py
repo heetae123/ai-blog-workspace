@@ -25,7 +25,7 @@ import numpy as np
 from ..core.errors import DataError
 from ..core.models import Chunk
 from ..core.tokenize import Tokenizer
-from ..pipeline import QuerySession
+from ..pipeline import Session
 from ..stages.embed import BM25Embedder
 from ..stages.index import InvertedIndex
 
@@ -127,9 +127,12 @@ def _opening(chunks: Sequence[Chunk]) -> str:
     return text[:_OPENING_CHARS]
 
 
-def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, Any]:
+def search_view(
+    session: Session, trace: Mapping[str, Any], names: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     """Everything the screen draws for one answered question. ``trace`` is the result of
-    ``session.ask``; the session must use the keyword method."""
+    ``session.ask``; the session must use the keyword method. ``names``: what to call the texts,
+    by ``source_path``, when that is not a name to show."""
     leg = session.legs[0]
     embedder, index = leg.embedder, leg.index
     if not isinstance(embedder, BM25Embedder) or not isinstance(index, InvertedIndex):
@@ -184,7 +187,11 @@ def search_view(session: QuerySession, trace: Mapping[str, Any]) -> dict[str, An
         "n_matched": int(np.count_nonzero(parts.any(axis=1))),
         "n_entries": len(embedder.terms),
         "texts": [
-            {"name": name, "opening": _opening(by_text[name]), "n_pieces": len(by_text[name])}
+            {
+                "name": name if names is None else names[name],
+                "opening": _opening(by_text[name]),
+                "n_pieces": len(by_text[name]),
+            }
             for name in texts
         ],
         "pieces": [described(*one) for one in zip(pieces, pages, strict=True)],
