@@ -5,14 +5,10 @@ everything they claim or show is compared with the texts and with sums made here
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
-import subprocess
 import tomllib
 from collections.abc import Callable, Iterator, Sequence
 from itertools import combinations
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -26,37 +22,12 @@ from aibw_rag.core.tokenize import Tokenizer
 from aibw_rag.sim import learn
 from aibw_rag.stages import chunk
 
-from .conftest import LOCAL, Mini
+from .conftest import LOCAL, Mini, Screen
 from .test_parse import make_pdf
 from .test_sim import ANSWERED, EASY, EXAM, GUIDE, NOT_IN_THE_TEXTS, simulate
 from .test_studio import make_client, put
 
-NODE = shutil.which("node")
 GREY, OTHERS = "#8a93a6", "#a9825a"  # a word that is nowhere; the ninth word and those after it
-
-Screen = Callable[..., list[dict[str, Any]]]
-
-
-@pytest.fixture(scope="module")
-def screen() -> Screen:
-    if NODE is None:
-        if os.environ.get("CI"):
-            pytest.fail("these tests need Node")
-        pytest.skip("these tests need Node")
-
-    def run(*jobs: dict[str, Any]) -> list[dict[str, Any]]:
-        done = subprocess.run(
-            [NODE, str(Path(__file__).with_name("screen.mjs")), studio.WEB_DIR.as_uri() + "/"],
-            input=json.dumps(jobs),
-            capture_output=True,
-            encoding="utf-8",
-            timeout=60,
-        )
-        assert done.returncode == 0, done.stderr
-        results: list[dict[str, Any]] = json.loads(done.stdout)
-        return results
-
-    return run
 
 
 @pytest.fixture(scope="module")

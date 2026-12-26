@@ -9,11 +9,8 @@ import { json } from "node:stream/consumers";
 
 const WEB = argv[2];
 register(`data:text/javascript,${encodeURIComponent(`
-  const WEB = ${JSON.stringify(WEB)};
-  export const resolve = (name, context, next) =>
-    next(name.startsWith("/assets/") ? WEB + name.slice("/assets/".length) : name, context);
   export const load = (url, context, next) =>
-    next(url, url.startsWith(WEB) ? { ...context, format: "module" } : context);
+    next(url, url.startsWith(${JSON.stringify(WEB)}) ? { ...context, format: "module" } : context);
 `)}`);
 
 const [WIDE, HIGH] = [900, 640]; // the picture
@@ -77,8 +74,9 @@ class Element {
     delete this.attributes[name];
   }
 
-  addEventListener(kind, run) {
+  addEventListener(kind, run, { signal } = {}) {
     (this.heard[kind] ??= []).push(run);
+    signal?.addEventListener("abort", () => this.heard[kind].splice(this.heard[kind].indexOf(run), 1));
   }
 
   removeEventListener() {}
@@ -196,6 +194,8 @@ const searching = await load("search");
 const { SearchScene } = searching;
 const { SearchStory } = await load("search-story");
 const { create: playSearch } = await load("play-search");
+const { writingOf } = await load("writing");
+const { host: lab } = await load("lab");
 const learn = await load("learn");
 const { LearnStory } = await load("learn-story");
 const setting = await load("settings");
@@ -215,8 +215,8 @@ function newStage() {
 }
 
 /** The scene as it is in the browser; `at(step)` goes there and lets everything arrive. */
-function whole(Scene, view) {
-  const scene = new Scene(newStage(), view, { refresh() {} });
+function whole(Scene, view, ...more) {
+  const scene = new Scene(newStage(), view, { refresh() {} }, ...more);
   const at = (step) => {
     scene.enter(step, true);
     for (let i = 0; i < 3; i += 1) scene.update(10, 0);
@@ -272,21 +272,21 @@ const JOBS = {
       percent: percent.map(text.percent),
     };
   },
-  search({ view, picture = true }) {
+  search({ view, picture = true, lab: inLab = true }) {
     const scene = bare(SearchScene, view);
     const { colors, best } = scene;
-    return { steps: told(new SearchStory(view, view.source, scene, picture), scene.length), best, colors, tints: colors.map((color) => tint(color)) };
+    return { steps: told(new SearchStory(view, view.source, scene, picture, inLab), scene.length), best, colors, tints: colors.map((color) => tint(color)) };
   },
   /** How the page opens the first scene: what it asks the server for, and what it says about that. */
   async play({ views, query = "" }) {
     const asked = [];
-    const api = async (method, path, body) => views[asked.push(body.query) - 1];
-    const play = await playSearch({ stage: newStage(), api, refresh() {}, options: { query } });
+    const host = { ...lab, search: async (one) => views[asked.push(one) - 1] };
+    const play = await playSearch({ stage: newStage(), refresh() {}, options: { host, query } });
     return { asked, note: play.tools.children.at(-1).textContent, steps: play.length, first: play.describe(0).lines };
   },
-  learn({ view, picture = true, map = 1, pairs = [] }) {
+  learn({ view, picture = true, map = 1, pairs = [], lab: inLab = true }) {
     const scene = Object.assign(bare(learn.LearnScene, view), { step: 0, clock: 0, corrected: false, passage: 0, mapAt: map });
-    const story = new LearnStory(view, scene, picture);
+    const story = new LearnStory(view, scene, picture, inLab);
     const { history, first, problems } = view;
     const last = history.at(-1);
     const guess = (net, shown) => learn.ranked(learn.think(net, shown).chances)[0].word;
@@ -302,11 +302,37 @@ const JOBS = {
       }),
     };
   },
-  settings({ view, picture = true, question }) {
+  settings({ view, picture = true, question, lab: inLab = true }) {
     const scene = bare(SettingsScene, view);
     const { opening } = scene;
     scene.question = question ?? opening;
-    return { steps: told(new SettingsStory(view, scene, picture), scene.length), opening };
+    return { steps: told(new SettingsStory(view, scene, picture, inLab), scene.length), opening };
+  },
+  /** The last step of the first scene while an AI writes: what stands on the stage after each of
+   * the `answers`, which are what the workspace is told one after another. */
+  writing({ view, answers }) {
+    const known = (answer) => writingOf(answer, view.pieces, searching.bestOf(view.pieces));
+    const { scene, at } = whole(SearchScene, view, known(answers[0]));
+    at(searching.STEP.answer);
+    const letter = () => {
+      const { written } = scene.letter.node.userData.front.map.image;
+      const lines = [...written].sort((one, other) => one.y - other.y).map((line) => line.text);
+      return lines.filter((line, i) => line !== lines[i - 1]); // most are written twice
+    };
+    const pieces = (what) => scene.pieces.map(what);
+    return answers.map((answer) => {
+      scene.wrote(known(answer));
+      for (let i = 0; i < 3; i += 1) scene.update(10, 0);
+      return {
+        letter: scene.letter.node.visible ? letter() : null,
+        ai: tag(scene.mindTag),
+        light: scene.mind.light.now[0],
+        bright: pieces((_, i) => scene.shade.now[i] > 0.9),
+        numbers: pieces(({ rank }) => tag(rank)),
+        quote: pieces(({ paper, quote }) => (quote.mesh.visible ? strokes(paper, quote) : [])),
+        settled: scene.settled,
+      };
+    });
   },
 };
 
@@ -392,8 +418,9 @@ Stage.prototype.draw = function draw(dt) {
 /** The page itself, as a reader uses it: `acts` are the names of what is done, with what it is done
  * to. The result is what there is to see after each of them, and `most`, the largest number of
  * scenes that stood on the stage together so far. `answers`: what the server says to every
- * address, for the first scene to every question. */
-async function visit({ acts, answers }, number) {
+ * address, for the first scene to every question. In the workspace an AI writes the answer: the act
+ * "tell" is what comes in about it. */
+async function visit({ acts, answers, workspace = false }, number) {
   const page = await import(new URL(`sim/sim.js?visit=${number}`, WEB));
   const root = new Element("main");
   const seen = () => [...root.within()];
@@ -416,10 +443,32 @@ async function visit({ acts, answers }, number) {
     }
   };
   const ready = () => !first("sim-wait") && words("sim-question")?.includes(text.SEARCH.asking) !== true;
+  const listening = new Set();
+  const asked = [];
+  let news = null;
+  let gone = 0; // how often the reader went back to the answer
+  const host = !workspace ? lab : {
+    ...lab,
+    lab: false,
+    link: (scene) => `/ask/how/${scene}`,
+    writing: () => ({
+      get now() {
+        return news;
+      },
+      listen: (run) => listening.add(run) && (() => listening.delete(run)),
+    }),
+    end: { text: "답으로", run: () => void (gone += 1) },
+  };
   const act = {
     open(scene, query = null) {
-      page.open(root, { scene, query, source: "example", revision: "1", broken: (file) => broken.push(file) });
+      const about = { source: "example", revision: "1", broken: (file) => broken.push(file), asked: (one) => asked.push(one) };
+      page.open(root, { host, scene, query, ...about });
     },
+    tell(answer) {
+      news = answer;
+      for (const run of listening) run();
+    },
+    leave: () => page.leave(),
     /** Open it and leave as soon as something of it stands on the stage. */
     glance(scene, query) {
       act.open(scene, query);
@@ -465,7 +514,13 @@ async function visit({ acts, answers }, number) {
       })),
       values: Object.fromEntries(seen().filter(({ id }) => id).map(({ id, value }) => [id, value])),
       focus: document.activeElement?.className ?? null,
+      busy: seen().some(({ attributes }) => attributes["aria-busy"] === "true"),
+      links: seen().filter(({ tag: kind }) => kind === "a").map(({ href }) => href),
+      buttons: seen().filter(({ tag: kind }) => kind === "button").map((node) => node.textContent).filter(Boolean),
       broken: [...broken],
+      asked: [...asked],
+      gone,
+      left: { nodes: root.children.length, listening: listening.size, pictures: pictures.size, keys: document.heard.keydown?.length ?? 0 },
       most,
     });
   }

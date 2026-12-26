@@ -1,9 +1,9 @@
 // Scene 1: what happens between a question and its answer. The sheets carry the real texts and
-// the blocks the real scores of the lab (rag/aibw_rag/sim/search.py).
-import * as THREE from "/assets/vendor/three/three.module.js";
-import { clamp, dispose, stillness } from "/assets/sim/stage.js";
-import { desk, FONT, Glide, HUES, Mover, OTHERS, print, sheet, Strokes, Tags, tint, Wires, woodPicture } from "/assets/sim/kit.js";
-import { SEARCH } from "/assets/sim/text.js";
+// the blocks the real scores (rag/aibw_rag/sim/search.py).
+import * as THREE from "../vendor/three/three.module.js";
+import { clamp, dispose, stillness } from "./stage.js";
+import { Bulbs, desk, FONT, Glide, HUES, Mover, OTHERS, print, sheet, Strokes, Tags, tint, Wires, woodPicture } from "./kit.js";
+import { SEARCH } from "./text.js";
 
 export const STEP = { read: 0, cut: 1, index: 2, words: 3, match: 4, score: 5, pick: 6, answer: 7 };
 export const GREY = "#8a93a6"; // a word of the question that is nowhere in the texts
@@ -15,14 +15,20 @@ const TALLEST = 2.7; // of the towers of blocks
 const STACKED = 2.6; // seconds until the last block has landed
 const TOWER = [0.68, 0.98]; // where a tower stands on its piece
 const BEST = 5;
+const LETTER = [5.6, 4.6]; // what an AI writes on
+const HEART = 0.9; // of the bulb that stands for the AI: how far its light is above its foot
+const GOLD = "#ffd84d";
 
 const bounce = (t) => 1 - (1 - t) ** 3 * Math.cos(t * 9);
 
 export class SearchScene {
-  constructor(stage, view, panel) {
+  /** `writing`: what is known of the answer an AI writes from the pieces (writing.js). Without it
+   * the last step quotes the best sentence. */
+  constructor(stage, view, panel, writing = null) {
     this.stage = stage;
     this.view = view;
     this.panel = panel;
+    this.writing = writing;
     this.step = -1;
     this.clock = 0;
     this.held = -1; // the piece the reader looks at closely
@@ -58,6 +64,7 @@ export class SearchScene {
     this.#rack();
     this.#threads();
     this.#answer();
+    if (this.writing) this.#writer();
     this.shade = new Glide(n, 1);
     this.towers = new Glide(1, 0);
   }
@@ -88,7 +95,7 @@ export class SearchScene {
     this.texts = view.texts.map(({ name, opening }) => {
       const page = print(opening, { width: 640, height: Math.round((640 * TEXT[1]) / TEXT[0]), size: 30 });
       const mover = this.#mover(sheet(page, ...TEXT, { thick: 0.05 }));
-      mover.tag = this.tags.add(name.replace(/\.[^.]+$/, ""), "name", [0, 0, 0]);
+      mover.tag = this.tags.add(nameOf(name, this.panel.lab), "name", [0, 0, 0]);
       return mover;
     });
     const highest = Math.max(...view.pieces.map(({ score }) => score), 1e-9);
@@ -187,7 +194,8 @@ export class SearchScene {
       ...view.cards.flatMap((card, k) => card.pieces.map((piece) => ({ card: k, word: -1, piece }))),
       ...view.words.flatMap((_, w) => view.pieces.flatMap(({ parts }, piece) => (parts[w] > 0 ? [{ card: -1, word: w, piece }] : []))),
     ];
-    this.wires = new Wires(this.lines.length + 1, { segments: 20, sides: 6 }); // one more: from quote to answer
+    // One more leads to the answer, and as many as there are best pieces to the AI that reads them.
+    this.wires = new Wires(this.lines.length + 1 + BEST, { segments: 20, sides: 6 });
     this.lineFade = new Glide(this.lines.length, 0);
     this.lines.forEach(({ card, word, piece }, i) => {
       const [x, , z] = this.place(piece);
@@ -209,6 +217,43 @@ export class SearchScene {
       this.#mover(sheet(wordCard({ text, cut: [], n_pieces: 0 }, GREY, SEARCH.notThere), 2.5, 1.7, { thick: 0.05 })));
   }
 
+  /** An AI, drawn as one large bulb because it is a network of them, and the letter it writes. */
+  #writer() {
+    this.letter = this.#mover(sheet(letterCard(this.writing), ...LETTER, { thick: 0.08 }));
+    this.mind = new Bulbs([[0, 0, 0]], HEART / 0.6);
+    this.mindMover = this.#mover(this.mind.group);
+    this.mindTag = this.tags.add(SEARCH.ai, "caption", [0, 0, 0]);
+  }
+
+  /** The AI has got on with its answer, or it turned out that there is none to write it. */
+  wrote(writing) {
+    const { writing: before, letter } = this;
+    this.writing = writing;
+    if (writing && letter) {
+      const { map } = letter.node.userData.front;
+      map.image = letterCard(writing).canvas;
+      map.needsUpdate = true;
+    }
+    if (this.step !== STEP.answer || (writing && writing.again === before?.again)) return;
+    this.clock = 0; // the picture is another one now
+    this.stage.look(this.views[this.step]);
+    this.#pose();
+  }
+
+  /** Whether the best pieces stand before the AI. */
+  get reads() {
+    return this.step === STEP.answer && this.writing !== null && !this.writing.again && this.best.length > 0;
+  }
+
+  /** Where the best piece number `spot` stands while the AI reads: in one or two rows. */
+  readPlace(spot) {
+    const n = this.best.length;
+    const across = n < 3 ? n : Math.ceil(n / 2);
+    const row = Math.floor(spot / across);
+    const own = row === 0 ? across : n - across;
+    return [-4.2 + ((spot % across) - (own - 1) / 2) * 1.75, n > across ? 4.95 - row * 2.6 : 3.6, this.deep / 2 + 0.4];
+  }
+
   /* ---------- steps ---------- */
 
   get views() {
@@ -223,7 +268,7 @@ export class SearchScene {
       { target: [0, 0.3, back * 0.06], width: whole, height: deep * 0.86 + 4, azimuth: 0, elevation: 50 },
       { target: [0, 0.8, 0], width: whole + 0.6, height: deep * 0.72 + 4.2, azimuth: 20, elevation: 38 },
       { target: [0, 0.9, deep / 2 - 2.2], width: 17.6, height: 11, azimuth: 0, elevation: 42 },
-      { target: [0, 3.5, deep / 2], width: this.view.answer.abstained ? 9 : 12.8, height: 8, azimuth: 0, elevation: 7 },
+      { target: [0, 3.5, deep / 2], width: this.reads ? 15.2 : this.writing ? 11.4 : this.view.answer.abstained ? 9 : 12.8, height: 8, azimuth: 0, elevation: 7 },
     ];
   }
 
@@ -243,11 +288,12 @@ export class SearchScene {
 
   /** Send everything to where it belongs in this step. */
   #pose() {
-    const { step, view, deep, back } = this;
+    const { step, view, deep, back, reads } = this;
+    const writes = step === STEP.answer && this.writing !== null;
     this.texts.forEach((mover, t) => {
       mover.to(this.textPlace(t), { turn: [-90, 0, (t % 3) - 1], size: step === STEP.read ? 1 : 0, time: step === STEP.read ? 0.8 : 0.3 });
     });
-    const quoted = step === STEP.answer ? view.quote?.piece ?? -1 : -1;
+    const quoted = step === STEP.answer && !writes ? view.quote?.piece ?? -1 : -1;
     this.pieces.forEach((mover, i) => {
       const [x, y, z] = this.place(i);
       const lean = ((i * 7) % 5) - 2; // laid down by hand, not by a machine
@@ -260,6 +306,8 @@ export class SearchScene {
         mover.to([tx, ty, tz], { turn: FLAT, size: 0, time: 0.3 });
       } else if (i === quoted) {
         mover.to([-3.1, 3.5, deep / 2 + 0.2], { turn: [-5, 14, 0], size: 2.15, time: 1.1 });
+      } else if (reads && spot >= 0) {
+        mover.to(this.readPlace(spot), { turn: [-5, 12, 0], size: 0.74, wait: spot * 0.14, time: 1, lift: 0.6 });
       } else if (step === STEP.pick || step === STEP.answer) {
         if (spot >= 0 && step === STEP.pick) {
           mover.to([(spot - (this.best.length - 1) / 2) * 3.1, 0.04, deep / 2 + 0.7], { turn: FLAT, size: 1.3, wait: spot * 0.16, time: 1, lift: 1.6 });
@@ -287,7 +335,7 @@ export class SearchScene {
         mover.to([this.wordPlace(w, before ? 1 : 1.12), before ? 2 : 1.75, before ? deep / 2 + 1.2 : back + 0.3], { turn: [-10, 0, 0], size: 0, time: 0.4 });
       }
     });
-    const shown = step === STEP.answer;
+    const shown = step === STEP.answer && !writes;
     this.lost.forEach((mover, l) => {
       const across = (l - (this.lost.length - 1) / 2) * 2.7;
       mover.to([across, 1.45, shown ? deep / 2 + 1.3 : back], { turn: [-6, 0, 0], size: shown ? Math.min(1, 3.3 / this.lost.length) : 0, wait: shown ? 0.5 + l * 0.15 : 0, time: 0.9 });
@@ -295,6 +343,9 @@ export class SearchScene {
     const [x, y, z] = quoted >= 0 ? [3.0, 3.6, deep / 2 + 0.8] : [0, this.lost.length ? 4.5 : 3.5, deep / 2 + 0.8];
     this.reply.to(shown ? [x, y, z] : quoted < 0 && view.quote ? [-3, 3.4, deep / 2 + 0.5] : [0, 3.4, deep / 2 + 0.5],
       { turn: [-5, quoted >= 0 ? -9 : 0, 0], size: shown ? 1 : 0, wait: shown && view.quote ? 1.9 : 0.4, time: 1 });
+    if (!this.letter) return;
+    this.mindMover.to([reads ? -0.6 : -3.9, 3.6 - HEART, deep / 2 + 0.8], { size: writes ? 1 : 0, wait: writes ? 0.7 : 0, time: writes ? 0.8 : 0.3 });
+    this.letter.to([reads ? 3.5 : 1, 3.6, deep / 2 + 0.6], { turn: [-5, reads ? -8 : 0, 0], size: writes ? 1 : 0, wait: writes ? 1 : 0, time: writes ? 0.9 : 0.3 });
   }
 
   hold(i) {
@@ -347,14 +398,15 @@ export class SearchScene {
 
   get settled() {
     const long = { [STEP.index]: 2.6, [STEP.match]: 3.2, [STEP.score]: STACKED, [STEP.answer]: 3 }[this.step] ?? 1.4;
-    return this.clock > long && this.moving.every(({ t }) => t >= 1);
+    const written = this.step !== STEP.answer || !this.writing || this.writing.state === "done";
+    return written && this.clock > long && this.moving.every(({ t }) => t >= 1);
   }
 
   /* ---------- drawing ---------- */
 
   update(dt) {
     this.clock += dt;
-    const { step, clock, view } = this;
+    const { step, clock, view, reads, writing } = this;
     for (const mover of this.moving) mover.step(dt);
     this.root.updateMatrixWorld();
     // The cards take turns showing where they lead, until the reader picks one.
@@ -368,14 +420,15 @@ export class SearchScene {
       if (step === STEP.match && clock > 1.6) return view.pieces[i].score > 0 ? 1 : 0.5;
       if (step === STEP.score) return view.pieces[i].score > 0 ? 1 : 0.5;
       if (step === STEP.pick) return this.best.includes(i) ? 1 : 0.35;
-      if (step === STEP.answer) return view.quote?.piece === i ? 1 : 0.35;
+      if (reads) return this.best.includes(i) && (!writing.used.length || writing.used.includes(i)) ? 1 : 0.4;
+      if (step === STEP.answer) return !writing && view.quote?.piece === i ? 1 : 0.35;
       return 1;
     });
     this.shade.step(5, dt);
     this.towers.aim(() => (step === STEP.score || step === STEP.pick ? 1 : 0));
     this.towers.step(step === STEP.score ? 30 : 7, dt);
     const drawn = step === STEP.match ? clamp((clock - 1.5) / 1.3, 0, 1) : step === STEP.score || step === STEP.pick ? 1 : 0;
-    const copied = step === STEP.answer ? clamp((clock - 1) / 1.1, 0, 1) : 0;
+    const copied = step === STEP.answer && !writing ? clamp((clock - 1) / 1.1, 0, 1) : 0;
     this.pieces.forEach((mover, i) => {
       mover.paper.userData.front.color.setScalar(this.shade.now[i]);
       mover.marks.draw(drawn);
@@ -391,6 +444,7 @@ export class SearchScene {
       }
     });
     this.rack.visible = step === STEP.index || step === STEP.match || step === STEP.score;
+    if (this.mind) this.#think(dt);
     this.#drawThreads(dt);
     this.#drawTags();
     this.tags.update(dt);
@@ -418,8 +472,50 @@ export class SearchScene {
     this.wires.commit();
   }
 
+  /** The bulb of the AI flickers while it reads and is bright while it writes. */
+  #think(dt) {
+    const state = this.step === STEP.answer ? this.writing?.state : undefined;
+    const flicker = stillness.matches ? 0.8 : 0.65 + 0.35 * Math.sin(this.clock * 6);
+    const level = { reading: flicker, searching: flicker, writing: 1, done: 0.7 }[state] ?? 0;
+    this.mind.light.aim(() => (this.held < 0 && this.clock > 1.4 ? level : 0));
+    this.mind.update(dt);
+  }
+
+  /** From the pieces to the AI that reads them, and from there to what it writes. */
+  #drawReading() {
+    const { step, clock, writing, best, wires, reads, held } = this;
+    const last = this.lines.length;
+    const on = step === STEP.answer && writing !== null && held < 0;
+    const busy = on && !stillness.matches && writing.state !== "done";
+    const heart = on ? this.mindMover.node.localToWorld(new THREE.Vector3(0, HEART, 0)).toArray() : null;
+    for (let spot = 0; spot < BEST; spot += 1) {
+      const i = last + 1 + spot;
+      const grown = on && reads && spot < best.length ? clamp((clock - 1.5 - spot * 0.14) / 0.7, 0, 1) : 0;
+      const used = !writing?.used.length || writing.used.includes(best[spot]);
+      wires.draw(i, used ? 0.028 : 0.014, grown ? (used ? 0.85 : 0.14) : 0, 0.4, grown);
+      wires.flash(i, (clock * 0.7 + spot * 0.21) % 1.15, busy && grown === 1 ? 0.9 : 0);
+      if (!grown) continue;
+      const from = this.pieces[best[spot]].node.localToWorld(new THREE.Vector3(PIECE[0] / 2, 0, 0.03));
+      wires.lay(i, from.toArray(), heart, [0, 0.12, 0.25]);
+      wires.tint(i, GOLD);
+    }
+    const writes = on && (writing.state === "writing" || writing.state === "done");
+    const grown = writes ? clamp((clock - 2.1) / 0.6, 0, 1) : 0;
+    wires.draw(last, 0.035, grown ? 0.95 : 0, 0.4, grown);
+    wires.flash(last, (clock * 0.9) % 1.15, busy && grown === 1 ? 0.9 : 0);
+    if (on) wires.mesh.visible = true;
+    if (!grown) return;
+    const to = this.letter.node.localToWorld(new THREE.Vector3(-LETTER[0] / 2, 0, 0.05));
+    wires.lay(last, heart, to.toArray(), [0, 0.12, 0.25]);
+    wires.tint(last, GOLD);
+  }
+
   /** From the end of the quoted sentence to the answer that repeats it. */
   #drawLink() {
+    if (this.writing) {
+      this.#drawReading();
+      return;
+    }
     const { view, step, clock, lines } = this;
     const last = lines.length;
     const strokes = view.quote ? this.pieces[view.quote.piece].quote.strokes : [];
@@ -431,12 +527,17 @@ export class SearchScene {
     const from = this.pieces[view.quote.piece].node.localToWorld(new THREE.Vector3(x + wide, y, 0.03));
     const to = this.reply.node.localToWorld(new THREE.Vector3(-2.7, 0.2, 0.05));
     this.wires.lay(last, from.toArray(), to.toArray(), [0, 0.35, 0.3]);
-    this.wires.tint(last, "#ffd84d");
+    this.wires.tint(last, GOLD);
   }
 
   #drawTags() {
-    const { step, view, tags, held, clock } = this;
-    tags.show(this.doubt, held < 0 && step === STEP.answer && clock > 3 && !view.answer.abstained && view.answer.missing_words.length > 0);
+    const { step, view, tags, held, clock, reads, writing } = this;
+    tags.show(this.doubt, held < 0 && step === STEP.answer && !writing && clock > 3 && !view.answer.abstained && view.answer.missing_words.length > 0);
+    if (this.mindTag) {
+      this.mindTag.position.set(0, HEART + 1.05, 0);
+      this.mindMover.node.localToWorld(this.mindTag.position);
+      tags.show(this.mindTag, held < 0 && step === STEP.answer && writing !== null && clock > 1.4);
+    }
     this.texts.forEach(({ tag }, t) => {
       const own = view.pieces.map(({ text }, i) => (text === t ? i : -1)).filter((i) => i >= 0);
       const [x, , z] = step === STEP.read ? this.textPlace(t) : this.place(own[0]);
@@ -452,9 +553,9 @@ export class SearchScene {
       mover.score.position.set(TOWER[0], TOWER[1], mover.height);
       mover.node.localToWorld(mover.score.position);
       tags.show(mover.score, shown);
-      const ranked = held < 0 && step === STEP.pick && spot >= 0 && clock > 0.9;
+      const ranked = held < 0 && (step === STEP.pick || reads) && spot >= 0 && clock > 0.9;
       if (ranked) {
-        tags.write(mover.rank, SEARCH.rank(spot + 1));
+        tags.write(mover.rank, reads ? SEARCH.numbered(spot + 1) : SEARCH.rank(spot + 1));
         mover.rank.position.set(-0.5, -PIECE[1] / 2 - 0.22, 0.1);
         mover.node.localToWorld(mover.rank.position);
       }
@@ -472,6 +573,10 @@ export class SearchScene {
     dispose(this.root);
   }
 }
+
+/** What a text is called. In the lab it is a file: "여행 일정.txt" is shown as "여행 일정". The title of
+ * a post is shown as it is ("Node.js 시작하기"). */
+export const nameOf = (name, lab = true) => (lab ? name.replace(/\.[^.]+$/, "") : name);
 
 /** The pieces that are taken out, best first. */
 export function bestOf(pieces) {
@@ -539,15 +644,24 @@ function wordCard({ text, cut, n_pieces: n }, color, nothing = SEARCH.nowhere) {
   return card;
 }
 
-function answerCard({ text, abstained }) {
-  const page = print(abstained ? SEARCH.refusal : text, { width: 1000, height: 648, size: 64, least: 22, head: 108, margin: 56, paper: abstained ? "#fff6f4" : "#f4f9ff", color: "#16202f" });
+/** `text` under a coloured bar with a title, 1000 pixels wide. */
+function titled(title, text, bad, { height, size }) {
+  const page = print(text, { width: 1000, height, size, least: 22, head: 108, margin: 56, paper: bad ? "#fff6f4" : "#f4f9ff", color: "#16202f" });
   const { ink } = page;
-  ink.fillStyle = abstained ? "#b3261e" : "#1f5fbf";
+  ink.fillStyle = bad ? "#b3261e" : "#1f5fbf";
   ink.fillRect(0, 0, 1000, 112);
   ink.fillStyle = "#ffffff";
   ink.textAlign = "left";
   ink.font = `700 56px ${FONT}`;
-  ink.fillText(abstained ? SEARCH.notFound : SEARCH.answerTitle, 56, 60);
+  ink.fillText(title, 56, 60);
   return page;
 }
 
+const answerCard = ({ text, abstained }) =>
+  titled(abstained ? SEARCH.notFound : SEARCH.answerTitle, abstained ? SEARCH.refusal : text, abstained, { height: 648, size: 64 });
+
+/** The letters keep their size while the text grows, until there is no more room. */
+function letterCard({ state, text, refused }) {
+  const waits = { reading: SEARCH.aiReads, searching: SEARCH.aiSearches }[state];
+  return titled(refused ? SEARCH.notFound : SEARCH.aiTitle, waits ?? (refused ? SEARCH.refusal : text), refused, { height: Math.round((1000 * LETTER[1]) / LETTER[0]), size: 46 });
+}

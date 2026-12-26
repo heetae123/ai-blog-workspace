@@ -1,21 +1,34 @@
-import { element } from "/assets/sim/kit.js";
-import { SearchScene, STEP } from "/assets/sim/search.js";
-import { SearchStory } from "/assets/sim/search-story.js";
-import { SEARCH, SHELL } from "/assets/sim/text.js";
+import { element } from "./kit.js";
+import { said } from "./panel.js";
+import { bestOf, SearchScene, STEP } from "./search.js";
+import { SearchStory } from "./search-story.js";
+import { SEARCH } from "./text.js";
+import { writingOf } from "./writing.js";
 
 const FIRST = "도서관은 몇 시에 닫아?"; // about the example texts, when nobody has asked anything yet
 const LONGEST = 200; // letters of a question; the server accepts no more
 
 /** `view` is given when the question was asked on this page: the server has answered it already.
- * Which texts it is about is what the server says: they may have been changed in another window. */
-export async function create({ stage, api, refresh, options, view: answered, restart }) {
-  const look = (query) => api("POST", "/studio/simulate/search", { query });
+ * Which texts it is about is what the server says: they may have been changed in another window.
+ *
+ * Where an AI writes the answer (in the workspace), host.writing(question) has what is known of
+ * it in `now` and calls what listen() was given whenever that changes. */
+export async function create({ stage, refresh, options, view: answered, restart }) {
+  const { host } = options;
+  const look = (query) => host.search(query);
   const asked = [...(options.query || "")]; // letters, so that no emoji is cut in two
   let view = answered ?? (await look(asked.slice(0, LONGEST).join("") || null));
   // Nobody can guess a question that fits the reader's own texts: they are shown without one.
   if (!view.query && view.source === "example") view = await look(FIRST);
-  const scene = new SearchScene(stage, view, { refresh });
-  const story = new SearchStory(view, view.source, scene, stage.renderer !== null);
+  const live = view.query && view.source === "mine" ? host.writing?.(view.query) : undefined;
+  const best = bestOf(view.pieces);
+  const writing = () => (live ? writingOf(live.now, view.pieces, best) : null);
+  const scene = new SearchScene(stage, view, { refresh, lab: host.lab }, writing());
+  const story = new SearchStory(view, view.source, scene, stage.renderer !== null, host.lab);
+  const stop = live?.listen(() => {
+    scene.wrote(writing());
+    refresh();
+  });
 
   const notes = [view.source === "mine" ? SEARCH.usesMine : view.chosen === "mine" ? SEARCH.noneOfMine : SEARCH.usesExample];
   if (!view.query) notes.push(SEARCH.askOwn);
@@ -25,7 +38,7 @@ export async function create({ stage, api, refresh, options, view: answered, res
   return {
     length: scene.length,
     start: answered ? STEP.words : 0, // the texts are read already: a new question begins here
-    end: view.query ? null : { text: SEARCH.write, run: () => tools.querySelector("input").focus() },
+    end: view.query ? host.end ?? null : { text: SEARCH.write, run: () => tools.querySelector("input").focus() },
     tools,
     describe: (step) => story.describe(step),
     extra: (step) => story.extra(step),
@@ -46,7 +59,10 @@ export async function create({ stage, api, refresh, options, view: answered, res
     },
     restore: (chosen) => scene.restore(chosen),
     hide: () => scene.hide(),
-    dispose: () => scene.dispose(),
+    dispose: () => {
+      stop?.();
+      scene.dispose();
+    },
   };
 }
 
@@ -88,7 +104,7 @@ function questionBar(question, look, show, about, broken) {
       show(query, await look(query));
     } catch (error) {
       if (error.file) broken?.(error.file);
-      say(error.offline ? SHELL.offline(SEARCH.ask) : error.said, true);
+      say(said(error, SEARCH.ask), true);
     }
     waiting = false;
     button.removeAttribute("aria-disabled");

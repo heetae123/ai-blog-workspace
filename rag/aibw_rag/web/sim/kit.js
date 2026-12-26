@@ -1,6 +1,6 @@
 // The things the scenes are made of: bulbs, wires, name tags, and values that glide to a goal.
-import * as THREE from "/assets/vendor/three/three.module.js";
-import { ease, stillness } from "/assets/sim/stage.js";
+import * as THREE from "../vendor/three/three.module.js";
+import { ease, stillness } from "./stage.js";
 
 export const FONT = '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 export const LAMP = "#ffb648";

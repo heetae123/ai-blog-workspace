@@ -1,10 +1,10 @@
-import { SettingsScene } from "/assets/sim/settings.js";
-import { SettingsStory } from "/assets/sim/settings-story.js";
+import { SettingsScene } from "./settings.js";
+import { SettingsStory } from "./settings-story.js";
 
-export async function create({ stage, api, refresh }) {
-  const view = await api("GET", "/studio/simulate/settings");
-  const scene = new SettingsScene(stage, view, { refresh });
-  const story = new SettingsStory(view, scene, stage.renderer !== null);
+export async function create({ stage, refresh, options: { host } }) {
+  const view = await host.settings();
+  const scene = new SettingsScene(stage, view, { refresh, lab: host.lab });
+  const story = new SettingsStory(view, scene, stage.renderer !== null, host.lab);
   return {
     length: scene.length,
     describe: (step) => story.describe(step),

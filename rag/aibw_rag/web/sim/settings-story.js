@@ -1,17 +1,18 @@
 // What stands beside the stage while settings are compared.
-import { element } from "/assets/sim/kit.js";
-import { bars, legend, pressable, table } from "/assets/sim/panel.js";
-import { SETTINGS } from "/assets/sim/text.js";
-import { SIZES, spotsOf, STEP } from "/assets/sim/settings.js";
+import { element } from "./kit.js";
+import { bars, legend, pressable, table } from "./panel.js";
+import { SETTINGS } from "./text.js";
+import { SIZES, spotsOf, STEP } from "./settings.js";
 
 export class SettingsStory {
-  constructor(view, scene, picture) {
+  constructor(view, scene, picture, lab = true) {
     this.view = view;
     this.scene = scene;
     this.picture = picture;
     this.renew = () => {};
     const facts = ({ right, in_five: inFive, read }) => ({ right, inFive, read });
     this.facts = {
+      lab,
       picture,
       texts: view.texts.length,
       questions: view.questions.length,

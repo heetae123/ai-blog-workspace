@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+from aibw_rag import studio
 
 LOCAL = "http://localhost"  # the API answers only under the names of this machine
 
@@ -139,3 +146,30 @@ def mini(tmp_path: Path) -> Mini:
     m.write_qa(QA)
     m.experiment()
     return m
+
+
+Screen = Callable[..., list[Any]]  # one result for every job
+NODE = shutil.which("node")
+
+
+@pytest.fixture(scope="module")
+def screen() -> Screen:
+    """The modules the browser loads, run by Node (``screen.mjs``)."""
+    if NODE is None:
+        if os.environ.get("CI"):
+            pytest.fail("these tests need Node")
+        pytest.skip("these tests need Node")
+
+    def run(*jobs: dict[str, Any]) -> list[Any]:
+        done = subprocess.run(
+            [NODE, str(Path(__file__).with_name("screen.mjs")), studio.WEB_DIR.as_uri() + "/"],
+            input=json.dumps(jobs),
+            capture_output=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        assert done.returncode == 0, done.stderr
+        results: list[Any] = json.loads(done.stdout)
+        return results
+
+    return run

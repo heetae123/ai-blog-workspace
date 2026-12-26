@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import os
+import posixpath
 import re
 import threading
 import unicodedata
@@ -936,11 +937,15 @@ def test_every_address_of_the_screen_exists(client: TestClient) -> None:
     for path in asked:
         assert path in routes or f"{path}{{name}}" in routes, path
     for file, text in scripts.items():
+        folder = file.parent.relative_to(studio.WEB_DIR).as_posix()
         for wanted in re.findall(r"/assets/([\w./-]+\.(?:js|css))", text):
             assert client.get(f"/assets/{wanted}").status_code == 200, (file.name, wanted)
-        for names, wanted in re.findall(r'import \{([^}]+)\} from "/assets/([^"]+)"', text):
+        for wanted in re.findall(r'from "(\.[^"]+)"', text) + re.findall(r'"(play-\w+\.js)"', text):
+            path = posixpath.normpath(f"{folder}/{wanted}")
+            assert client.get(f"/assets/{path}").status_code == 200, (file.name, wanted)
+        for names, wanted in re.findall(r'import \{([^}]+)\} from "([^"]+)"', text):
             exports = r"^export (?:async )?(?:const|class|function\*?) (\w+)"
-            offered = re.findall(exports, scripts[studio.WEB_DIR / wanted], re.MULTILINE)
+            offered = re.findall(exports, scripts[(file.parent / wanted).resolve()], re.MULTILINE)
             missing = {name.strip() for name in names.split(",")} - {"", *offered}
             assert not missing, (file.name, wanted, missing)
 

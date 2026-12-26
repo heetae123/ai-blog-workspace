@@ -1,9 +1,9 @@
 // Scene 3: the same questions under different settings. The cards carry the real pieces and every
 // lamp stands for one question of a real exam (rag/aibw_rag/sim/compare.py).
-import * as THREE from "/assets/vendor/three/three.module.js";
-import { clamp, dispose, stillness } from "/assets/sim/stage.js";
-import { Bulbs, desk, Glide, Mover, pictureOf, print, sheet, Strokes, Tags, woodPicture } from "/assets/sim/kit.js";
-import { SETTINGS } from "/assets/sim/text.js";
+import * as THREE from "../vendor/three/three.module.js";
+import { clamp, dispose, stillness } from "./stage.js";
+import { Bulbs, desk, Glide, Mover, pictureOf, print, sheet, Strokes, Tags, woodPicture } from "./kit.js";
+import { SETTINGS } from "./text.js";
 
 export const STEP = { cut: 0, ask: 1, exam: 2, read: 3, methods: 4, choose: 5 };
 export const SIZES = ["small", "medium", "whole"];
@@ -100,7 +100,7 @@ export class SettingsScene {
     this.verdicts = tag("verdict");
     this.scores = tag("points");
     this.lengths = tag("points");
-    this.choice = this.tags.add(SETTINGS.chosen, "rank", [this.trayX(CHOSEN), this.lamps[CHOSEN].top + 1.3, RACK]);
+    this.choice = this.tags.add(this.panel.lab === false ? SETTINGS.chosenHere : SETTINGS.chosen, "rank", [this.trayX(CHOSEN), this.lamps[CHOSEN].top + 1.3, RACK]);
   }
 
   #solid(geometry, material, [x, y, z]) {
