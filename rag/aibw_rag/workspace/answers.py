@@ -69,12 +69,17 @@ _ONE_OF_THEM = re.compile(rf"[ \t]*({_A_MARK})")
 _MARKS_AT_THE_END = re.compile(rf"(?:[ \t]*{_A_MARK})+[ \t]*$")
 _STANDS_FREE = re.compile(rf"(?<![A-Za-z0-9_)\]]){_A_MARK}")
 _HALF_A_MARK = re.compile(r"\s*[\[【][^\]】]{0,24}$")
-# The code that a bracket hangs on: "items", "sorted(", "x=". Without a full stop at its end.
-_HANGS_ON = re.compile(r"[\w.()\[\]{}=]*[\w()\[\]{}=]$", re.ASCII)
-_SENTENCE_IS_OVER = re.compile(r"(?:^|[.!?。\n]|[다요죠까음함임됨])[\"'”’)]*\s*$")
+# The code that a bracket hangs on: "items", "sorted(", "x=". Without a full stop at its end; and
+# "20:00" or "(" alone is none.
+_HANGS_ON = re.compile(r"(?=[\d.()\[\]{}=]*[A-Za-z_])[\w.()\[\]{}=]*[\w()\[\]{}=]$", re.ASCII)
+_SENTENCE_IS_OVER = re.compile(r"(?:^|[.!?。\n]|[다요죠까함임됨]|(?<![다처])음)[\"'”’)]*\s*$")
+# Where a line or a sentence begins. The marks after a full stop belong to the sentence before.
+_BEGINS = re.compile(rf"(?:^|\n|{_A_MARK}[ \t]*[.!?]|[.!?](?:[ \t]*{_A_MARK})+)[ \t]*$")
 _STARS = r"(?<![A-Za-z0-9_)\]*])\*\*"
 _BOLD = re.compile(rf"(`[^`\n]*`)|{_STARS}(?=\S)(.+?)(?<=[^\s(\[{{,])\*\*")
-_CODE_SIGNS = re.compile(r"^[ \t]*```\w*[ \t]*\n?|`", re.MULTILINE)
+# A block, or what stands between ` and `. "코드는 ```로 감쌉니다" only speaks of the sign.
+_CODE = r"```[\w+#.-]*[ \t]*(?:\n.*?(?:```|\Z)|\Z)|```|`[^`\n]*`"
+_CODE_SIGNS = re.compile(r"^[ \t]*```[\w+#.-]*[ \t]*\n?|`", re.MULTILINE)
 _SENTENCES = re.compile(r"[^\n]+?(?:[.!?。]+(?:\[\d+\])*(?=\s|$)|$)", re.MULTILINE)
 _SENTENCE = re.compile(r".*(?<!\d)[.!?。](?=[\s\[【]|$)(?:[ \t]*\[\d+\])*", re.DOTALL)
 
@@ -83,21 +88,27 @@ _SENTENCE = re.compile(r".*(?<!\d)[.!?。](?=[\s\[【]|$)(?:[ \t]*\[\d+\])*", re
 _NOT_THERE = re.compile(
     r"((?:정보|내용|자료|기록|언급|설명|답변?)(?:은|는|이|가|도)?\s*(?:전혀 |따로 )?없"
     r"|자료에(?:는|도)?\s*없|(?:찾을|알|확인할|답할|답변할) 수(?:는|가)?\s*없|찾지 못"
-    r"|(?:나와|적혀|나타나) ?있지 않|(?:언급|포함)되(?:어 있)?지 않|존재하지 않)"
+    r"|(?:나와|적혀|나타나) ?있지 않|(?:언급|포함|제공)되(?:어 있)?지 않|존재하지 않)"
     r"(?:(?:었|았|했)?(?:습니다|다|음|어요|아요|네요)|합니다|해요)$"
 )
-# What the model calls the pieces, with what comes next; but not "자료에 따르면 ...". A post may say
-# the same: "자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다". "발표 자료에" is something else.
+# What the model calls the pieces; but not "제공된 자료를 바탕으로 ..." or "자료에 따르면 ...".
 _THE_GIVEN = re.compile(
-    r"((?:제공된|제시된|주어진) (?:자료|글|정보|내용)|(?:대한|관한) (?:정보|내용)\S? 자료에)"
-    r"(?!\S* ?(?:따르|의하|보)면).*(?:없|않|못)\S*$"
+    r"((?:제공(?:된|하신|해 ?주신)|제시된|주어진) (?:자료|글|정보|내용)"
+    r"|(?:대한|관한) (?:\S+ )?(?:정보|내용)\S? 자료에)"
+    r"(?![을를이가] |\S* ?(?:따르|의하)면).*(?:없|[있되]지 않|못)\S*$"
 )
+# The same with what comes next: a post may say it too, "자료에 날짜를 적지 않으면 언제 것인지 알 수
+# 없습니다". "발표 자료에" is something else, and so is "받은 자료에" when a post speaks of one.
 _THE_POSTS = re.compile(
-    r"(?:(?:^|[,은는이가을를도지면] )(?:해당 )?(?=자료)|(?:^|\s)(?:내|제) (?=글))"
-    r"((?:자료|글)(?:에|만으로|로)(?! ?(?:따르|의하)면)\S* \S\S?)"
+    r"(?:(?:^|(?P<word>\S*[,은는이가을를도지면]) )(?:해당 )?(?=자료)|(?:^|\s)(?:내|제) (?=글))"
+    r"(?P<place>(?:자료|글)(?:에|만으로|로)(?! ?(?:따르|의하)면)\S* \S\S?)"
 )
+_WHERE = re.compile(r"((?:자료|글)(?:에|만으로|로))서?[는도]?")
+# "계약서에는 환불에 대한 내용이 없습니다" is about the contract.
+_ABOUT_ONE = re.compile(r"[가-힣]에(?:서)?는 ")
 _NO_KNOWLEDGE = re.compile(
-    r"(?:대한|관한|관련(?:된|한)?) (?:\S+ )?(?:정보|내용|자료|기록|언급|설명)\S? (?:전혀 )?없\S*$"
+    r"(?:대한|대해|관한|관련(?:된|한)?) (?:\S+ )?(?:정보|내용|자료|기록|언급|설명)\S? "
+    r"(?:\S+ ){0,2}(?:없|않|못)\S*$"
     r"|(?<![가-힣])(?:정보|답변?)\S? 찾(?:을 수 없|지 못)\S*$"
 )
 
@@ -127,35 +138,44 @@ def _no_blanks(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
-def refuses(text: str, given: str = "") -> bool:
-    """Whether the model says that what it was ``given`` does not hold the answer: in the words it
-    was told to use, or in its own ("...에 대한 정보는 자료에 나와 있지 않습니다. [1]") and nothing
-    else. An answer to one half of a question that says so about the other half is an answer."""
-    sentences = [s for s in _SENTENCES.findall(tidy(text, PIECES, given)) if _plain(s)]
+def refuses(text: str, given: str = "", question: str = "") -> bool:
+    """Whether the model says that what it was ``given``, the ``question`` and the pieces, does not
+    hold the answer: in the words it was told to use, or in its own ("...에 대한 정보는 자료에 나와
+    있지 않습니다. [1]") and nothing else. An answer to one half of a question that says so about
+    the other half is an answer."""
+    sentences = [
+        sentence
+        for sentence in _SENTENCES.findall(tidy(text, PIECES, given))
+        if _plain(sentence) not in ("", "죄송합니다")
+    ]
+    posts = _no_blanks(given.removeprefix(question))
     return bool(sentences) and (
         _plain(sentences[0]) == _plain(REFUSAL)
-        or all(_is_refusal(sentence, _no_blanks(given)) for sentence in sentences)
+        or all(_is_refusal(sentence, _no_blanks(given), posts) for sentence in sentences)
     )
 
 
-def _is_refusal(sentence: str, given: str) -> bool:
+def _is_refusal(sentence: str, given: str, posts: str) -> bool:
     """In doubt it is an answer: "글에 태그를 달지 않으면 찾을 수 없습니다" is what a post says. To
     throw an answer away is much worse than to show a refusal in the words of the model."""
     if _plain(sentence).endswith(_plain(REFUSAL)):
         return True
     bare = re.sub(r"\W+$", "", _MARK.sub("", sentence)).strip()
     named = _THE_GIVEN.search(bare)
-    if named and _no_blanks(named[1]) not in given:
+    if named and _no_blanks(named[1]) not in given and not _ABOUT_ONE.search(bare, named.end(1)):
         return True
     not_there = _NOT_THERE.search(bare)
     if not_there is None or _no_blanks(not_there[1]) in given:
         return False
     if named := _THE_POSTS.search(bare):
-        return _no_blanks(named[1]) not in given
-    # "계약서에는 환불에 대한 내용이 없습니다" is about the contract.
-    is_about_one = re.search(r"[가-힣]에(?:서)?는 ", bare) is not None
-    has_source = _SHOWN_MARK.search(sentence) is not None
-    return not has_source and not is_about_one and _NO_KNOWLEDGE.search(bare) is not None
+        if named["word"] and f"{named['word']}자료" in given:
+            return False
+        # "내 글에 ...가 있어?" is how one asks here: only a post can tell.
+        theirs = posts if named["place"].startswith("글") else given
+        return _WHERE.sub(r"\1", _no_blanks(named["place"])) not in _WHERE.sub(r"\1", theirs)
+    if _SHOWN_MARK.search(sentence) or _ABOUT_ONE.search(bare):
+        return False
+    return _NO_KNOWLEDGE.search(bare) is not None
 
 
 def tidy(text: str, n: int, given: str = "", *, done: bool = True) -> str:
@@ -167,35 +187,42 @@ def tidy(text: str, n: int, given: str = "", *, done: bool = True) -> str:
     free = {_no_blanks(bracket) for bracket in _STANDS_FREE.findall(given)}
 
     def is_mark(bracket: str, numbers: Collection[int], before: str, after: str) -> bool:
-        is_over = _SENTENCE_IS_OVER.search(_MARKS_AT_THE_END.sub("", before)) is not None
-        if _is_code(before):
+        if any(start <= len(before) < end for start, end in code):
             return False
+        is_over = _SENTENCE_IS_OVER.search(_MARKS_AT_THE_END.sub("", before)) is not None
         if not all(1 <= number <= n for number in numbers):
             return is_over and _no_blanks(bracket) not in free
-        if code := _HANGS_ON.search(before):  # "items[1]은"; but "... gemma4[1]."
+        if name := _HANGS_ON.search(before):  # "items[1]은"; but "... gemma4[1]."
             is_at_the_end = re.match(r"[ \t]*(?:[.!?\n]|$)", after) is not None
-            return is_at_the_end and _no_blanks(code[0] + bracket) not in theirs
-        if _no_blanks(bracket) in free and not is_over:
-            return False
-        if re.match(r"[^\W_]", after):  # "[1, 2]를 더한다"; but "[2]와 [5]에 따르면"
-            return len(numbers) == 1 and after[0] in "에와과"
-        return True
+            return is_at_the_end and _no_blanks(name[0] + bracket) not in theirs
+        goes_on = re.match(r"[^\W_]", after) is not None
+        if _no_blanks(bracket) in free:  # "[1, 2, 3] 배열은 ...", "[1]을 누르면 ..."
+            begins = (goes_on or len(numbers) > 1) and _BEGINS.search(before) is not None
+            if begins or not is_over:
+                return False
+        # "[1, 2]를 더한다"; but "[2]와 [5]에 따르면"
+        return not goes_on or (len(numbers) == 1 and after[0] in "에와과")
+
+    def shown(sources: Collection[int]) -> str:
+        return "".join(f"\x00{number}]" for number in sources)
 
     def marks(found: re.Match[str]) -> str:
-        words = sources = ""
+        """The sources go behind the full stop, the brackets of the text stay where they are."""
+        words = ""
+        sources: dict[int, None] = {}
         is_marked = False
         for one in _ONE_OF_THEM.finditer(found[1]):
             numbers = dict.fromkeys(map(int, re.findall(r"\d+", one[1])))
             before = found.string[: found.start() + one.start(1)]
             if is_mark(one[1], numbers, before, found.string[found.end(1) :]):
                 is_marked = True
-                there = [number for number in numbers if 1 <= number <= n]
                 if n == 1:  # the model has counted the parts of the only piece
-                    there = [1]
-                sources += "".join(f"\x00{number}]" for number in there)
+                    numbers = {1: None}
+                sources |= {number: None for number in numbers if 1 <= number <= n}
             else:
-                words += one[0]
-        return words + (found[2] or "").strip() + sources if is_marked else found[0]
+                words += shown(sources) + one[0]
+                sources = {}
+        return words + (found[2] or "").strip() + shown(sources) if is_marked else found[0]
 
     def without_stars(found: re.Match[str]) -> str:
         """Unless a post has them. The model takes those of "**kwargs" for the beginning of bold
@@ -209,16 +236,14 @@ def tidy(text: str, n: int, given: str = "", *, done: bool = True) -> str:
     text = (text if done else _HALF_A_MARK.sub("", text)).replace("\x00", "")
     if "。" not in given:  # now and then the model ends a sentence like a Chinese one
         text = re.sub(r"。(?![\s\"'”’)]|$)", ". ", text).replace("。", ".")
-    text = _MARKS.sub(marks, _BOLD.sub(without_stars, text))
+    text = _BOLD.sub(without_stars, text)
+    # What is not closed yet counts as well while it is written.
+    in_code = _CODE if done else _CODE + r"|`[^`\n]*\Z"
+    code = [found.span() for found in re.finditer(in_code, text, re.DOTALL)]
+    text = _MARKS.sub(marks, text)
     if "`" not in given:  # they have shown what is code
         text = _CODE_SIGNS.sub("", text)
     return re.sub(r"\[(?=\d\])", r"\\[", text).replace("\x00", "[").strip()
-
-
-def _is_code(before: str) -> bool:
-    """Whether what comes after this stands between ` and `, or in a block of code."""
-    line = before[before.rfind("\n") + 1 :].replace("```", "")
-    return line.count("`") % 2 == 1 or before.count("```") % 2 == 1
 
 
 _SHOWN_MARK = re.compile(r"(?<!\\)\[(\d)\]")
@@ -233,7 +258,8 @@ def cited(text: str) -> set[int]:
 
 _UNITS = {"": 1, "백": 100, "천": 1000, "만": 10_000, "억": 100_000_000}
 _NUMBER = r"\d+(?:[.,:]\d+)*"
-_FIGURE = re.compile(rf"{_NUMBER}(?:\s?[백천만억](?:\s?\d+\s?[백천만])*)?")
+_UNIT = r"(?:[백천][만억]?|[만억])"
+_FIGURE = re.compile(rf"{_NUMBER}(?:\s?{_UNIT}(?:\s?{_NUMBER}\s?{_UNIT})*)?")
 _LIST_NUMBER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
 # A text may write in words what the answer writes with digits: "세 장", "열두 시", "사흘".
 _ONES = {
@@ -265,10 +291,15 @@ _SINO = re.compile(
     rf"(?<![가-힣])(?:([{_DIGITS}]?)십([{_DIGITS}]?)\s?|([{_DIGITS}])\s)"
     r"(?=분|초|년|개월|주|일|월|시간|층|원|번|회|명|대|도|점|학년|인분|킬로|미터|센티|그램|퍼센트)"
 )
+_UNIT_ALONE = re.compile(r"(?<![가-힣\d])(?<!\d\s)([백천만])\s?(?=원|명|번|개|년)")  # "만 원"
+_HALF_PAST = re.compile(r"시\s?반(?=[^가-힣]|$|에|이|은|까지|부터|쯤)")  # "세 시 반"
 
 
 def _in_words(text: str) -> set[int]:
     numbers = {n for a, b in _WORD.findall(text) for n in _IN_WORDS[a or b]}
+    numbers |= {_UNITS[unit] for unit in _UNIT_ALONE.findall(text)}
+    if _HALF_PAST.search(text):
+        numbers.add(30)
     for tens, ones, alone in _SINO.findall(text):
         n = _DIGITS.find(ones or alone) + 1 if ones or alone else 0
         numbers.add(n if alone else 10 * (_DIGITS.find(tens) + 1 if tens else 1) + n)
@@ -277,16 +308,20 @@ def _in_words(text: str) -> set[int]:
 
 def _figures(text: str) -> list[tuple[str, list[str]]]:
     """Every figure of a text as it is written, and the numbers it stands for: "3만 5천" is
-    35000, "8:30" is 8 and 30."""
+    35000, "1억 2천만" is 120000000, "8:30" is 8 and 30."""
     figures = []
     for found in _FIGURE.finditer(unicodedata.normalize("NFKC", text)):
-        parts = re.findall(rf"({_NUMBER})\s?([백천만억]?)", found[0].replace(",", ""))
-        if any(unit for _, unit in parts) and all(
-            n.count(".") < 2 and ":" not in n for n, _ in parts
+        parts = re.findall(rf"({_NUMBER})\s?([백천]?)([만억]?)", found[0].replace(",", ""))
+        numbers = [parts[0][0]]
+        if any(small + big for _, small, big in parts) and all(
+            n.count(".") < 2 and ":" not in n for n, _, _ in parts
         ):
-            numbers = [f"{sum(float(n) * _UNITS[unit] for n, unit in parts):.10g}"]
-        else:
-            numbers = [parts[0][0]]
+            whole = below = 0.0
+            for n, small, big in parts:
+                below += float(n) * _UNITS[small]
+                if big:
+                    whole, below = whole + below * _UNITS[big], 0.0
+            numbers = [f"{whole + below:.12g}"]
         figures.append((found[0], numbers))
     return figures
 
@@ -555,14 +590,14 @@ class Writer:
         found = pieces = answer.pieces
         given = _given(answer.question, pieces, answer.titles)
         text = self._read(answer, model, pieces, given) if pieces else REFUSAL
-        if refuses(text, given) and answer.session is not None:
+        if refuses(text, given, answer.question) and answer.session is not None:
             answer.change(state="SEARCHING", text="")
             words = " ".join(self._say(answer, model, _OTHER_WORDS, answer.question, 80).split())
             pieces = look(answer.session, f"{answer.question} {words}")
             if {p.chunk_id for p in pieces} != {p.chunk_id for p in found}:
                 given = _given(answer.question, pieces, answer.titles)
                 text = self._read(answer, model, pieces, given, other_words=True)
-        if refuses(text, given):
+        if refuses(text, given, answer.question):
             nothing = {"result": "NOT_IN_POSTS", "text": "", "missing_words": self._missing(answer)}
             return {**nothing, "pieces": found, "other_words": False}
         text = tidy(text, len(pieces), given)
@@ -584,7 +619,7 @@ class Writer:
 
         def show(text: str) -> None:
             shown = tidy(text, len(pieces), given, done=False)
-            is_refusal = refuses(_HALF_A_MARK.sub("", text), given)
+            is_refusal = refuses(_HALF_A_MARK.sub("", text), given, answer.question)
             if not is_refusal and not _plain(REFUSAL).startswith(_plain(shown)):
                 answer.change(state="WRITING", text=shown)
 
@@ -621,8 +656,10 @@ class Writer:
         for letters in reply:
             text += letters
             show(text)
-        whole = _SENTENCE.match(text) if reply.cut_short else None
-        return whole[0] if whole else text
+        if reply.cut_short:  # up to the last whole sentence or line
+            whole = _SENTENCE.match(text)
+            text = text[: max(whole.end() if whole else 0, text.rfind("\n"))] or text
+        return text
 
     def _quote(self, answer: Answer) -> dict[str, Any]:
         """The best sentence as it is written, without the model."""

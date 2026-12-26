@@ -327,6 +327,10 @@ def test_of_equal_posts_the_latest_comes_first() -> None:
         ("이것은**중요**합니다 [1].", "이것은중요합니다.[1]"),
         ("**`pip install`**로 깝니다 [1].", "pip install로 깝니다.[1]"),
         ("```python\nif x:\n    go()\n```\n입니다 [1].", "if x:\n    go()\n입니다.[1]"),
+        ("```c++\nint a;\n```\n입니다 [1].", "int a;\n입니다.[1]"),
+        # "20:00" and "(" are no code that a bracket belongs to.
+        ("8시(저녁)[1], 주말은 20:00[2]에 닫습니다.", "8시(저녁)[1], 주말은 20:00[2]에 닫습니다."),
+        ("8시에 닫습니다 ([1]).", "8시에 닫습니다 ([1])."),
     ],
 )
 def test_the_answer_is_tidied(said: str, shown: str) -> None:
@@ -339,6 +343,7 @@ def test_the_only_piece_is_the_source_whatever_its_number() -> None:
         "전화로 물어봅니다.[1] 아홉 시에 엽니다.[1]"
     )
     assert tidy("정렬하면 [7]입니다 [3].", 1) == "정렬하면 \\[7]입니다.[1]"
+    assert tidy("전화로 물어봅니다 [1][2].", 1) == "전화로 물어봅니다.[1]"
 
 
 _LISTS = "sorted([3, 1, 2])  # 결과: [1, 2, 3]\n값은 arr[1], 표는 matrix[1][2]. 좌표는 [1, 2]"
@@ -394,7 +399,18 @@ _FOOTNOTES = "각주는 [1]처럼 적는다. 두 개면 [1, 2]처럼 적는다. 
         ),
         (_FOOTNOTES, "출처를 적습니다 [2] [1].", "출처를 적습니다.[2][1]", {1, 2}),
         (_FOOTNOTES, "출처를 적습니다 [8] [1].", "출처를 적습니다 \\[8].[1]", {1}),
-        (_FOOTNOTES, "출처를 적습니다 [1] [8].", "출처를 적습니다 \\[8].[1]", {1}),
+        (_FOOTNOTES, "출처를 적습니다 [1] [8].", "출처를 적습니다[1] \\[8].", {1}),
+        (_FOOTNOTES, "출처를 적음 [1]", "출처를 적음[1]", {1}),
+        # With them a line or a sentence begins.
+        (_LISTS, "[1, 2, 3] 배열이 됩니다 [2].", "[1, 2, 3] 배열이 됩니다.[2]", {2}),
+        (_LISTS, "이렇게 됩니다.\n[1, 2, 3] [2]", "이렇게 됩니다.\n[1, 2, 3][2]", {2}),
+        (_LISTS, "정렬합니다 [2]. [1, 2, 3] 순입니다.", "정렬합니다.[2] [1, 2, 3] 순입니다.", {2}),
+        (_LISTS, "정렬합니다. [2] [1, 2, 3] 순입니다.", "정렬합니다.[2] [1, 2, 3] 순입니다.", {2}),
+        (_LISTS, "정렬합니다. [1, 2]", "정렬합니다.[1][2]", {1, 2}),
+        (_LISTS, "처음 [1, 2, 3] 배열입니다 [2].", "처음 [1, 2, 3] 배열입니다.[2]", {2}),
+        (_LISTS, "그다음 [1, 2, 3] 배열입니다 [2].", "그다음 [1, 2, 3] 배열입니다.[2]", {2}),
+        (_FOOTNOTES, "[1]과 출처를 적습니다 [2].", "\\[1]과 출처를 적습니다.[2]", {2}),
+        (_FOOTNOTES, "[1] 글 끝에 출처를 적습니다.", "[1] 글 끝에 출처를 적습니다.", {1}),
     ],
 )
 def test_brackets_of_the_text_stay_and_are_no_sources(
@@ -432,6 +448,11 @@ def test_code_is_no_markup(code: str) -> None:
             "코드는 `print`처럼 감쌉니다 [1].",
             "코드는 `print`처럼 감쌉니다.[1]",
         ),
+        (
+            "코드는 ```로 감싸고 낱말은 `로 감싼다",
+            "코드는 ```로 감쌉니다 [1]. 낱말은 `로 감쌉니다 [2].",
+            "코드는 ```로 감쌉니다.[1] 낱말은 `로 감쌉니다.[2]",
+        ),
     ],
 )
 def test_signs_that_a_post_has_stay(given: str, said: str, shown: str) -> None:
@@ -440,6 +461,7 @@ def test_signs_that_a_post_has_stay(given: str, said: str, shown: str) -> None:
 
 def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
     assert tidy("값은 `items[0", 5, done=False) == "값은 items"
+    assert tidy("값은 `[1, 2]", 5, done=False) == "값은 [1, 2]"
     assert tidy("떡은 10분 담급니다 [1", 5, done=False) == "떡은 10분 담급니다"
     assert tidy("떡은 10분 담급니다 [", 5, done=False) == "떡은 10분 담급니다"
     assert tidy("떡은 10분 담급니다 [1][", 5, done=False) == "떡은 10분 담급니다[1]"
@@ -465,6 +487,12 @@ def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
         "자료에는 관련 정보가 없어 답변할 수 없습니다.",
         "내 글에서는 답을 찾지 못했습니다.",
         f"{REFUSAL} 다른 글에는 있을 수 있습니다.",
+        # What another model may say.
+        "죄송합니다. 제공해 주신 자료에는 콩이의 생일이 적혀 있지 않습니다. [1]",
+        "제공하신 자료만 보면 콩이의 생일은 알 수 없습니다. [1]",
+        "콩이의 생일에 대해 언급된 내용이 없습니다.",
+        "콩이의 생일에 관한 정보는 나와 있지 않습니다.",
+        "콩이의 생일에 대한 정보는 제공되지 않았습니다.",
     ],
 )
 def test_a_refusal_is_known_in_other_words_too(text: str) -> None:
@@ -477,6 +505,22 @@ def test_a_refusal_with_the_very_words_of_a_post_is_one_too() -> None:
     text = "지갑에 돈이 얼마나 있었는지에 대한 정보는 자료에서 찾을 수 없습니다."
     assert refuses(text, "지갑을 어디에서도 찾을 수 없었다.")
     assert not refuses(text, "지갑에 대한 정보는 자료에서 찾을 수 없었다.")
+    text = "콩이의 생일에 대한 자세한 내용은 자료에서 찾을 수 없습니다. [1]"
+    assert refuses(text, "지갑을 어디에서도 찾을 수 없었다.")
+
+
+def test_the_words_of_the_question_are_no_words_of_a_post() -> None:
+    question = "내 글에 콩이의 생일이 있어?"
+    text = "내 글에는 콩이의 생일이 나와 있지 않습니다. [1]"
+    assert refuses(text, f"{question}\n콩이 돌보기", question)
+    assert not refuses(text, f"{question}\n내 글에 콩이의 생일은 안 적었다", question)
+    # But they tell of which material it speaks.
+    question = "거래처에서 받은 자료에 단가가 있었어?"
+    text = "받은 자료에는 단가가 적혀 있지 않았습니다. [1]"
+    assert refuses(text) and not refuses(text, f"{question}\n단가는 전화로 물었다", question)
+    question = "자료에 날짜를 안 적으면 어떻게 돼?"
+    text = "자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다. [1]"
+    assert refuses(text) and not refuses(text, f"{question}\n파일마다 날짜를 적는다", question)
 
 
 @pytest.mark.parametrize(
@@ -496,13 +540,18 @@ def test_a_refusal_with_the_very_words_of_a_post_is_one_too() -> None:
         "구글 서치 콘솔에서 '사이트맵을 찾을 수 없습니다'라는 오류가 났습니다. [1]",
         "블로그 글에서 이미지를 찾을 수 없다는 404 오류였습니다. [1]",
         "구글에서 내 블로그를 찾을 수 없었던 까닭은 robots.txt 때문입니다. [1]",
+        "내 글에는 '사진을 찾을 수 없습니다'라는 오류가 나와 있습니다. [1]",
         "댓글을 찾을 수 없습니다 [1].",
         "답장을 보냈지만 주소를 찾지 못했습니다 [1].",
         "계약서에 환불에 대한 내용이 없습니다. [1]",
         "자료에 따르면 주차장에 대한 언급은 없습니다 [1]. 버스를 타야 합니다 [1].",
         "자료에 따르면 지갑을 찾지 못했습니다. [1]",
-        "제공된 자료에 따르면 도서관에는 주차장이 없습니다. [1]",
+        "제공된 자료에 따르면 주차장이 없습니다. [1]",
         "주어진 자료를 보면 물은 필요하지 않습니다. [1]",
+        "제공된 자료를 바탕으로 하면 주차장이 없습니다. [1]",
+        "제공된 글에서 도서관은 월요일에 문을 열지 않습니다. [1]",
+        "제공된 글에서 도서관에는 주차장이 없습니다. [1]",
+        "주어진 정보가 모자라면 풀 수 없습니다. [1]",
         # What the model said to posts like these (2026-12-27).
         "글에 태그를 달지 않으면 나중에 찾을 수 없습니다 [1].",
         "발표 자료에 출처를 적지 않으면 어디서 가져왔는지 알 수 없습니다 [1].",
@@ -526,10 +575,10 @@ def test_an_answer_with_a_no_in_it_is_an_answer(text: str) -> None:
             "자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다 [1].",
             "자료에 날짜를 적어야 언제 것인지 안다",
         ),
-        ("평가 자료에는 점수가 적혀 있지 않습니다 [1].", "평가 자료에는 점수를 적지 않는다"),
-        ("제 글에는 가격이 나와 있지 않습니다 [1].", "내 글에는 가격을 적지 않는다"),
+        ("평가 자료에는 점수가 적혀 있지 않습니다 [1].", "점수가 없는 평가 자료를 받았다"),
+        ("제 글에는 가격이 나와 있지 않습니다 [1].", "내 글에 가격을 적지 않는다"),
         ("제 글에서는 가격을 찾을 수 없습니다 [1].", "가격이 없으니 찾을 수 없다"),
-        ("주어진 정보가 모자라면 풀 수 없습니다 [1].", "주어진 정보가 모자라면 풀지 못한다"),
+        ("제공된 자료에는 가격이 없습니다 [1].", "제공된 자료에 가격이 없었다"),
         ("지은이에 대한 정보는 없습니다.", "지은이에 대한 정보는 없다"),
     ],
 )
@@ -548,6 +597,10 @@ def test_what_a_post_says_is_an_answer(text: str, given: str) -> None:
         ("5천 원입니다.", "용돈은 5,000원까지", []),
         ("35,000원입니다.", "모두 3만 5천 원이다", []),
         ("36,000원입니다.", "모두 3만 5천 원이다", ["36,000"]),
+        ("1억 2,000만 원, 3천6백만 원입니다.", "보증금 1억 2천만 원, 연봉 3,600만원", []),
+        ("1억 3천만 원, 12,000원입니다.", "보증금 1억 2천만 원", ["1억 3천만", "12,000"]),
+        ("10,000원, 100명, 3시 30분입니다.", "만 원씩 백 명이 냈고, 세 시 반까지 했다", []),
+        ("1만 원, 30개입니다.", "5만 원과 2 만 원. 다시 반장이 됐다", ["1만", "30"]),
         ("8:30에 만납니다.", "아침 8시 30분", []),
         ("2숟가락, 30개입니다.", "고추장 두 숟가락, 보물 서른 개", []),
         ("2배, 3알, 5병, 2큰술입니다.", "두배로 하고 세알, 다섯병, 두큰술", []),
@@ -726,9 +779,16 @@ def test_an_answer_that_was_cut_short_ends_with_a_whole_sentence(
     ai: FakeAI, writer: Writer
 ) -> None:
     ai.ending = {"done": True, "done_reason": "length"}
-    for rest in ("그다음에는 센 불에서", "무게는 1.5", "\n3."):
-        ai.say = lambda messages, rest=rest: [f"10분 담급니다 [1]. {rest}"]
-        assert finished(ask(writer, "떡은 물에 몇 분 담가?"))["text"] == "10분 담급니다.[1]"
+    for said, left in (
+        ("10분 담급니다 [1]. 그다음에는 센 불에서", "10분 담급니다.[1]"),
+        ("10분 담급니다 [1]. 무게는 1.5", "10분 담급니다.[1]"),
+        ("10분 담급니다 [1]. \n3.", "10분 담급니다.[1]"),
+        # Lines without a full stop: a list, or code.
+        ("순서입니다 [1].\n- 떡 담그기 [1]\n- 물 끓", "순서입니다.[1]\n- 떡 담그기[1]"),
+        ("찬물에 10분", "찬물에 10분"),
+    ):
+        ai.say = lambda messages, said=said: [said]
+        assert finished(ask(writer, "떡은 물에 몇 분 담가?"))["text"] == left
 
 
 # -- without the model -----------------------------------------------------------------------------
