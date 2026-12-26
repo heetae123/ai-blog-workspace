@@ -146,9 +146,9 @@ def test_posts_that_change_while_they_are_sent(
     times = 1
     call = client.call
 
-    def saving(method: str, path: str, body: Any = None, *, until: float) -> Any:
+    def saving(method: str, path: str, body: Any = None, **limits: Any) -> Any:
         nonlocal times
-        reply = call(method, path, body, until=until)
+        reply = call(method, path, body, **limits)
         if path.endswith("/posts") and times > 0:
             times -= 1
             save(api, post, doc_of(f"떡은 {times + 1}분 담근다. {uuid.uuid4()}"))
@@ -440,9 +440,9 @@ def test_a_service_that_hangs_holds_nobody_up(
 def test_all_of_a_request_together_has_an_end(
     api: Api, rag: FakeRag, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Every call by itself is quick enough. What was sent is kept, so the next request gets on."""
+    """Every call by itself is quick enough. What was sent is kept, so the next request gets on;
+    and it may come at once, because the service is not taken for one that hangs."""
     monkeypatch.setattr(client, "ANSWER_SECONDS", 0.8)
-    monkeypatch.setattr(client, "PAUSE_SECONDS", 0.0)
     monkeypatch.setattr(service, "POSTS_AT_ONCE", 1)
     for n in range(6):
         write(api, f"글 {n}", f"{n}번 글이다.")

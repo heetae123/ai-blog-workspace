@@ -32,7 +32,7 @@ def ask(owner_id: uuid.UUID, question: str, instead_of: uuid.UUID | None) -> dic
 
 def answer(owner_id: uuid.UUID, answer_id: uuid.UUID) -> dict[str, Any]:
     until = monotonic() + client.LOOK_SECONDS
-    found = client.call("GET", f"/v1/{owner_id}/answers/{answer_id}", until=until)
+    found = client.call("GET", f"/v1/{owner_id}/answers/{answer_id}", until=until, at_once=True)
     if found is None:
         raise errors.answer_gone()
     return found["answer"]

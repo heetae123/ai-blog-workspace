@@ -59,14 +59,21 @@ _connecting = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ask-connect"
 def begin() -> float:
     """Before anything that may take long. A service that takes calls and does not react (it is
     out of memory, say) is found out here. Returns the time by which everything has to be done."""
-    call("GET", "/health", until=monotonic() + CONNECT_SECONDS)
+    call("GET", "/health", until=monotonic() + CONNECT_SECONDS, at_once=True)
     return monotonic() + ANSWER_SECONDS
 
 
 def call(
-    method: str, path: str, body: dict[str, Any] | None = None, *, until: float
+    method: str,
+    path: str,
+    body: dict[str, Any] | None = None,
+    *,
+    until: float,
+    at_once: bool = False,
 ) -> dict[str, Any] | None:
-    """The answer of the service; None for a 404. A13_UNAVAILABLE for everything else."""
+    """The answer of the service; None for a 404. A13_UNAVAILABLE for everything else. When it is
+    late with something that it answers ``at_once``, it does not react any more. With thousands of
+    posts to read it may be late, and goes on with them: then it is worth asking again."""
     address = urlsplit(settings.AIBW_RAG_URL)
     if not address.hostname or pause.is_on:
         raise errors.unavailable()
@@ -95,7 +102,7 @@ def call(
             raise _trouble(f"HTTP {response.status}")
         answer = json.loads(raw)
     except (OSError, http.client.HTTPException, ValueError) as exc:
-        if isinstance(exc, TimeoutError):
+        if at_once and isinstance(exc, TimeoutError):
             pause.begin()
         raise _trouble(type(exc).__name__) from exc
     finally:
