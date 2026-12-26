@@ -11,11 +11,13 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..')
 const DOCKER =
   process.env.DOCKER_BIN ||
   (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'DockerDesktop', 'resources', 'bin', 'docker.exe') : 'docker')
+/** The stack that E2E_BASE_URL belongs to; another name for a second TEST stack next to the usual one. */
+const PROJECT = process.env.E2E_COMPOSE_PROJECT || 'aibw-test'
 
 export function compose(args: string[], input?: string): string {
   return execFileSync(
     DOCKER,
-    ['compose', '-p', 'aibw-test', '--env-file', '.env.test', '-f', 'compose.yaml', '-f', 'compose.test.yaml', ...args],
+    ['compose', '-p', PROJECT, '--env-file', '.env.test', '-f', 'compose.yaml', '-f', 'compose.test.yaml', ...args],
     { cwd: REPO_ROOT, input, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] },
   )
 }
