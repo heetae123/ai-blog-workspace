@@ -8,6 +8,7 @@ import http.client
 import json
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
@@ -47,6 +48,7 @@ class _Pause:
 
 
 pause = _Pause()
+_connecting = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ask-connect")
 
 
 def call(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -59,7 +61,9 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str
     )
     try:
         try:
-            connection.connect()
+            # The timeout of a connection leaves out the looking up of the name. For a service that
+            # is stopped, Docker asks the world outside: a worker would do nothing for 4 seconds.
+            _connecting.submit(connection.connect).result(CONNECT_SECONDS)
         except OSError as exc:
             pause.begin()
             raise _trouble(type(exc).__name__) from exc

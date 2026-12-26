@@ -43,8 +43,9 @@ export const answerQuery = (id: string) =>
     queryFn: ({ signal }) => getAnswer(id, signal),
     staleTime: Infinity,
     gcTime: KEPT_MS,
-    // One request that gets lost does not lose the answer; one that is gone does not come back.
-    retry: (times, error) => times < 3 && !(error instanceof ApiError && error.status === 404),
+    // A request that gets lost does not lose the answer, nor does the server when it tries nothing for five seconds
+    // after it could not reach the search once. An answer that is gone does not come back.
+    retry: (times, error) => times < 6 && !(error instanceof ApiError && error.status === 404),
     retryDelay: 1000,
     refetchInterval: ({ state }) => (state.data?.state === 'DONE' || state.status === 'error' ? false : LOOK_AGAIN_MS),
   })

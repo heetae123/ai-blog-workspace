@@ -206,7 +206,6 @@
 
 /* The number of a post, small beside the sentence and 44 pixels to press. */
 .a13-ref {
-  position: relative;
   display: inline-grid;
   place-items: center;
   min-width: 26px;
@@ -224,18 +223,36 @@
   vertical-align: 0.12em;
 }
 
-button.a13-ref {
+/* 44 pixels to press around the number; what is more than the number itself takes no room in the text. */
+.a13-ref-button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -9px -7px -9px -5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  vertical-align: 0.1em;
   cursor: pointer;
 }
 
-button.a13-ref::before {
-  content: '';
-  position: absolute;
-  inset: -9px -2px;
+.a13-ref-button .a13-ref {
+  margin: 0;
 }
 
-button.a13-ref:hover {
+.a13-ref-button:hover .a13-ref {
   background: var(--info-ring);
+}
+
+.a13-ref-button:focus-visible {
+  outline: none;
+}
+
+.a13-ref-button:focus-visible .a13-ref {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .a13-wait {

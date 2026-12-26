@@ -253,8 +253,8 @@ function Written({ title, text, growing = false, onSource }: { title: string; te
           'text' in part ? (
             <span key={i}>{part.text}</span>
           ) : onSource ? (
-            <button key={i} type="button" className="a13-ref" aria-label={ASK.goSource(part.source)} onClick={() => onSource(part.source)}>
-              {part.source}
+            <button key={i} type="button" className="a13-ref-button" aria-label={ASK.goSource(part.source)} onClick={() => onSource(part.source)}>
+              <span className="a13-ref">{part.source}</span>
             </button>
           ) : (
             <span key={i} className="a13-ref">

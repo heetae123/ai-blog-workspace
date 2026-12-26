@@ -177,7 +177,7 @@ def test_a_post_is_sent_as_it_is_read(api: Api, rag: FakeRag, user: Any) -> None
         "type": "bulletList",
         "content": [{"type": "listItem", "content": [paragraph("고운 것")]}],
     }
-    blocks = [
+    blocks: list[dict[str, Any]] = [
         heading,
         {
             "type": "bulletList",
@@ -351,6 +351,26 @@ def test_after_one_failure_nobody_waits_for_the_next(
     monkeypatch.setattr(client, "PAUSE_SECONDS", 0.0)
     client.pause.begin()  # the pause is over
     assert assert_matches(api.post(f"{ASK}/ready"), "AskReady.json")["ai"] == "READY"
+
+
+def test_the_name_is_not_looked_for_without_end(
+    api: Api, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    find = socket.getaddrinfo
+
+    def slow(host: Any, *args: Any, **kwargs: Any) -> Any:
+        if host != "rag.invalid":
+            return find(host, *args, **kwargs)
+        time.sleep(1.5)
+        raise socket.gaierror(-2, "Name or service not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", slow)
+    monkeypatch.setattr(client, "CONNECT_SECONDS", 0.2)
+    settings.AIBW_RAG_URL = "http://rag.invalid:8591"
+    began = time.perf_counter()
+    assert_error_body(api.post(f"{ASK}/ready"), "A13_UNAVAILABLE", 503)
+    assert time.perf_counter() - began < 1.2
+    assert client.pause.is_on
 
 
 def test_it_can_be_switched_off(api: Api, rag: FakeRag, settings: Any) -> None:
