@@ -74,9 +74,10 @@ test('홈에서 물어보고, 답과 근거와 입체 화면을 보고 답으로
   await shot('ask-journey-scene')
   await expect(async () => {
     // The last button does not react to a press that was meant for the step before.
-    await back.click({ timeout: 1_000 })
-    await expect(page).toHaveURL(/\/ask\?q=/, { timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
+    // Without a graphics card one press takes a second or more.
+    await back.click({ timeout: 15_000 })
+    await expect(page).toHaveURL(/\/ask\?q=/, { timeout: 5_000 })
+  }).toPass({ timeout: 45_000 })
   await expect(sources).toContainText('유리병은 부엌 둘째 서랍에 넣습니다.')
   expect(asked, '돌아왔을 때 다시 묻지 않는다').toBe(1)
   expect(violations, 'CSP 위반 없음').toEqual([])
