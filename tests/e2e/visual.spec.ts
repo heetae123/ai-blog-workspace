@@ -12,6 +12,9 @@ type Screen = { name: string; path: (ctx: { postId: string }) => string; admin?:
 const SCREENS: Screen[] = [
   { name: 'home', path: () => '/' },
   { name: 'posts', path: () => '/posts' },
+  { name: 'ask', path: () => '/ask' },
+  { name: 'ask-answer', path: () => `/ask?q=${encodeURIComponent('긴 제목을 가진 글의 본문은 무엇이야?')}` },
+  { name: 'ask-how', path: () => '/ask/how/search' },
   { name: 'editor', path: ({ postId }) => `/posts/${postId}/edit` },
   { name: 'assets', path: () => '/assets' },
   { name: 'references', path: () => '/references' },
@@ -59,6 +62,12 @@ for (const screen of SCREENS) {
     await uiLogin(page, screen.admin ? 'ADMIN' : who(info, 'USER'))
     await page.goto(screen.path({ postId }))
     await settle(page)
+    if (screen.name === 'ask-answer') {
+      await expect(page.getByRole('link', { name: '어떻게 찾았는지 입체로 보기' })).toBeVisible({ timeout: 90_000 })
+    }
+    if (screen.name === 'ask-how') {
+      await expect(page.getByRole('button', { name: '다음', exact: true })).toBeVisible({ timeout: 30_000 })
+    }
     if (screen.name === 'editor') {
       // The chat-style composer stays at the bottom, inside the viewport width.
       await expect(page.getByRole('combobox', { name: '블록 입력' })).toBeVisible()

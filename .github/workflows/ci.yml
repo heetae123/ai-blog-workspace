@@ -71,6 +71,36 @@ jobs:
           path: backend/coverage.json
       - run: pip-audit -r requirements.txt -r ../tests/contract/requirements.txt
 
+  # Sub-project B (RAG lab). Independent of the blog service: its own dependencies, no database.
+  # Node only runs the screen's own modules in the tests; there is nothing to install or build.
+  # Nothing here imports backend/ and the backend job does not install rag/.
+  rag:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rag
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: python -m pip install -e ".[dev,api,pdf]"
+      - run: ruff check . && ruff format --check .
+      - run: mypy
+      - run: python -m pytest -q -p no:cacheprovider
+      - name: every example experiment runs end to end (real stages, throwaway data folder)
+        run: |
+          for f in examples/experiments/*.toml; do
+            python -m aibw_rag.cli --data-dir "$RUNNER_TEMP/rag-var" run "$f"
+          done
+          python -m aibw_rag.cli --data-dir "$RUNNER_TEMP/rag-var" compare
+      - run: pip-audit --skip-editable
+      - name: what the RAG service of the workspace is built with
+        run: pip-audit -r requirements-service.txt
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -118,7 +148,7 @@ jobs:
         # liveness is the A09 heartbeat), and some Compose versions refuse `--wait` on those.
         run: |
           $COMPOSE up -d --build
-          $COMPOSE up -d --wait --wait-timeout 600 db backend frontend
+          $COMPOSE up -d --wait --wait-timeout 600 db backend rag frontend
           $COMPOSE ps
       - name: install Playwright and Chromium
         working-directory: tests/e2e
@@ -133,7 +163,7 @@ jobs:
         if: failure()
         run: |
           $COMPOSE ps -a
-          $COMPOSE logs --no-color --tail 200 backend worker scheduler asset-scheduler frontend
+          $COMPOSE logs --no-color --tail 200 backend worker scheduler asset-scheduler rag frontend
       - name: stack logs on failure
         if: failure()
         run: $COMPOSE logs --no-color --tail=300 > e2e-stack.log || true

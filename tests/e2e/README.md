@@ -17,7 +17,8 @@ npx playwright install chromium          # CI. Locally: PW_CHANNEL=chrome uses t
 PW_CHANNEL=chrome npx playwright test    # both projects: desktop 1280x800, mobile 390x844
 ```
 
-Environment: `E2E_BASE_URL` (default `http://127.0.0.1:18580`), `PW_CHANNEL`, `DOCKER_BIN`
+Environment: `E2E_BASE_URL` (default `http://127.0.0.1:18580`), `E2E_COMPOSE_PROJECT` (default `aibw-test`;
+set both to use a second TEST stack), `PW_CHANNEL`, `DOCKER_BIN`
 (default: Docker Desktop's `docker.exe` on Windows, `docker` elsewhere), `E2E_SLOW_EXPIRY=1`
 (also waits 10 min to prove the delete token expires).
 
@@ -35,6 +36,9 @@ Environment: `E2E_BASE_URL` (default `http://127.0.0.1:18580`), `PW_CHANNEL`, `D
 * `negative.spec.ts` — foreign post/job/notification 404, USER on `/admin/*`, delete token misuse, idempotency
   replay, deactivated account.
 * `faults.spec.ts` — `fake_drive_fault` / `fake_github_fault` injection and the Korean messages and recovery UI.
+* `ask.spec.ts` — a question on the home page, the answer with its posts, the 3D page and back; edits and the
+  trash reach the next answer; posts and answers of others stay closed; writing goes on while the `rag` service
+  is stopped. Passes with Ollama (the AI answers) and without it (a sentence is quoted), as in CI.
 * `visual.spec.ts` — every main screen at both viewports: overflow, per-syllable Korean wrapping, touch targets
   (mobile), raw enum codes; full-page screenshots in `Test Report/screenshots/e2e/<project>/`.
 * `csp.spec.ts` — Mermaid and KaTeX render in the editor preview under the nginx CSP.

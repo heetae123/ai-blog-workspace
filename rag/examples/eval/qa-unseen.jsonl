@@ -1,0 +1,30 @@
+{"id": "u01", "query": "RAG 답변에 출처를 보여주면 어떤 점이 좋은가요?", "evidence": [{"source_path": "01-rag-overview.md", "quote": "답과 함께 근거가 된 구절을 제시하면 사용자가 직접 원문을 확인할 수 있고, 틀린 답이 나왔을 때 검색이 잘못됐는지 생성이 잘못됐는지도 추적할 수 있다."}], "answer": "사용자가 원문을 확인할 수 있고 검색과 생성 중 어디가 틀렸는지 추적할 수 있다."}
+{"id": "u02", "query": "PDF 파싱은 왜 읽는 순서를 다시 추정해야 하나요?", "evidence": [{"source_path": "02-parsing.md", "quote": "Markdown은 기호를 걷어내면 되지만, HTML은 태그와 스크립트, 메뉴 영역을 구분해야 하고, PDF는 글자의 화면 좌표만 담고 있어서 읽는 순서를 다시 추정해야 한다."}], "answer": "PDF는 글자의 화면 좌표만 담고 있기 때문이다."}
+{"id": "u03", "query": "고정 길이 청킹의 단점은?", "evidence": [{"source_path": "03-chunking.md", "quote": "구현이 가장 단순하지만 문장이나 단어 중간이 잘릴 수 있다."}], "answer": "문장이나 단어 중간이 잘릴 수 있다."}
+{"id": "u04", "query": "형태소 분석기를 쓰면 색인 크기와 잡음은 어떻게 되나요?", "evidence": [{"source_path": "04-korean-tokenization.md", "quote": "조사와 어미를 떼어내고 어간만 색인할 수 있어 잡음이 적고 색인도 작아진다."}], "answer": "잡음이 적어지고 색인이 작아진다."}
+{"id": "u05", "query": "TF-IDF에서 단어 빈도에 로그를 씌우면 증가 폭은 어떻게 되나요?", "evidence": [{"source_path": "05-tfidf.md", "quote": "로그를 씌우면 횟수가 늘수록 증가 폭이 줄어든다."}], "answer": "횟수가 늘수록 증가 폭이 줄어든다."}
+{"id": "u06", "query": "BM25 점수를 희소 내적으로 구현할 때 색인 시점에 미리 계산해 두는 것은 무엇인가요?", "evidence": [{"source_path": "06-bm25.md", "quote": "색인할 때 각 문서의 토큰마다 idf와 빈도 항을 곱한 가중치를 미리 계산해 두고, 질문 시점에는 질문의 토큰 등장 횟수를 벡터로 만들어 내적한다."}], "answer": "문서의 토큰마다 idf와 빈도 항을 곱한 가중치다."}
+{"id": "u07", "query": "역색인은 토큰마다 무엇을 저장하나요?", "evidence": [{"source_path": "09-indexing.md", "quote": "역색인은 토큰마다 그 토큰이 들어 있는 청크 번호와 가중치의 목록을 저장하며, 이 목록을 posting list라고 부른다."}], "answer": "그 토큰이 든 청크 번호와 가중치 목록을 저장한다."}
+{"id": "u08", "query": "MMR은 무엇을 함께 고려해서 청크를 고르는가?", "evidence": [{"source_path": "11-reranking.md", "quote": "MMR(Maximal Marginal Relevance)은 관련성과 다양성을 함께 고려해 청크를 하나씩 고른다."}], "answer": "관련성과 다양성을 함께 고려한다."}
+{"id": "u09", "query": "답변 평가에서 인용 정밀도는 어떤 비율인가요?", "evidence": [{"source_path": "13-evaluation.md", "quote": "인용 정밀도(citation precision)는 답이 인용한 출처 가운데 실제로 정답 근거인 것의 비율이고, 인용 재현율(citation recall)은 정답 근거 가운데 답이 인용한 비율이다."}], "answer": "답이 인용한 출처 중 실제 정답 근거인 것의 비율이다."}
+{"id": "u10", "query": "캐시 키는 무엇을 모아 해시해서 만드나요?", "evidence": [{"source_path": "14-experiment-management.md", "quote": "캐시 키는 단계 이름, 코드 버전, 설정, 입력의 키를 한데 모아 해시한 다이제스트(digest)다."}], "answer": "단계 이름, 코드 버전, 설정, 입력의 키를 모아 해시한다."}
+{"id": "u11", "query": "재료를 미리 손질해 두는 쪽과 손님이 물을 때마다 하는 쪽 중, 오래 걸려도 괜찮은 계산은 어느 쪽인가요?", "evidence": [{"source_path": "01-rag-overview.md", "quote": "색인 시점의 계산은 조금 오래 걸려도 한 번이면 끝나지만, 질문 시점의 계산은 사용자가 기다리는 시간에 그대로 더해진다."}], "answer": "한 번이면 끝나는 색인 시점의 계산이다."}
+{"id": "u12", "query": "청크를 아주 잘게 쪼개면 뭐가 아쉬워지나요?", "evidence": [{"source_path": "03-chunking.md", "quote": "청크가 작으면 한 조각이 한 가지 내용만 담아 정확하게 짚어낼 수 있지만, 앞뒤 맥락이 빠져 그 조각만으로는 무슨 말인지 알기 어려워진다."}], "answer": "앞뒤 맥락이 빠져 무슨 말인지 알기 어려워진다."}
+{"id": "u13", "query": "두 글자씩 잘라 쓰는 방법은 사전에 안 실린 요즘 말도 다룰 수 있나요?", "evidence": [{"source_path": "04-korean-tokenization.md", "quote": "사전이 필요 없고 처음 보는 신조어에도 똑같이 적용된다는 점이 장점이다."}], "answer": "사전이 필요 없어 신조어에도 똑같이 적용된다."}
+{"id": "u14", "query": "점수가 왜 이렇게 나왔는지 하나하나 따져 보려면 무엇을 찍어 보면 되나요?", "evidence": [{"source_path": "05-tfidf.md", "quote": "질문과 청크가 공유한 토큰과 각 가중치를 출력해 보면 순위의 이유가 그대로 드러나므로, 검색 파이프라인이 제대로 도는지 확인하는 첫 검색기로 알맞다."}], "answer": "질문과 조각이 함께 가진 토큰과 가중치를 출력해 보면 된다."}
+{"id": "u15", "query": "길이를 똑같이 맞춰 놓은 숫자 묶음이라면 가까움을 재는 자를 바꿔도 등수가 달라지나요?", "evidence": [{"source_path": "07-vector-similarity.md", "quote": "따라서 길이를 1로 맞춘 벡터에서는 세 척도 중 무엇을 써도 검색 결과의 순서가 똑같다."}], "answer": "길이를 1로 맞추면 어느 척도를 써도 순서가 같다."}
+{"id": "u16", "query": "빨리 찾으려고 일부 묶음만 뒤지면 진짜 비슷한 것을 왜 놓칠 수 있나요?", "evidence": [{"source_path": "09-indexing.md", "quote": "진짜 가까운 벡터가 살펴보지 않은 묶음의 경계 너머에 있으면 결과에서 빠진다."}], "answer": "가까운 벡터가 살펴보지 않은 묶음에 있으면 빠지기 때문이다."}
+{"id": "u17", "query": "모델이 없는 번호를 근거랍시고 붙일 수도 있는데 어떻게 걸러야 하나요?", "evidence": [{"source_path": "12-generation.md", "quote": "다만 지시는 확률적으로 지켜질 뿐이므로 존재하지 않는 번호를 달지는 않았는지 코드로 검사해야 한다."}], "answer": "코드로 번호가 실제로 있는지 검사한다."}
+{"id": "u18", "query": "이것저것 한꺼번에 손대고 점수를 견주면 안 되는 까닭이 뭔가요?", "evidence": [{"source_path": "14-experiment-management.md", "quote": "비교할 때는 한 번에 한 가지 값만 바꿔야 차이의 원인을 말할 수 있다."}], "answer": "한 가지만 바꿔야 차이의 원인을 말할 수 있다."}
+{"id": "u19", "query": "Weaviate의 무료 클라우드 요금제는 벡터를 몇 개까지 저장할 수 있나요?", "evidence": [], "answerable": false}
+{"id": "u20", "query": "LlamaIndex의 SentenceSplitter에서 기본 겹침 토큰 수는 몇인가요?", "evidence": [], "answerable": false}
+{"id": "u21", "query": "Cohere Rerank 모델을 한 번 호출하는 비용은 얼마인가요?", "evidence": [], "answerable": false}
+{"id": "u22", "query": "FAISS를 GPU에서 쓰려면 어떤 CUDA 버전이 필요한가요?", "evidence": [], "answerable": false}
+{"id": "u23", "query": "지워진 문서의 조각은 색인에서 어떻게 빼내야 하나요?", "evidence": [], "answerable": false}
+{"id": "u24", "query": "여러 나라 말이 섞인 자료를 검색할 때 번역은 어느 단계에서 해야 하나요?", "evidence": [], "answerable": false}
+{"id": "u25", "query": "검색 성능을 믿을 만하게 재려면 평가 질문을 최소 몇 개 만들어야 하나요?", "evidence": [], "answerable": false}
+{"id": "u26", "query": "이전 대화를 이어받아 묻는 후속 질문은 검색하기 전에 어떻게 고쳐 써야 하나요?", "evidence": [], "answerable": false}
+{"id": "u27", "query": "자전거 타이어에 바람은 얼마나 자주 넣어야 하나요?", "evidence": [], "answerable": false}
+{"id": "u28", "query": "흰 셔츠에 묻은 커피 얼룩은 어떻게 지우나요?", "evidence": [], "answerable": false}
+{"id": "u29", "query": "강아지 산책은 하루에 몇 번 시키는 게 좋은가요?", "evidence": [], "answerable": false}
+{"id": "u30", "query": "연말정산에서 월세 공제를 받으려면 어떤 서류가 필요한가요?", "evidence": [], "answerable": false}

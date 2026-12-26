@@ -41,6 +41,15 @@ services:
           cpus: "0.25"
           memory: 256M
 
+  rag:
+    # No swap: when the memory is full it is started again at once, instead of getting slower and slower.
+    memswap_limit: 512M
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
   db:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}

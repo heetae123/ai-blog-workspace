@@ -113,13 +113,13 @@ rollback_or_stop() {
     extra=(); [ "$ENV" != PROD ] || extra+=(--i-am-the-operator)
     "$OPS_DIR/rollback.sh" --env "$ENV" --to "$PREVIOUS" --execute --backup-dest "$DEST" "${extra[@]}" || true
   else
-    compose stop -t 30 worker scheduler asset-scheduler frontend backend >/dev/null 2>&1 || true
+    compose stop -t 30 worker scheduler asset-scheduler frontend backend rag >/dev/null 2>&1 || true
     printf 'deploy failed (%s): services are STOPPED. The migration cannot be reversed automatically;\nrestore the backup taken in step 2 with restore.sh (PROD: the operator decides).\n' "$reason" >&2
   fi
   exit 4
 }
 
-stop_all() { compose stop -t 30 worker scheduler asset-scheduler && compose stop -t 30 frontend backend; }
+stop_all() { compose stop -t 30 worker scheduler asset-scheduler && compose stop -t 30 frontend backend rag; }
 act stop_services stop_all || rollback_or_stop "stop"
 if [ "$MIGRATED" = 1 ]; then
   act migrate compose run --rm --no-deps -T backend python manage.py migrate --noinput || rollback_or_stop "migrate"

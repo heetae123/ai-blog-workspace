@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskWrite.json",
+  "title": "AskWrite",
+  "type": "object",
+  "description": "A question about all posts of the caller outside the trash (MODULE_CONTRACTS.md section 22). Never logged or stored.",
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Trimmed. About the caller's own posts."
+    },
+    "instead_of": {
+      "type": "string",
+      "format": "uuid",
+      "description": "An answer of the caller that nobody waits for any more; it is given up."
+    }
+  },
+  "required": [
+    "question"
+  ],
+  "additionalProperties": false
+}

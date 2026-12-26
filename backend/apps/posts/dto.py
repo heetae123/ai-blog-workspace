@@ -158,6 +158,16 @@ class ImportResultData:
 
 
 @dataclass(frozen=True)
+class PostTextData:
+    """The current title and body of a post as plain text in reading order (A13)."""
+
+    post_id: UUID
+    version: str  # the same as in ``post_versions()``
+    title: str
+    blocks: tuple[tuple[int, str], ...]  # (level of a heading 1 to 6, else 0; text)
+
+
+@dataclass(frozen=True)
 class PostMetaData:
     post_id: UUID
     revision: int

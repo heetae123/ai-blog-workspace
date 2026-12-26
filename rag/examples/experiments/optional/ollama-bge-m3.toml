@@ -1,0 +1,41 @@
+# NOT run by default. The LLM step was tried with a real server on 2026-12-26 (Ollama 0.40.26 and
+# gemma3:4b-it-qat, with keyword search); the neural embeddings were NOT.
+# To try it: install Ollama, `ollama pull bge-m3` and `ollama pull gemma3:4b`, then run it by
+# path: `aibw-rag run examples/experiments/optional/ollama-bge-m3.toml`.
+name = "ollama-bge-m3"
+description = "Neural embeddings (bge-m3) and LLM answers (gemma3) through a local Ollama server"
+
+[corpus]
+dir = "../../corpus"
+include = ["**/*.md"]
+
+[eval]
+path = "../../eval/qa.jsonl"
+
+[chunk]
+strategy = "heading"
+max_chars = 800
+
+[[retriever]]
+name = "bge"
+[retriever.embed]
+kind = "ollama"
+model = "bge-m3"
+[retriever.index]
+kind = "flat"
+
+[retrieve]
+top_k = 20
+
+[rerank]
+kind = "mmr"
+top_n = 5
+lambda = 0.7
+
+[generate]
+kind = "ollama"
+model = "gemma3:4b"
+temperature = 0.0
+
+[evaluate]
+ks = [1, 3, 5, 10]

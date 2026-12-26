@@ -136,6 +136,9 @@ async function apiFetchOnce<T = unknown>(
       headers,
       body: payload,
       credentials: 'same-origin',
+      // The address of the page can hold what somebody asks or looks for (?q=). The web server would write it to its
+      // error log. Origin, which the CSRF check needs, is sent all the same.
+      referrerPolicy: 'no-referrer',
       signal,
     })
   } catch (err) {

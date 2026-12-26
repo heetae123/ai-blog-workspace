@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useDashboard } from '../../shared/api/queries'
+import { ASK_ROUTE_ID } from '../../shared/ask'
 import { formatDateTime, formatShortDate } from '../../shared/format'
+import { AskBox } from '../../shared/ui/AskBox'
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import type { Category, Post } from './api'
-import { useCategories, useNextStep } from './hooks'
+import { useCategories, useHasRoute, useNextStep } from './hooks'
 import { NewPostDialog } from './NewPostDialog'
 import { EditingStatus, NextStepLink, PublishStatus, SyncStatus } from './PostRow'
 import { categoryLabel, postTitle } from './util'
@@ -75,6 +77,7 @@ function PostLinks({ title, more, posts, categories, end }: { title: string; mor
 export default function DashboardPage() {
   const dash = useDashboard()
   const categories = useCategories()
+  const canAsk = useHasRoute(ASK_ROUTE_ID)
   const [creating, setCreating] = useState(false)
   const d = dash.data
   const cats = categories.data ?? []
@@ -105,6 +108,7 @@ export default function DashboardPage() {
           </ul>
         )}
       </div>
+      {last && canAsk && <AskBox />}
       {last && <Hero post={last} categories={cats} />}
       <div className="a03-home-main">
         {dash.isPending && <LoadingState />}

@@ -58,7 +58,7 @@ if [ "$EXECUTE" != 1 ]; then
   exit 0
 fi
 
-act stop_services compose stop -t 30 worker scheduler asset-scheduler frontend backend || die 4 "could not stop services"
+act stop_services compose stop -t 30 worker scheduler asset-scheduler frontend backend rag || die 4 "could not stop services"
 if [ -n "$RESTORE_ID" ]; then
   confirm_phrase "ROLLBACK DATA TO $RESTORE_ID"
   extra=(); [ "$ENV" != PROD ] || extra+=(--i-am-the-operator)

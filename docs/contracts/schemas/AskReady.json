@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskReady.json",
+  "title": "AskReady",
+  "type": "object",
+  "description": "Answer of POST /ask/ready: the posts are up to date and the AI has been woken.",
+  "properties": {
+    "posts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Posts that a question is looked up in."
+    },
+    "ai": {
+      "type": "string",
+      "enum": [
+        "READY",
+        "WAKING",
+        "OFF",
+        "NO_MODEL",
+        "ASLEEP"
+      ],
+      "description": "READY: loaded. WAKING: being loaded for the first question. OFF: the AI program does not answer; sentences are quoted instead. NO_MODEL: the program runs but no usable model is installed. ASLEEP: not looked for, there is nothing to ask about."
+    },
+    "model": {
+      "type": "string",
+      "description": "The model to install when ai is NO_MODEL."
+    }
+  },
+  "required": [
+    "posts",
+    "ai",
+    "model"
+  ],
+  "additionalProperties": false
+}

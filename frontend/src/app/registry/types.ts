@@ -5,7 +5,7 @@
 import type { ComponentType } from "react";
 
 export type Role = "ADMIN" | "USER";
-export type ModuleId = "a01" | "a02" | "a03" | "a05" | "a06" | "a07" | "a08" | "a09" | "a10" | "a11";
+export type ModuleId = "a01" | "a02" | "a03" | "a05" | "a06" | "a07" | "a08" | "a09" | "a10" | "a11" | "a13";
 // "create" = the one primary button (new post); "main" and "personal" are plain lists; "admin" is collapsible (MODULE_CONTRACTS 11.4).
 export type MenuGroup = "create" | "main" | "personal" | "admin";
 // A01 maps each key to one icon component; a collapsed sidebar shows the icon with the label as tooltip/aria-label.

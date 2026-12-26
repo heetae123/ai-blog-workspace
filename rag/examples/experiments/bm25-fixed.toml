@@ -1,0 +1,33 @@
+# BM25 over fixed-length windows: compare with "bm25" to see what the chunking strategy does.
+name = "bm25-fixed"
+description = "BM25, fixed 400-character chunks with 80 overlap"
+
+[corpus]
+dir = "../corpus"
+include = ["**/*.md"]
+
+[eval]
+path = "../eval/qa.jsonl"
+
+[chunk]
+strategy = "fixed"
+max_chars = 400
+overlap_chars = 80
+
+[[retriever]]
+name = "bm25"
+[retriever.embed]
+kind = "bm25"
+
+[retrieve]
+top_k = 20
+
+[rerank]
+kind = "none"
+top_n = 5
+
+[generate]
+kind = "extractive"
+
+[evaluate]
+ks = [1, 3, 5, 10]
