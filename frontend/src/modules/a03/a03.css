@@ -32,6 +32,30 @@
   display: none;
 }
 
+/* What was searched for, asked as a question instead */
+.a03-ask-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+  color: var(--text-muted);
+}
+
+.a03-ask {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--info-text);
+  border-color: var(--next-border);
+}
+
+.a03-ask span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .a03-filters {
   display: flex;
   flex-wrap: wrap;
@@ -323,6 +347,10 @@
 
 .a03-counts b {
   color: var(--text);
+}
+
+.a03-home .ask-box {
+  margin: 0 0 18px;
 }
 
 .a03-hero {

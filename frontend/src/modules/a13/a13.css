@@ -1,0 +1,596 @@
+/* A13: questions about one's own posts. The box itself is .ask-box in app.css. */
+
+.a13-page > .ask-box {
+  margin-top: 16px;
+}
+
+.a13-page > .ask-box + * {
+  margin-top: 32px;
+}
+
+/* A status for screen readers only stands between the box and what follows. */
+.a13-page > .sr-only {
+  margin: 0;
+}
+
+.a13-page > .sr-only + * {
+  margin-top: 32px;
+}
+
+/* ---- before a question ---- */
+
+.a13-before {
+  display: grid;
+  gap: 32px;
+}
+
+.a13-lead {
+  font-size: 1.125rem;
+}
+
+.a13-before > .hint {
+  margin-top: -20px;
+}
+
+.a13-examples,
+.a13-steps,
+.a13-sources,
+.a13-found {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.a13-examples {
+  display: grid;
+  gap: 8px;
+}
+
+.a13-examples a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 18px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.a13-examples .icon {
+  flex: none;
+  color: var(--info-text);
+}
+
+.a13-examples a:hover {
+  border-color: var(--next-border);
+  background: var(--info-bg);
+}
+
+.a13-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 12px 0 14px;
+}
+
+.a13-steps li {
+  padding: 18px 20px 20px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+}
+
+.a13-steps h3 {
+  margin: 10px 0 4px;
+  font-size: 1.0625rem;
+}
+
+.a13-steps .text {
+  color: var(--text-muted);
+}
+
+.a13-see {
+  margin-top: 14px;
+}
+
+.a13-num {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--info-bg);
+  color: var(--info-text);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.a13-help {
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+}
+
+.a13-help-title {
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+
+.a13-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0 0;
+}
+
+.a13-command code {
+  min-height: 44px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.a13-command .btn {
+  background: var(--surface);
+}
+
+/* ---- the answer, and the posts it comes from beside it ---- */
+
+.a13-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 28px 40px;
+}
+
+.a13-answer {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 26px 30px 28px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+}
+
+/* The whole question, where the box is too narrow for it. */
+.a13-question {
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-soft);
+  font-weight: 700;
+}
+
+.a13-question:not(.is-long) {
+  display: none;
+}
+
+.a13-answer-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+.a13-answer-title.is-main {
+  color: var(--text);
+  font-size: 1.25rem;
+}
+
+.a13-text {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.8;
+  white-space: pre-line;
+}
+
+/* The end of what has been written so far. */
+.a13-text.is-growing::after {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 1.05em;
+  margin-left: 4px;
+  border-radius: 2px;
+  background: var(--primary);
+  vertical-align: -0.15em;
+  animation: a13-blink 1s steps(2) infinite;
+}
+
+/* The number of a post, small beside the sentence and 44 pixels to press. */
+.a13-ref {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  margin: 0 2px 0 4px;
+  padding: 0 5px;
+  border: 1px solid transparent; /* seen where the system chooses the colours */
+  border-radius: 13px;
+  background: var(--info-bg);
+  color: var(--info-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.12em;
+}
+
+button.a13-ref {
+  cursor: pointer;
+}
+
+button.a13-ref::before {
+  content: '';
+  position: absolute;
+  inset: -9px -2px;
+}
+
+button.a13-ref:hover {
+  background: var(--info-ring);
+}
+
+.a13-wait {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.a13-pulse {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: a13-pulse 1.4s ease-in-out infinite;
+}
+
+.a13-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.a13-warn .icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.a13-actions {
+  margin-top: 4px;
+}
+
+.a13-from {
+  min-width: 0;
+}
+
+.a13-found li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.a13-found a {
+  display: block;
+  padding: 10px 6px;
+  text-decoration: none;
+}
+
+.a13-found a:hover {
+  background: var(--muted-bg);
+}
+
+.a13-found li:last-child,
+.a13-sources li:last-child {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.a13-source {
+  display: flex;
+  gap: 14px;
+  padding: 18px 12px 10px;
+  border-top: 1px solid var(--border-soft);
+  scroll-margin: 24px;
+}
+
+.a13-source.is-picked {
+  background: var(--info-bg);
+}
+
+.a13-source.is-picked .a13-num {
+  background: var(--surface);
+}
+
+.a13-source-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.a13-source h3 {
+  margin: 2px 0 0;
+  font-size: 1.0625rem;
+}
+
+.a13-marked {
+  margin: -4px 0 8px;
+}
+
+.a13-piece {
+  margin: 6px 0 2px;
+}
+
+.a13-piece p {
+  margin: 4px 0;
+}
+
+.a13-piece mark {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: var(--warn-bg);
+  box-decoration-break: clone;
+  color: var(--text);
+}
+
+.a13-source .btn-link {
+  margin-left: -8px;
+}
+
+.a13-others {
+  margin-top: 10px;
+}
+
+.a13-others summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.a13-others summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.a13-others[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.a13-others summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  .a13-result:has(.a13-from):not(.is-single) {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .a13-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .a13-steps li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 14px;
+    padding: 14px 16px;
+  }
+
+  .a13-steps .a13-num {
+    grid-row: span 2;
+  }
+
+  .a13-steps h3 {
+    margin: 2px 0;
+  }
+
+  .a13-answer {
+    padding: 18px 18px 20px;
+  }
+
+  .a13-question:not(.is-long) {
+    display: block;
+  }
+
+  .a13-text {
+    font-size: 1.125rem;
+  }
+
+  .a13-source {
+    padding-inline: 4px;
+  }
+}
+
+@keyframes a13-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes a13-pulse {
+  50% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a13-pulse,
+  .a13-text.is-growing::after {
+    animation: none;
+  }
+}
+
+/* ---- the 3D scenes of the lab (@aibw/sim/sim.css), in the colours of the workspace ---- */
+
+.page.a13-scene {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-width: none;
+  height: calc(100dvh - var(--ws-header-h, 0px));
+  margin: calc(-1 * var(--ws-main-pad-y, 24px)) calc(-1 * var(--ws-main-pad-x, 24px));
+}
+
+.a13-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 56px;
+  padding: 4px 24px 4px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface);
+}
+
+.a13-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 12px 0 6px;
+  border-radius: 10px;
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.a13-back:hover {
+  background: var(--muted-bg);
+}
+
+.a13-bar-title {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.a13-phone-menu {
+  display: none;
+}
+
+.a13-sim {
+  min-width: 0;
+  min-height: 0;
+  --card: var(--surface);
+  --line: var(--border-soft);
+  --accent: var(--primary);
+  --accent-soft: var(--info-bg);
+  --muted: var(--text-muted);
+  --control: var(--control-border);
+  --big: 1.2;
+}
+
+.a13-sim [hidden] {
+  display: none !important;
+}
+
+.a13-sim .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.a13-sim .button:hover {
+  background: var(--muted-bg);
+}
+
+.a13-sim .button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.a13-sim .button[aria-disabled='true'] {
+  border-color: transparent;
+  background: var(--muted-bg);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+:root[data-theme='dark'] .a13-sim {
+  --sim-empty: #333b48;
+  --sim-good: #a8e8bb;
+  --sim-ahead: #333b48;
+  --sim-past: #4a6fb5;
+  --sim-bad: #ffb4ae;
+  --sim-answer: #1b2a52;
+  --sim-refused: #46181a;
+  --sim-refused-line: #ffb4ae;
+  --sim-dot: #5a6374;
+  --sim-dot-past: #4a6fb5;
+  --sim-shadow: rgb(0 0 0 / 55%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .a13-sim {
+    --sim-empty: #333b48;
+    --sim-good: #a8e8bb;
+    --sim-ahead: #333b48;
+    --sim-past: #4a6fb5;
+    --sim-bad: #ffb4ae;
+    --sim-answer: #1b2a52;
+    --sim-refused: #46181a;
+    --sim-refused-line: #ffb4ae;
+    --sim-dot: #5a6374;
+    --sim-dot-past: #4a6fb5;
+    --sim-shadow: rgb(0 0 0 / 55%);
+  }
+}
+
+@media (max-width: 768px) {
+  .a13-bar {
+    min-height: 48px;
+    padding: 2px 12px 2px 4px;
+  }
+
+  .a13-bar-title {
+    display: none;
+  }
+
+  .a13-phone-menu {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+}

@@ -1,12 +1,19 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { ASK_ROUTE_ID, askPath } from '../../shared/ask'
+import { Glyph } from '../../shared/ui/Glyph'
+import { useRegistry } from './contexts'
 import { SearchIcon } from './icons'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-/** Post search in the sidebar (A01-R03): submits to the posts list (`?q=`), which runs the A03 search. Ctrl+K focuses it (Shell). */
+/**
+ * Post search in the sidebar (A01-R03): submits to the posts list (`?q=`), which runs the A03 search. Ctrl+K focuses it (Shell).
+ * What was typed can also be asked as a question (A13): the button under the field, shown while the search has the focus.
+ */
 export function SidebarSearch({ path, onDone }: { path: string; onDone: () => void }) {
   const navigate = useNavigate()
+  const canAsk = useRegistry().routeById.has(ASK_ROUTE_ID)
   const [text, setText] = useState('')
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -16,6 +23,10 @@ export function SidebarSearch({ path, onDone }: { path: string; onDone: () => vo
     onDone()
     void navigate(q ? `${path}?q=${encodeURIComponent(q)}` : path)
   }
+  const ask = () => {
+    onDone()
+    void navigate(askPath(text))
+  }
 
   return (
     <form id="ws-search" role="search" className="ws-search" onSubmit={submit}>
@@ -24,6 +35,13 @@ export function SidebarSearch({ path, onDone }: { path: string; onDone: () => vo
       <kbd className="ws-kbd" aria-hidden="true">
         {isMac ? '⌘K' : 'Ctrl K'}
       </kbd>
+      {canAsk && text.trim() !== '' && (
+        // The field keeps the focus while the button is pressed, so that the button does not go away under the finger.
+        <button type="button" className="ws-ask" onMouseDown={(e) => e.preventDefault()} onClick={ask}>
+          <Glyph name="ask" size={20} />
+          내 글에 물어보기
+        </button>
+      )}
     </form>
   )
 }
