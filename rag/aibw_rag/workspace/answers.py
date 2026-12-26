@@ -71,15 +71,19 @@ _STANDS_FREE = re.compile(rf"(?<![A-Za-z0-9_)\]]){_A_MARK}")
 _HALF_A_MARK = re.compile(r"\s*[\[【][^\]】]{0,24}$")
 # The code that a bracket hangs on: "items", "sorted(", "x=". Without a full stop at its end; and
 # "20:00" or "(" alone is none.
-_HANGS_ON = re.compile(r"(?=[\d.()\[\]{}=]*[A-Za-z_])[\w.()\[\]{}=]*[\w()\[\]{}=]$", re.ASCII)
+_HANGS_ON = re.compile(
+    r"(?<![\w.()\[\]{}=])(?=[\d.()\[\]{}=]*[A-Za-z_])[\w.()\[\]{}=]*[\w()\[\]{}=]$", re.ASCII
+)
 _SENTENCE_IS_OVER = re.compile(r"(?:^|[.!?。\n]|```|[다요죠까함임됨]|(?<![다처])음)[\"'”’)]*\s*$")
 # Where a line or a sentence begins. The marks after a full stop belong to the sentence before.
 _BEGINS = re.compile(rf"(?:^|\n|{_A_MARK}[ \t]*[.!?]|[.!?](?:[ \t]*{_A_MARK})+)[ \t]*$")
 _STARS = r"(?<![A-Za-z0-9_)\]*])\*\*"
 _BOLD = re.compile(rf"(`[^`\n]*`)|{_STARS}(?=\S)(.+?)(?<=[^\s(\[{{,])\*\*")
-# A block, or what stands between ` and `. "코드는 ```로 감쌉니다" only speaks of the sign.
-_CODE = r"```[\w+#.-]*[ \t]*(?:\n.*?(?:```|\Z)|\Z)|```|`[^`\n]*`"
-_CODE_SIGNS = re.compile(r"^[ \t]*```[\w+#.-]*[ \t]*\n?|`", re.MULTILINE)
+# A block, also one in a single line, or what stands between ` and `. "코드는 ```로 감쌉니다" only
+# speaks of the sign.
+_CODE = r"```[^`\n]+```(?=[ \t]*(?:\n|\Z))|```[\w+#.-]*[ \t]*(?:\n.*?(?:```|\Z)|\Z)|```|`[^`\n]*`"
+# With the name of the language, if nothing else stands in the line.
+_CODE_SIGNS = re.compile(r"^[ \t]*```(?:[\w+#.-]*[ \t]*(?:\n|\Z))?|`", re.MULTILINE)
 _SOURCES_ALONE = re.compile(r"\s*\n[ \t]*((?:\x00\d\])+)[ \t]*(?=\n|\Z)")  # on a line of their own
 _SENTENCES = re.compile(r"[^\n]+?(?:[.!?。]+(?:\[\d+\])*(?=\s|$)|$)", re.MULTILINE)
 _SENTENCE = re.compile(r".*(?<!\d)[.!?。](?=[\s\[【]|$)(?:[ \t]*\[\d+\])*", re.DOTALL)
@@ -92,17 +96,20 @@ _NOT_THERE = re.compile(
     r"|(?:나와|적혀|나타나) ?있지 않|(?:언급|포함|제공)되(?:어 있)?지 않|존재하지 않)"
     r"(?:(?:었|았|했)?(?:습니다|다|음|어요|아요|네요)|합니다|해요)$"
 )
-# What the model calls the pieces; but not "제공된 자료를 바탕으로 ..." or "자료에 따르면 ...".
+# "글에 태그를 달지 않으면 찾을 수 없습니다" says what happens then, "자료에 따르면 ..." what a post
+# says. But "오타가 있으면 어떻게 하는지에 대한 내용은 자료에 없습니다" only repeats the question.
+_WITH_AN_IF = re.compile(r"(?:따르|의하)면,? |면,? (?!.*(?:[대관]한 |지\S* (?:자료|[내제] 글)에))")
+# What the model calls the pieces; and "제공된 자료에는 ..." with any kind of no at the end.
 _THE_GIVEN = re.compile(
     r"((?:제공(?:된|하신|해 ?주신)|제시된|주어진) (?:자료|글|정보|내용)"
-    r"|(?:대한|관한) (?:\S+ )?(?:정보|내용)\S? 자료에)"
-    r"(?![을를이가] |\S* ?(?:따르|의하)면).*(?:없|[있되]지 않|못)\S*$"
+    r"|(?:대한|관한) (?:\S+ )?(?:정보|내용)\S? 자료(?=에))"
+    r"(?P<not_in>(?:에|로는|만으로).*(?:없|(?:[있되]|나오|나타나|보이)지 않|못)\S*$)?"
 )
-# The same with what comes next: a post may say it too, "자료에 날짜를 적지 않으면 언제 것인지 알 수
-# 없습니다". "발표 자료에" is something else, and so is "받은 자료에" when a post speaks of one.
+# The same with what comes next, because a post may say it too: "내 글에 광고를 넣지 않는다".
+# "발표 자료에" is something else, and so is "받은 자료에" when a post speaks of one.
 _THE_POSTS = re.compile(
-    r"(?:(?:^|(?P<word>\S*[,은는이가을를도지면]) )(?:해당 )?(?=자료)|(?:^|\s)(?:내|제) (?=글))"
-    r"(?P<place>(?:자료|글)(?:에|만으로|로)(?! ?(?:따르|의하)면)\S* \S\S?)"
+    r"(?:(?:^|(?P<word>\S*[,은는이가을를도지]) )(?:해당 )?(?=자료)|(?:^|\s)(?:내|제) (?=글))"
+    r"(?P<place>(?:자료|글)(?:에|만으로|로)\S* \S\S?)"
 )
 _WHERE = re.compile(r"((?:자료|글)(?:에|만으로|로))서?[는도]?")
 # "계약서에는 환불에 대한 내용이 없습니다" is about the contract.
@@ -157,22 +164,25 @@ def refuses(text: str, given: str = "", question: str = "") -> bool:
 
 
 def _is_refusal(sentence: str, given: str, posts: str) -> bool:
-    """In doubt it is an answer: "글에 태그를 달지 않으면 찾을 수 없습니다" is what a post says. To
-    throw an answer away is much worse than to show a refusal in the words of the model."""
+    """In doubt it is an answer. To throw one away is much worse than to show a refusal in the
+    words of the model."""
     if _plain(sentence).endswith(_plain(REFUSAL)):
         return True
     bare = re.sub(r"\W+$", "", _MARK.sub("", sentence)).strip()
+    if _WITH_AN_IF.search(bare):
+        return False
+    not_there = _NOT_THERE.search(bare)
     named = _THE_GIVEN.search(bare)
     if named and _no_blanks(named[1]) not in given and not _ABOUT_ONE.search(bare, named.end(1)):
-        return True
-    not_there = _NOT_THERE.search(bare)
+        return not_there is not None or named["not_in"] is not None
     if not_there is None or _no_blanks(not_there[1]) in given:
         return False
     if named := _THE_POSTS.search(bare):
         if named["word"] and f"{named['word']}자료" in given:
             return False
-        # "내 글에 ...가 있어?" is how one asks here: only a post can tell.
-        theirs = posts if named["place"].startswith("글") else given
+        # "내 글에 ...가 있어?" is how one asks here: only a post can tell what is not in it. But
+        # "내 글에 누가 댓글을 달았는지는 알 수 없습니다" repeats what was asked.
+        theirs = posts if re.match(r"글에[는서]", named["place"]) else given
         return _WHERE.sub(r"\1", _no_blanks(named["place"])) not in _WHERE.sub(r"\1", theirs)
     if _SHOWN_MARK.search(sentence) or _ABOUT_ONE.search(bare):
         return False
@@ -259,9 +269,16 @@ def cited(text: str) -> set[int]:
 # -- the figures of an answer ----------------------------------------------------------------------
 
 _UNITS = {"": 1, "백": 100, "천": 1000, "만": 10_000, "억": 100_000_000}
-_NUMBER = r"\d+(?:[.,:]\d+)*"
-_UNIT = r"(?:[백천][만억]?|[만억])"
-_FIGURE = re.compile(rf"{_NUMBER}(?:\s?{_UNIT}(?:\s?{_NUMBER}\s?{_UNIT})*)?")
+_COUNT = r"\d+(?:,\d{3})*(?:\.\d+)?"
+_NO_WORD = r"(?!큼|들|약|업|엔드|천히|지로|분율)"  # "하나를 1만큼 늘린다", "500 백엔드"
+_THOUSANDS = rf"{_COUNT}\s?(?:천(?:\s?\d\s?백)?|백){_NO_WORD}"  # "3천", "3천5백"
+_REST = r"(?:[1-9],\d{3}|[1-9]\d{2,3})(?![\d.,:]*\d|\s?[년%])"  # "3만 5000원"; but not "3만 10명"
+# How many 억, how many 만, and the rest: "1억 2천만", "3만 5천". Or a number like "8:30".
+_FIGURE = re.compile(
+    rf"(?={_COUNT}\s?[백천만억]{_NO_WORD})(?:({_THOUSANDS}|{_COUNT})\s?억)?"
+    rf"(?:\s?({_THOUSANDS}|{_COUNT})\s?만)?(?:\s?({_THOUSANDS}|{_REST}))?"
+    r"|\d+(?:[.,:]\d+)*"
+)
 _LIST_NUMBER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
 # A text may write in words what the answer writes with digits: "세 장", "열두 시", "사흘".
 _ONES = {
@@ -293,8 +310,12 @@ _SINO = re.compile(
     rf"(?<![가-힣])(?:([{_DIGITS}]?)십([{_DIGITS}]?)\s?|([{_DIGITS}])\s)"
     r"(?=분|초|년|개월|주|일|월|시간|층|원|번|회|명|대|도|점|학년|인분|킬로|미터|센티|그램|퍼센트)"
 )
-_UNIT_ALONE = re.compile(r"(?<![가-힣\d])(?<!\d\s)([백천만])\s?(?=원|명|번|개|년)")  # "만 원"
-_HALF_PAST = re.compile(r"시\s?반(?=[^가-힣]|$|에|이|은|까지|부터|쯤)")  # "세 시 반"
+_UNIT_ALONE = re.compile(  # "만 원"; but not "2 만 원" or "몇 만 원"
+    r"(?<![가-힣\d])(?<![\d십백천몇수일이삼사오육칠팔구]\s)([백천만])\s?(?=원|명|번|개|년)"
+)
+_HALF_PAST = re.compile(  # "세 시 반"; but not "다시 반 컵"
+    r"(?:\d|[한두세네섯곱덟홉열])\s?시\s?반(?=[^가-힣]|$|에|이|은|까지|부터|쯤)"
+)
 
 
 def _in_words(text: str) -> set[int]:
@@ -308,30 +329,31 @@ def _in_words(text: str) -> set[int]:
     return numbers
 
 
-def _figures(text: str) -> list[tuple[str, list[str]]]:
-    """Every figure of a text as it is written, and the numbers it stands for: "3만 5천" is
-    35000, "1억 2천만" is 120000000, "8:30" is 8 and 30."""
+def _count(thousands: str | None) -> float:
+    """The 3500 of "3천5백" and of "3,500"."""
+    parts = re.findall(r"([\d.]+)\s?([백천]?)", (thousands or "").replace(",", ""))
+    return sum(float(number) * _UNITS[unit] for number, unit in parts)
+
+
+def _figures(text: str) -> list[tuple[str, str]]:
+    """Every figure of a text as it is written, and the number it stands for: "3만 5천" is 35000,
+    "1억 2천만" is 120000000."""
     figures = []
     for found in _FIGURE.finditer(unicodedata.normalize("NFKC", text)):
-        parts = re.findall(rf"({_NUMBER})\s?([백천]?)([만억]?)", found[0].replace(",", ""))
-        numbers = [parts[0][0]]
-        if any(small + big for _, small, big in parts) and all(
-            n.count(".") < 2 and ":" not in n for n, _, _ in parts
-        ):
-            whole = below = 0.0
-            for n, small, big in parts:
-                below += float(n) * _UNITS[small]
-                if big:
-                    whole, below = whole + below * _UNITS[big], 0.0
-            numbers = [f"{whole + below:.12g}"]
-        figures.append((found[0], numbers))
+        number = found[0].replace(",", "")
+        if any(found.groups()):
+            most, many, rest = map(_count, found.groups())
+            if most and not many:  # "1억 5천" is 1억 5천만
+                many, rest = rest, 0.0
+            number = f"{most * _UNITS['억'] + many * _UNITS['만'] + rest:.12g}"
+        figures.append((found[0], number))
     return figures
 
 
 def strange_numbers(text: str, given: str) -> list[str]:
     """The figures of a tidied answer that the texts and the question do not have, not even in
     words."""
-    known = {number for _, numbers in _figures(given) for number in numbers}
+    known = {number for _, number in _figures(given)}
     known |= {part for number in known for part in re.split(r"[.:]", number)}
     known = {_no_zeros(number) for number in known} | {str(n) for n in _in_words(given)}
 
@@ -341,8 +363,7 @@ def strange_numbers(text: str, given: str) -> list[str]:
     return list(
         dict.fromkeys(
             written
-            for written, numbers in _figures(_LIST_NUMBER.sub("", _SHOWN_MARK.sub("", text)))
-            for number in numbers
+            for written, number in _figures(_LIST_NUMBER.sub("", _SHOWN_MARK.sub("", text)))
             if not is_known(number) and not all(map(is_known, re.split(r"[.:]", number)))
         )
     )

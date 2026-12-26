@@ -328,6 +328,8 @@ def test_of_equal_posts_the_latest_comes_first() -> None:
         ("**`pip install`**로 깝니다 [1].", "pip install로 깝니다.[1]"),
         ("```python\nif x:\n    go()\n```\n입니다 [1].", "if x:\n    go()\n입니다.[1]"),
         ("```c++\nint a;\n```\n입니다 [1].", "int a;\n입니다.[1]"),
+        ("```npm install```\n그다음 켭니다 [1].", "npm install\n그다음 켭니다.[1]"),
+        ("설치: ```a[1] = 2```\n그다음 켭니다 [1].", "설치: a\\[1] = 2\n그다음 켭니다.[1]"),
         # "20:00" and "(" are no code that a bracket belongs to.
         ("8시(저녁)[1], 주말은 20:00[2]에 닫습니다.", "8시(저녁)[1], 주말은 20:00[2]에 닫습니다."),
         ("8시에 닫습니다 ([1]).", "8시에 닫습니다 ([1])."),
@@ -335,6 +337,12 @@ def test_of_equal_posts_the_latest_comes_first() -> None:
 )
 def test_the_answer_is_tidied(said: str, shown: str) -> None:
     assert tidy(said, 5) == shown
+
+
+def test_a_model_that_turns_in_circles_costs_no_time() -> None:
+    began = time.monotonic()
+    assert tidy("끓입니다 " + "[1]" * 1000, 5) == "끓입니다[1]"
+    assert time.monotonic() - began < 5  # it was 20 s
 
 
 def test_the_only_piece_is_the_source_whatever_its_number() -> None:
@@ -490,6 +498,9 @@ def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
         "색깔에 대한 정보는 자료에 없습니다. 내 글에서 답을 찾지 못했습니다.",
         "제공된 자료만으로는 알 수 없습니다. [1][2]",
         "떡볶이 칼로리 정보를 찾을 수 없습니다.",
+        # With an "if" of the question.
+        "튀는 값이 하나 끼면 어떤 일이 생기는지에 대한 구체적인 내용은 자료에서 찾을 수 없습니다.",
+        "표가 무너지면 무엇이 곤란해지는지 자료에서 직접적으로 언급된 내용은 없습니다.",
         "제공된 자료에는 서울 본사의 주소가 언급되지 않았습니다. [1]",
         "콩이의 생일은 자료에서 찾을 수 없었습니다.",
         "자료에는 관련 정보가 없어 답변할 수 없습니다.",
@@ -497,7 +508,8 @@ def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
         f"{REFUSAL} 다른 글에는 있을 수 있습니다.",
         # What another model may say.
         "죄송합니다. 제공해 주신 자료에는 콩이의 생일이 적혀 있지 않습니다. [1]",
-        "제공하신 자료만 보면 콩이의 생일은 알 수 없습니다. [1]",
+        "제공된 정보가 부족하여 답변할 수 없습니다.",
+        "제공하신 자료에는 콩이의 생일이 나오지 않습니다. [1]",
         "콩이의 생일에 대해 언급된 내용이 없습니다.",
         "콩이의 생일에 관한 정보는 나와 있지 않습니다.",
         "콩이의 생일에 대한 정보는 제공되지 않았습니다.",
@@ -522,13 +534,14 @@ def test_the_words_of_the_question_are_no_words_of_a_post() -> None:
     text = "내 글에는 콩이의 생일이 나와 있지 않습니다. [1]"
     assert refuses(text, f"{question}\n콩이 돌보기", question)
     assert not refuses(text, f"{question}\n내 글에 콩이의 생일은 안 적었다", question)
-    # But they tell of which material it speaks.
+    # But they tell of what it speaks.
     question = "거래처에서 받은 자료에 단가가 있었어?"
     text = "받은 자료에는 단가가 적혀 있지 않았습니다. [1]"
     assert refuses(text) and not refuses(text, f"{question}\n단가는 전화로 물었다", question)
-    question = "자료에 날짜를 안 적으면 어떻게 돼?"
-    text = "자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다. [1]"
-    assert refuses(text) and not refuses(text, f"{question}\n파일마다 날짜를 적는다", question)
+    for place in ("자료", "내 글"):
+        question = f"{place}에 누가 이름을 적었는지 알 수 있어?"
+        text = f"{place}에 누가 이름을 적었는지는 알 수 없습니다. [1]"
+        assert refuses(text) and not refuses(text, f"{question}\n이름은 가렸다", question)
 
 
 @pytest.mark.parametrize(
@@ -560,6 +573,13 @@ def test_the_words_of_the_question_are_no_words_of_a_post() -> None:
         "제공된 글에서 도서관은 월요일에 문을 열지 않습니다. [1]",
         "제공된 글에서 도서관에는 주차장이 없습니다. [1]",
         "주어진 정보가 모자라면 풀 수 없습니다. [1]",
+        "제공된 자료로 보면 주차장은 없습니다. [1]",
+        "제공된 자료로 볼 때 주차장은 없습니다. [1]",
+        # It tells what happens then, or what a post says.
+        "내 글에 태그를 달지 않으면 나중에 찾을 수 없습니다. [1]",
+        "자료에 날짜를 적지 않으면, 언제 것인지 알 수 없습니다. [1]",
+        "비밀번호를 걸면 내 글에서 찾을 수 없습니다. [1]",
+        "자료에 따르면 주차장에 대한 언급은 없습니다.",
         # What the model said to posts like these (2026-12-27).
         "글에 태그를 달지 않으면 나중에 찾을 수 없습니다 [1].",
         "발표 자료에 출처를 적지 않으면 어디서 가져왔는지 알 수 없습니다 [1].",
@@ -579,10 +599,7 @@ def test_an_answer_with_a_no_in_it_is_an_answer(text: str) -> None:
 @pytest.mark.parametrize(
     ("text", "given"),
     [
-        (
-            "자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다 [1].",
-            "자료에 날짜를 적어야 언제 것인지 안다",
-        ),
+        ("자료에 적은 날짜는 알 수 없습니다 [1].", "자료에 적은 날짜가 지워졌다"),
         ("평가 자료에는 점수가 적혀 있지 않습니다 [1].", "점수가 없는 평가 자료를 받았다"),
         ("제 글에는 가격이 나와 있지 않습니다 [1].", "내 글에 가격을 적지 않는다"),
         ("제 글에서는 가격을 찾을 수 없습니다 [1].", "가격이 없으니 찾을 수 없다"),
@@ -607,8 +624,17 @@ def test_what_a_post_says_is_an_answer(text: str, given: str) -> None:
         ("36,000원입니다.", "모두 3만 5천 원이다", ["36,000"]),
         ("1억 2,000만 원, 3천6백만 원입니다.", "보증금 1억 2천만 원, 연봉 3,600만원", []),
         ("1억 3천만 원, 12,000원입니다.", "보증금 1억 2천만 원", ["1억 3천만", "12,000"]),
+        ("1억 5천만 원, 2천만 원입니다.", "전세 1억 5천, 보증금 2천 만원", []),
+        ("35,000원, 2만 5백 명, 1만 5백 원입니다.", "3만 5000원, 20,500명, 1만 500원", []),
+        ("35,000원입니다.", "3만 5,000원", []),
+        ("15,000보, 3만 원, 10명, 1만 명, 2024년입니다.", "1만 5000보. 3만 10명. 1만 2024년", []),
+        ("2만큼 늘리고 500 백엔드 오류를 봅니다.", "2씩 늘린다. 백엔드 오류 500", []),
+        ("1만큼 늘립니다.", "2씩 늘린다", ["1"]),
+        ("1억에서 2억입니다.", "1억 2억 하는 동네", []),
+        ("3억, 8천입니다.", "1억 2억 하는 동네, 3천 5천 하는 커피", ["3억", "8천"]),
         ("10,000원, 100명, 3시 30분입니다.", "만 원씩 백 명이 냈고, 세 시 반까지 했다", []),
         ("1만 원, 30개입니다.", "5만 원과 2 만 원. 다시 반장이 됐다", ["1만", "30"]),
+        ("1만 원, 30개입니다.", "2천 만 원과 몇 만 원. 다시 반 컵, 2시 반복", ["1만", "30"]),
         ("8:30에 만납니다.", "아침 8시 30분", []),
         ("2숟가락, 30개입니다.", "고추장 두 숟가락, 보물 서른 개", []),
         ("2배, 3알, 5병, 2큰술입니다.", "두배로 하고 세알, 다섯병, 두큰술", []),
@@ -725,17 +751,15 @@ def test_a_question_that_shares_no_letter_with_the_posts(ai: FakeAI, writer: Wri
     assert len(ai.asked) == 1  # nothing was found, so there was nothing to read
 
 
-@pytest.mark.parametrize(
-    "said", ["자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다", "좌표는 [1, 2]"]
-)
+@pytest.mark.parametrize("said", ["평가 자료에는 점수가 적혀 있지 않습니다", "좌표는 [1, 2]"])
 def test_the_pieces_tell_what_the_model_means(ai: FakeAI, writer: Writer, said: str) -> None:
     """Words and brackets that a post has are no refusal and no numbers of pieces, not even for
     the moment in which they are written."""
-    dates = Post("p-1", "1", "", ((0, "자료에 날짜를 적어야 언제 것인지 안다."),))
+    scores = Post("p-1", "1", "", ((0, "점수가 없는 평가 자료를 받았다."),))
     places = Post("p-2", "1", "", ((0, "좌표는 [1, 2]라고 적는다."),))
     goes_on = threading.Event()
     ai.say = lambda messages: [said, goes_on, " [1]."]
-    answer = ask(writer, "자료에 날짜와 좌표를 어떻게 적어?", dates, places)
+    answer = ask(writer, "점수와 좌표를 어떻게 적어?", scores, places)
     assert len(answer.view()["sources"]) == 2
     until(lambda: answer.view()["text"])
     assert answer.view()["text"] == said
