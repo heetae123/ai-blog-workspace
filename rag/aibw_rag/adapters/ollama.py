@@ -26,6 +26,8 @@ from ..core.errors import ConfigError, DataError
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 _CONNECT_S = 3.0
+# Never through a proxy that the environment names: the server is on this computer.
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class NotRunning(DataError):
@@ -197,16 +199,17 @@ class OllamaClient:
         }
         return Reply(self.base_url, payload, self.timeout_s if limit_s is None else limit_s)
 
-    def installed(self) -> list[str]:
+    def installed(self, within_s: float | None = None) -> list[str]:
         """The names of the models on this computer, such as ``gemma3:4b``."""
-        return self._names("/api/tags")
+        return self._names("/api/tags", within_s)
 
-    def loaded(self) -> list[str]:
+    def loaded(self, within_s: float | None = None) -> list[str]:
         """The names of the models in memory now."""
-        return self._names("/api/ps")
+        return self._names("/api/ps", within_s)
 
-    def _names(self, path: str) -> list[str]:
-        models = self._send(urllib.request.Request(self.base_url + path), path).get("models")  # noqa: S310
+    def _names(self, path: str, within_s: float | None) -> list[str]:
+        request = urllib.request.Request(self.base_url + path)  # noqa: S310
+        models = self._send(request, path, within_s).get("models")
         if not isinstance(models, list):
             raise DataError(f"ollama {path} returned an unexpected body")
         return [str(m["name"]) for m in models if isinstance(m, dict) and "name" in m]
@@ -220,9 +223,12 @@ class OllamaClient:
         )
         return self._send(request, path)
 
-    def _send(self, request: urllib.request.Request, path: str) -> dict[str, Any]:
+    def _send(
+        self, request: urllib.request.Request, path: str, within_s: float | None = None
+    ) -> dict[str, Any]:
+        limit = self.timeout_s if within_s is None else within_s
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_s) as response:  # noqa: S310
+            with _DIRECT.open(request, timeout=limit) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]

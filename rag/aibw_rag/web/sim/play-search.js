@@ -38,7 +38,9 @@ export async function create({ stage, refresh, options, view: answered, restart 
   return {
     length: scene.length,
     start: answered ? STEP.words : 0, // the texts are read already: a new question begins here
-    end: view.query ? host.end ?? null : { text: SEARCH.write, run: () => tools.querySelector("input").focus() },
+    // The question may be another one than that with which the page was opened.
+    end: view.query ? host.end && { text: host.end.text, run: () => host.end.run(view.query) }
+      : { text: SEARCH.write, run: () => tools.querySelector("input").focus() },
     tools,
     describe: (step) => story.describe(step),
     extra: (step) => story.extra(step),

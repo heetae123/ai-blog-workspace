@@ -4,8 +4,9 @@
 2. The model reads them and answers, or says that they do not hold the answer.
 3. Then it names other words for what was asked, and both steps are done once more with these: the
    search only knows letters, so "이상치" does not lead to a text that says "튀는 값".
-4. What it wrote is looked over: numbers of pieces that do not exist are taken out, and figures
-   that stand in none of the pieces are pointed at.
+4. What it wrote is looked over: the numbers of pieces are told from brackets that belong to the
+   text, and figures that stand in none of the pieces are pointed at. (Whether a figure is there,
+   not whether it is used rightly; and a small one is easily there by chance.)
 
 Without a model (not installed, switched off, too slow) the best sentence is quoted as it is.
 """
@@ -18,7 +19,7 @@ import threading
 import unicodedata
 import uuid
 from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from time import monotonic
 from typing import Any
 
@@ -32,9 +33,10 @@ MODELS = ("gemma4:e4b-it-qat", "gemma4:e2b-it-qat")
 LIMIT_S = 180.0  # for one answer with everything that belongs to it
 PIECES = 5
 _KEEP_ALIVE = "10m"  # how long the model stays in memory after the last question
+_WAKE_S = 2.0  # for each of the two questions to the server while somebody waits for the page
 # The same for every request: other ones would make the server load the model again.
 _OPTIONS = {"temperature": 0, "seed": 0, "num_ctx": 8192}
-_MOST_WAITING = 4
+_MOST_WAITING = 4  # of one person
 _LOOK_ROUND_S = 60.0
 
 REFUSAL = "내 글에서 답을 찾지 못했습니다."
@@ -60,43 +62,37 @@ _log = logging.getLogger(__name__)
 
 # -- what the model reads and writes ---------------------------------------------------------------
 
-_MARK = re.compile(r"[\[【]\s*(?:자료\s*)?(\d+(?:\s*[,、·]\s*(?:자료\s*)?\d+)*)\s*번?\s*[\]】]")
-_HALF_A_MARK = re.compile(r"\s*[\[【][^\]】]*$")
-_MARKS_BEFORE_THE_END = re.compile(r"[ \t]*((?:\[\d+\])+)[ \t]*([.!?。]+)")
-_NOTHING_THERE = re.compile(
-    r"(?:정보|내용|자료|기록|언급)(?:은|는|이|가|도)?\s*(?:전혀 |따로 )?없"
-    r"|(?:자료|글|내용|정보|답)[^.\n]*"
-    r"(?:찾을 수 없|찾지 못|나와 있지 않|적혀 있지 않|(?:언급|포함)되(?:어 있)?지 않)"
+_A_MARK = r"[\[【]\s*(?:자료\s*)?\d+(?:\s*[,、·]\s*(?:자료\s*)?\d+)*\s*번?\s*[\]】]"
+_MARK = re.compile(_A_MARK)
+# One or more of them where the number of a piece can stand. Brackets that hang on a word are
+# what a post says: "items[0]", "[1]처럼 적는다", "[10, 20]의 합".
+_MARKS = re.compile(
+    rf"[ \t]*(?<![A-Za-z0-9_\]])(?>({_A_MARK}(?:[ \t]*{_A_MARK})*))(?![^\W_])"
+    r"(?:[ \t]*([.!?。]+))?"
 )
-_BETWEEN_SENTENCES = re.compile(r"(?<=[.!?。])\s+|\n")
-_SENTENCE = re.compile(r".*[.!?。](?:\[\d+\])*", re.DOTALL)
-_UNITS = {"": 1, "백": 100, "천": 1000, "만": 10_000, "억": 100_000_000}
-_NUMBER = r"\d+(?:[.,:]\d+)*"
-_FIGURE = re.compile(rf"{_NUMBER}(?:\s?[백천만억](?:\s?\d+\s?[백천만])*)?")
-# How a text may write a number that the answer writes with digits.
-_IN_WORDS = {
-    "1": "한 하나 첫 하루",
-    "2": "두 둘 이틀",
-    "3": "세 셋 석 사흘",
-    "4": "네 넷 넉 나흘",
-    "5": "다섯 닷새",
-    "6": "여섯 엿새",
-    "7": "일곱 이레",
-    "8": "여덟 여드레",
-    "9": "아홉 아흐레",
-    "10": "열 열흘",
-    "20": "스무 스물",
-    "30": "서른",
-    "40": "마흔",
-    "50": "쉰",
-}
+_HALF_A_MARK = re.compile(r"\s*[\[【][^\]】]{0,24}$")
+_SENTENCES = re.compile(r"[^\n]+?(?:[.!?。]+(?:\[\d+\])*(?=\s|$)|$)", re.MULTILINE)
+_SENTENCE = re.compile(r".*[.!?。](?:[ \t]*\[\d+\])*", re.DOTALL)
+# A sentence that ends with saying that something is not there; "발표 자료가 없어서 미뤘습니다"
+# goes on. Whether it means the posts is another question.
+_NOT_THERE = re.compile(
+    r"(?:(?:정보|내용|자료|기록|언급|설명)(?:은|는|이|가|도)?\s*(?:전혀 |따로 )?없"
+    r"|(?<![가-힣])(?:자료|글)에(?:는|도)?\s*없"
+    r"|(?:찾을|알) 수 없|찾지 못|(?:나와|적혀) 있지 않|(?:언급|포함)되(?:어 있)?지 않)"
+    r"(?:습니다|다|음|어요|아요|네요|합니다|했습니다|했다|했어요)?\W*$"
+)
+_IN_THE_POSTS = re.compile(r"(?<![가-힣])(?:자료|글)(?:에|만으로)(?!\s*(?:따르면|의하면))")
+_KNOWLEDGE = re.compile(r"(?<![가-힣])(?:정보|내용|자료|기록|언급|설명|답)")
+
+
+def _headline(piece: Chunk, titles: Mapping[str, str]) -> str:
+    return " > ".join(dict.fromkeys([titles[piece.source_path], *piece.heading_path]))
 
 
 def _prompt(question: str, pieces: Sequence[Chunk], titles: Mapping[str, str]) -> str:
     lines = ["[자료]"]
     for n, piece in enumerate(pieces, 1):
-        path = dict.fromkeys([titles[piece.source_path], *piece.heading_path])
-        lines += [f"[{n}] {' > '.join(path)}", piece.text, ""]
+        lines += [f"[{n}] {_headline(piece, titles)}", piece.text, ""]
     return "\n".join([*lines, "[질문]", question])
 
 
@@ -110,30 +106,88 @@ def refuses(text: str) -> bool:
     to one half of a question that says so about the other half is an answer."""
     if _plain(text).startswith(_plain(REFUSAL)):
         return True
-    sentences = [s for s in _BETWEEN_SENTENCES.split(_MARK.sub("", text)) if _plain(s)]
-    return bool(sentences) and all(
-        _plain(REFUSAL) in _plain(sentence) or _NOTHING_THERE.search(sentence)
-        for sentence in sentences
+    sentences = [s for s in _SENTENCES.findall(tidy(text, PIECES)) if _plain(s)]
+    return bool(sentences) and all(map(_is_refusal, sentences))
+
+
+def _is_refusal(sentence: str) -> bool:
+    """In doubt it is an answer: "계약서에 환불에 대한 내용이 없습니다.[1]" is what a post says."""
+    if _plain(REFUSAL) in _plain(sentence):
+        return True
+    bare = _MARK.sub("", sentence)
+    return _NOT_THERE.search(bare) is not None and (
+        _IN_THE_POSTS.search(bare) is not None
+        or (bare == sentence and _KNOWLEDGE.search(bare) is not None)
     )
 
 
 def tidy(text: str, n: int, *, done: bool = True) -> str:
     """The answer as it is shown: ``[1][2]`` after the sentence for the pieces it comes from (of
-    the ``n`` there are), and no signs of markup. Before it is ``done``, without a mark that is
-    only half written."""
+    the ``n`` there are), and no signs of markup. Brackets like these that belong to the text are
+    written ``\\[1]``. Before it is ``done``, without a mark that is only half written."""
 
     def marks(found: re.Match[str]) -> str:
         numbers = dict.fromkeys(int(number) for number in re.findall(r"\d+", found[1]))
-        return "".join(f"[{number}]" for number in numbers if 1 <= number <= n)
+        if not all(1 <= number <= n for number in numbers):
+            return found[0]
+        return (found[2] or "") + "".join(f"\x00{number}]" for number in numbers)
 
-    text = _MARK.sub(marks, text if done else _HALF_A_MARK.sub("", text))
-    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = _MARKS_BEFORE_THE_END.sub(r"\2\1", text)
-    return re.sub(r"[ \t]+(?=\[\d+\])", "", text).strip()
+    text = (text if done else _HALF_A_MARK.sub("", text)).replace("\x00", "")
+    text = _MARKS.sub(marks, re.sub(r"\*\*(.+?)\*\*", r"\1", text))
+    return re.sub(r"\[(?=\d\])", r"\\[", text).replace("\x00", "[").strip()
+
+
+_SHOWN_MARK = re.compile(r"(?<!\\)\[(\d)\]")
 
 
 def cited(text: str) -> set[int]:
-    return {int(number) for number in re.findall(r"\[(\d+)\]", text)}
+    """The numbers of the pieces that a tidied answer names."""
+    return {int(number) for number in _SHOWN_MARK.findall(text)}
+
+
+# -- the figures of an answer ----------------------------------------------------------------------
+
+_UNITS = {"": 1, "백": 100, "천": 1000, "만": 10_000, "억": 100_000_000}
+_NUMBER = r"\d+(?:[.,:]\d+)*"
+_FIGURE = re.compile(rf"{_NUMBER}(?:\s?[백천만억](?:\s?\d+\s?[백천만])*)?")
+_LIST_NUMBER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
+# A text may write in words what the answer writes with digits: "세 장", "열두 시", "사흘".
+_ONES = {
+    **dict(zip("하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉".split(), range(1, 10), strict=True)),
+    **{"한": 1, "첫": 1, "두": 2, "세": 3, "석": 3, "네": 4, "넉": 4},
+}
+_TENS = dict(
+    zip("열 스물 서른 마흔 쉰 예순 일흔 여든 아흔".split(), range(10, 100, 10), strict=True)
+)
+_DAYS = {"하루": 1, "이틀": 2, "사흘": 3, "나흘": 4, "닷새": 5, "엿새": 6, "열흘": 10, "보름": 15}
+_IN_WORDS: dict[str, tuple[int, ...]] = {
+    **{word: (n,) for word, n in {**_ONES, **_TENS, **_DAYS, "스무": 20, "일주일": 1}.items()},
+    **{ten + one: (t + o,) for ten, t in _TENS.items() for one, o in _ONES.items()},
+    **{"한두": (1, 2), "두세": (2, 3), "서너": (3, 4)},
+}
+# As a word of its own, or with what is counted ("세번"); some also with an ending ("하루에").
+# Not every "세": "주세요", "세계", "네모" and "열이 난다" are no numbers.
+_WORD = re.compile(
+    r"(?<![가-힣])(?:"
+    rf"({'|'.join(sorted(_IN_WORDS, key=len, reverse=True))})"
+    r"(?=\s|$|번|개|명|장|권|시|달|주|잔|컵|살|마리|줄|가지|곳|군데|째|씩)"
+    rf"|({'|'.join([*list(_ONES)[:9], *_DAYS, '일주일'])})"
+    r"(?=[^가-힣]|이|은|는|을|를|의|도|만|과|와|에|로|간|쯤|마다))"
+)
+_DIGITS = "일이삼사오육칠팔구"
+# "십오 분", "삼십분", "오 분"; but "구분" and "사회" are no numbers.
+_SINO = re.compile(
+    rf"(?<![가-힣])(?:([{_DIGITS}]?)십([{_DIGITS}]?)\s?|([{_DIGITS}])\s)"
+    r"(?=분|초|년|개월|주|일|월|시간|층|원|번|회|명|대|도|점|학년|인분|킬로|미터|센티|그램|퍼센트)"
+)
+
+
+def _in_words(text: str) -> set[int]:
+    numbers = {n for a, b in _WORD.findall(text) for n in _IN_WORDS[a or b]}
+    for tens, ones, alone in _SINO.findall(text):
+        n = _DIGITS.find(ones or alone) + 1 if ones or alone else 0
+        numbers.add(n if alone else 10 * (_DIGITS.find(tens) + 1 if tens else 1) + n)
+    return numbers
 
 
 def _figures(text: str) -> list[tuple[str, list[str]]]:
@@ -153,21 +207,28 @@ def _figures(text: str) -> list[tuple[str, list[str]]]:
 
 
 def strange_numbers(text: str, given: str) -> list[str]:
-    """The figures of the answer that nothing the model was given has, not even in words."""
+    """The figures of a tidied answer that the texts and the question do not have, not even in
+    words."""
     known = {number for _, numbers in _figures(given) for number in numbers}
     known |= {part for number in known for part in re.split(r"[.:]", number)}
+    known = {_no_zeros(number) for number in known} | {str(n) for n in _in_words(given)}
 
     def is_known(number: str) -> bool:
-        return number in known or any(word in given for word in _IN_WORDS.get(number, "").split())
+        return _no_zeros(number) in known
 
     return list(
         dict.fromkeys(
             written
-            for written, numbers in _figures(_MARK.sub("", text))
+            for written, numbers in _figures(_LIST_NUMBER.sub("", _SHOWN_MARK.sub("", text)))
             for number in numbers
             if not is_known(number) and not all(map(is_known, re.split(r"[.:]", number)))
         )
     )
+
+
+def _no_zeros(number: str) -> str:
+    """The 5 of "2026-01-05"."""
+    return re.sub(r"^0+(?=\d)", "", number)
 
 
 # -- one answer ------------------------------------------------------------------------------------
@@ -185,15 +246,25 @@ class Answer:
     """One question and what is known about its answer so far. The writer fills it in while others
     read it with :meth:`view`."""
 
-    def __init__(self, question: str, session: Session | None, titles: Mapping[str, str]) -> None:
+    def __init__(
+        self,
+        question: str,
+        session: Session | None,
+        titles: Mapping[str, str],
+        who: str = "",
+        headings: Mapping[str, Collection[str]] | None = None,
+    ) -> None:
         self.id = str(uuid.uuid4())
         self.question = question
         self.session = session
         self.titles = titles
+        self.headings = headings or {}  # the lines of each post that are one
+        self.who = who
         self.given_up = False
         self.began = monotonic()
+        self.pieces: Sequence[Chunk] = ()
         self._lock = threading.Lock()
-        self._pieces: Sequence[Chunk] = ()
+        self._sources: Sequence[dict[str, Any]] = ()
         self._now: dict[str, Any] = {
             "state": "WAITING",  # WAKING, READING, WRITING, SEARCHING, DONE
             "result": None,  # ANSWERED, NOT_IN_POSTS, QUOTED
@@ -201,32 +272,40 @@ class Answer:
             "trouble": None,  # AI_OFF, AI_NO_MODEL, AI_FAILED, AI_TOO_SLOW
             "missing_words": [],
             "unsupported_numbers": [],
+            "other_words": False,  # the sources were found with words that the model thought of
             "model": None,
             "seconds": None,
         }
 
     def change(self, pieces: Sequence[Chunk] | None = None, **now: Any) -> None:
+        sources = None if pieces is None else [self._source(piece) for piece in pieces]
         with self._lock:
             self._now.update(now)
-            if pieces is not None:
-                self._pieces = pieces
+            if pieces is not None and sources is not None:
+                self.pieces, self._sources = pieces, sources
+
+    def finish(self, **last: Any) -> None:
+        self.change(state="DONE", seconds=round(monotonic() - self.began, 1), **last)
+
+    def let_go(self) -> None:
+        """Of the posts as they were when it was asked. It is kept for much longer than it takes
+        to write it, and each time a post is changed there is another whole search."""
+        self.session, self.titles, self.headings = None, {}, {}
 
     @property
-    def pieces(self) -> Sequence[Chunk]:
-        return self._pieces
+    def is_done(self) -> bool:
+        with self._lock:
+            return bool(self._now["state"] == "DONE")
 
     def view(self) -> dict[str, Any]:
         with self._lock:
-            now, pieces = dict(self._now), self._pieces
+            now, sources = dict(self._now), self._sources
         numbers = cited(now["text"]) if now["state"] == "DONE" else set()
-        if now["result"] == "QUOTED":
-            numbers = {now.pop("quoted")}
-        now.pop("quoted", None)
-        sources = [
-            {**self._source(piece), "n": n, "cited": n in numbers}
-            for n, piece in enumerate(pieces, 1)
-        ]
-        return {"id": self.id, "question": self.question, **now, "sources": sources}
+        quoted = now.pop("quoted", None)
+        if quoted is not None:
+            numbers = {quoted}
+        shown = [{**source, "n": n, "cited": n in numbers} for n, source in enumerate(sources, 1)]
+        return {"id": self.id, "question": self.question, **now, "sources": shown}
 
     def _source(self, piece: Chunk) -> dict[str, Any]:
         title = self.titles[piece.source_path]
@@ -235,11 +314,13 @@ class Answer:
         # The headings over the piece are shown over it already.
         while len(lines) > 1 and (not lines[0].strip() or lines[0].strip() in (title, *path)):
             lines.pop(0)
+        headings = self.headings.get(piece.source_path, ())
         return {
             "post_id": piece.source_path,
             "title": title,
             "section": " › ".join(path),
             "text": "\n".join(lines),
+            "headings": [line for line in lines if line in headings],
         }
 
 
@@ -265,6 +346,7 @@ class Writer:
         self._change = threading.Condition()
         self._writing: Answer | None = None
         self._loading = False
+        self._no_load_before = 0.0
         self._reply: Reply | None = None
         threading.Thread(target=self._run, name="writer", daemon=True).start()
 
@@ -275,20 +357,26 @@ class Writer:
         """The one to install when there is none."""
         return self._models[0]
 
-    def ask(self, session: Session | None, titles: Mapping[str, str], question: str) -> Answer:
-        """The answer, to be read while it is written. The pieces found are in it already."""
-        answer = Answer(question, session, titles)
+    def ask(
+        self,
+        session: Session | None,
+        titles: Mapping[str, str],
+        question: str,
+        who: str = "",
+        headings: Mapping[str, Collection[str]] | None = None,
+    ) -> Answer:
+        """The answer, to be read while it is written. The pieces found are in it already. Who
+        asks too much loses the oldest of the own questions, never one of somebody else."""
+        answer = Answer(question, session, titles, who, headings)
         answer.change(look(session, question))
-        dropped = None
         with self._change:
             if self._loading:
                 answer.change(state="WAKING")
             self._waiting.append(answer)
-            if sum(one is not None for one in self._waiting) > _MOST_WAITING:
-                dropped = next(one for one in self._waiting if one is not None)
+            own = [one for one in self._waiting if one is not None and one.who == who]
             self._change.notify()
-        if dropped is not None:
-            self.give_up(dropped)
+        if len(own) > _MOST_WAITING:
+            self.give_up(own[0])
         return answer
 
     def give_up(self, answer: Answer) -> None:
@@ -297,6 +385,7 @@ class Writer:
             answer.given_up = True
             if answer in self._waiting:
                 self._waiting.remove(answer)
+                answer.let_go()
             elif answer is self._writing and self._reply is not None:
                 self._reply.stop()
 
@@ -304,15 +393,16 @@ class Writer:
         """Have the model loaded for a question that is about to come. Returns how it is now:
         READY, WAKING, OFF (no server) or NO_MODEL."""
         try:
-            model = self._model()
-            if model in self._ai.loaded():
+            model = self._model(_WAKE_S)
+            if model in self._ai.loaded(_WAKE_S):
                 return "READY"
         except NoModel:
             return "NO_MODEL"
         except Exception:
             return "OFF"
         with self._change:
-            if None not in self._waiting and self._writing is None:
+            busy = self._loading or self._writing is not None or None in self._waiting
+            if not busy and monotonic() >= self._no_load_before:
                 self._waiting.append(None)
                 self._change.notify()
         return "WAKING"
@@ -339,35 +429,42 @@ class Writer:
                 self._writing = self._reply = None
                 self._loading = False
 
-    def _model(self) -> str:
-        installed = self._ai.installed()
+    def _model(self, within_s: float | None = None) -> str:
+        installed = self._ai.installed(within_s)
         for model in self._models:
             if model in installed:
                 return model
         raise NoModel("none of the models is installed")
 
     def _load(self) -> None:
+        # The page looks every few seconds how far it is. A model that this computer cannot load
+        # must not be tried as often.
+        self._no_load_before = monotonic() + _LOOK_ROUND_S
         options = {**_OPTIONS, "num_predict": 1}
         reply = self._ai.write(
             self._model(), [], options=options, keep_alive=_KEEP_ALIVE, limit_s=self._limit_s
         )
         for _ in reply:
             pass
+        self._no_load_before = 0.0
 
     def _write(self, answer: Answer) -> None:
         try:
-            self._answer(answer)
+            answer.finish(**self._answer(answer))
         except Stopped:
-            return  # nobody reads it
+            pass  # nobody reads it
         except Exception as exc:
             trouble = _TROUBLES.get(type(exc), "AI_FAILED")
             if trouble == "AI_FAILED":
                 _log.warning("writer: %s", type(exc).__name__)
-            answer.change(trouble=trouble)
-            self._quote(answer)
-        answer.change(state="DONE", seconds=round(monotonic() - answer.began, 1))
+            answer.finish(trouble=trouble, **self._quote(answer))
+        finally:
+            if not answer.is_done:
+                answer.given_up = True  # it will not come: whoever waits can ask again
+            answer.let_go()
 
-    def _answer(self, answer: Answer) -> None:
+    def _answer(self, answer: Answer) -> dict[str, Any]:
+        """What is left to be told when the model has written it."""
         model = self._model()
         answer.change(model=model)
         found = pieces = answer.pieces
@@ -377,20 +474,22 @@ class Writer:
             words = " ".join(self._say(answer, model, _OTHER_WORDS, answer.question, 80).split())
             pieces = look(answer.session, f"{answer.question} {words}")
             if {p.chunk_id for p in pieces} != {p.chunk_id for p in found}:
-                text = self._read(answer, model, pieces)
+                text = self._read(answer, model, pieces, other_words=True)
         if refuses(text):
-            answer.change(found, result="NOT_IN_POSTS", text="", **self._missing(answer))
-            return
+            nothing = {"result": "NOT_IN_POSTS", "text": "", "missing_words": self._missing(answer)}
+            return {**nothing, "pieces": found, "other_words": False}
         text = tidy(text, len(pieces))
-        given = _prompt(answer.question, pieces, answer.titles)
-        answer.change(
-            result="ANSWERED", text=text, unsupported_numbers=strange_numbers(text, given)
-        )
+        # Without the numbers that the prompt gives the pieces: they are in no post.
+        texts = [t for p in pieces for t in (_headline(p, answer.titles), p.text)]
+        strange = strange_numbers(text, "\n".join([answer.question, *texts]))
+        return {"result": "ANSWERED", "text": text, "unsupported_numbers": strange}
 
-    def _read(self, answer: Answer, model: str, pieces: Sequence[Chunk]) -> str:
+    def _read(
+        self, answer: Answer, model: str, pieces: Sequence[Chunk], *, other_words: bool = False
+    ) -> str:
         """Let the model answer from these pieces; the answer grows while it writes."""
-        awake = model in self._ai.loaded()
-        answer.change(pieces, state="READING" if awake else "WAKING", text="")
+        state = "READING" if model in self._ai.loaded() else "WAKING"
+        answer.change(pieces, state=state, text="", other_words=other_words)
 
         def show(text: str) -> None:
             shown = tidy(text, len(pieces), done=False)
@@ -433,26 +532,25 @@ class Writer:
         whole = _SENTENCE.match(text) if reply.cut_short else None
         return whole[0] if whole else text
 
-    def _quote(self, answer: Answer) -> None:
+    def _quote(self, answer: Answer) -> dict[str, Any]:
         """The best sentence as it is written, without the model."""
-        answer.change(text="", unsupported_numbers=[])
         shown = self._quoted(answer)
         if shown is None or shown["abstained"]:
-            words = shown["missing_words"] if shown else []
-            answer.change(result="NOT_IN_POSTS", missing_words=words)
-            return
-        answer.change(
-            look(answer.session, answer.question),
-            result="QUOTED",
-            text=shown["text"],
-            quoted=shown["from"],
-            missing_words=shown["missing_words"],
-        )
+            missing = shown["missing_words"] if shown else []
+            return {"result": "NOT_IN_POSTS", "text": "", "missing_words": missing}
+        return {
+            "result": "QUOTED",
+            "text": shown["text"],
+            "quoted": shown["from"],
+            "missing_words": shown["missing_words"],
+            "pieces": look(answer.session, answer.question),
+            "other_words": False,
+        }
 
-    def _missing(self, answer: Answer) -> dict[str, Any]:
+    def _missing(self, answer: Answer) -> list[str]:
         """The words of the question that no post has."""
         shown = self._quoted(answer)
-        return {"missing_words": shown["missing_words"] if shown else []}
+        return shown["missing_words"] if shown else []
 
     @staticmethod
     def _quoted(answer: Answer) -> dict[str, Any] | None:

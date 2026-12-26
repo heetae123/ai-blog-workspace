@@ -124,6 +124,11 @@ class Library:
         """What to call the posts, by id."""
         return {id: kept.title for id, kept in self._kept.items()}
 
+    @property
+    def headings(self) -> dict[str, frozenset[str]]:
+        """The lines of the posts that are headings, by id."""
+        return {id: kept.headings for id, kept in self._kept.items()}
+
     def __len__(self) -> int:
         return len(self._kept)
 
@@ -132,7 +137,7 @@ class Library:
         """The posts, ready to be asked. None when there is nothing in them."""
         if self._built != self._listed:
             posts = [self._kept[id] for id, _ in self._listed if id in self._kept]
-            headings = {id: kept.headings for id, kept in self._kept.items()}
-            self._session = _session([piece for kept in posts for piece in kept.pieces], headings)
+            pieces = [piece for kept in posts for piece in kept.pieces]
+            self._session = _session(pieces, self.headings)
             self._built = self._listed
         return self._session

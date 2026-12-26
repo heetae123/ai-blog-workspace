@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import socket
 import threading
 import time
+import urllib.request
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,8 +28,10 @@ from aibw_rag.core.config import load_experiment
 from aibw_rag.core.errors import DataError
 from aibw_rag.pipeline import build_plan
 from aibw_rag.stages.parse import parse_blocks
+from aibw_rag.workspace import __main__ as start
 from aibw_rag.workspace import answers as answering
 from aibw_rag.workspace import library as shelf
+from aibw_rag.workspace import service
 from aibw_rag.workspace.answers import MODELS, REFUSAL, Writer, refuses, strange_numbers, tidy
 from aibw_rag.workspace.library import Library, Post
 from aibw_rag.workspace.service import Shelves, create_app
@@ -50,6 +54,7 @@ class FakeAI:
         self.say: Callable[[list[dict[str, str]]], list[Any]] = lambda messages: ["네. [1]"]
         self.asked: list[dict[str, Any]] = []
         self.status = 200
+        self.problem = "model crashed"
         self.ending = {"done": True, "done_reason": "stop"}
         self.left_alone = threading.Event()  # somebody hung up in the middle of a reply
         self.at_once = 0
@@ -67,7 +72,7 @@ class FakeAI:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 fake.asked.append(body)
                 if fake.status != 200:
-                    self._whole(fake.status, {"error": "model crashed"})
+                    self._whole(fake.status, {"error": fake.problem})
                     return
                 fake.at_once += 1
                 fake.most_at_once = max(fake.most_at_once, fake.at_once)
@@ -108,7 +113,7 @@ class FakeAI:
                 self.wfile.flush()
 
             def _whole(self, status: int, one: dict[str, Any]) -> None:
-                payload = json.dumps(one).encode()
+                payload = json.dumps(one, ensure_ascii=False).encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
@@ -207,7 +212,7 @@ def filled(*posts: Post) -> Library:
 
 def ask(writer: Writer, question: str, *posts: Post) -> answering.Answer:
     library = filled(*(posts or ALL))
-    return writer.ask(library.session, library.titles, question)
+    return writer.ask(library.session, library.titles, question, headings=library.headings)
 
 
 # -- the library -----------------------------------------------------------------------------------
@@ -307,7 +312,7 @@ def test_of_equal_posts_the_latest_comes_first() -> None:
         ("둘 다입니다 [1, 2].", "둘 다입니다.[1][2]"),
         ("둘 다입니다. [자료 1, 자료 2]", "둘 다입니다.[1][2]"),
         ("둘 다입니다【2】", "둘 다입니다[2]"),
-        ("없는 번호 [7]. 같은 번호 [1, 1]", "없는 번호 . 같은 번호[1]"),
+        ("같은 번호 [1, 1]", "같은 번호[1]"),
         ("**중요한 것**은 물입니다 [1].", "중요한 것은 물입니다.[1]"),
         ("`__init__.py`를 만듭니다 [1].", "`__init__.py`를 만듭니다.[1]"),
         ("첫 줄 [1].\n둘째 줄 [2].", "첫 줄.[1]\n둘째 줄.[2]"),
@@ -317,9 +322,30 @@ def test_the_answer_is_tidied(said: str, shown: str) -> None:
     assert tidy(said, 5) == shown
 
 
+@pytest.mark.parametrize(
+    ("said", "shown", "sources"),
+    [
+        ("`items[0]`으로 첫 값을 읽습니다 [1].", "`items\\[0]`으로 첫 값을 읽습니다.[1]", {1}),
+        ("arr[1][2]를 씁니다 [1][2].", "arr\\[1]\\[2]를 씁니다.[1][2]", {1, 2}),
+        ("값은 arr[1].", "값은 arr\\[1].", set()),
+        ("배열은 [10, 20]처럼 적습니다 [2].", "배열은 [10, 20]처럼 적습니다.[2]", {2}),
+        ("번호를 [1]처럼 적습니다. [3]", "번호를 \\[1]처럼 적습니다.[3]", {3}),
+        ("[3]에서 말한 대로 합니다 [2].", "\\[3]에서 말한 대로 합니다.[2]", {2}),
+        ("없는 번호 [7]. 있는 번호 [1].", "없는 번호 \\[7]. 있는 번호.[1]", {1}),
+        ("[메모] 물을 줍니다 [1].", "[메모] 물을 줍니다.[1]", {1}),
+    ],
+)
+def test_brackets_of_the_text_stay_and_are_no_sources(
+    said: str, shown: str, sources: set[int]
+) -> None:
+    text = tidy(said, 5)
+    assert (text, answering.cited(text)) == (shown, sources)
+
+
 def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
     assert tidy("떡은 10분 담급니다 [1", 5, done=False) == "떡은 10분 담급니다"
     assert tidy("떡은 10분 담급니다 [", 5, done=False) == "떡은 10분 담급니다"
+    assert tidy("떡은 10분 담급니다 [1][", 5, done=False) == "떡은 10분 담급니다[1]"
 
 
 @pytest.mark.parametrize(
@@ -334,6 +360,8 @@ def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
         "제 글에서 우리 집 고양이 이름에 대한 정보는 없습니다 [1].",
         "제공된 자료에는 그 크기에 대한 정보가 없습니다. 내 글에서 답을 찾지 못했습니다.",
         "부족한 이유에 대한 자료는 없습니다.",
+        "색깔에 대한 정보는 자료에 없습니다. 내 글에서 답을 찾지 못했습니다.",
+        "제공된 자료만으로는 알 수 없습니다. [1][2]",
     ],
 )
 def test_a_refusal_is_known_in_other_words_too(text: str) -> None:
@@ -348,6 +376,20 @@ def test_a_refusal_is_known_in_other_words_too(text: str) -> None:
         "연결이 끊기면 글을 저장할 수 없습니다 [2].",
         "원인을 찾지 못해서 다시 시작했습니다 [1].",
         "8시에 닫습니다 [1]. 주차장에 대한 내용은 자료에 나와 있지 않습니다.",  # half an answer
+        # Something is not there, but not the answer.
+        "발표 자료가 없어서 회의를 금요일로 미뤘습니다. [1]",
+        "로그에 기록이 없어서 원인을 알 수 없었습니다. [2]",
+        "정보 없음이라고 표시됩니다. [1]",
+        "의사는 별다른 언급 없이 약만 바꿔 주었습니다. [1]",
+        "안내문에 주차 안내가 적혀 있지 않아서 전화로 물어봤습니다. [1]",
+        "구글 서치 콘솔에서 '사이트맵을 찾을 수 없습니다'라는 오류가 났습니다. [1]",
+        "블로그 글에서 이미지를 찾을 수 없다는 404 오류였습니다. [1]",
+        "구글에서 내 블로그를 찾을 수 없었던 까닭은 robots.txt 때문입니다. [1]",
+        "댓글을 찾을 수 없습니다 [1].",
+        "답장을 보냈지만 주소를 찾지 못했습니다 [1].",
+        "계약서에 환불에 대한 내용이 없습니다. [1]",
+        "자료에 따르면 주차장에 대한 언급은 없습니다 [1]. 버스를 타야 합니다 [1].",
+        "자료에 따르면 지갑을 찾지 못했습니다. [1]",
     ],
 )
 def test_an_answer_with_a_no_in_it_is_an_answer(text: str) -> None:
@@ -360,6 +402,7 @@ def test_an_answer_with_a_no_in_it_is_an_answer(text: str) -> None:
         ("7분 끓입니다 [1].", "센 불에서 7분 끓인다", []),
         ("8분 끓입니다 [1].", "센 불에서 7분 끓인다", ["8"]),
         ("근거 번호는 숫자가 아닙니다 [3].", "", []),
+        ("값은 `[10, 20]`입니다 [1].", "값은 [10]이다", ["20"]),  # but these are
         ("5,000원입니다.", "용돈은 5천 원까지", []),
         ("5천 원입니다.", "용돈은 5,000원까지", []),
         ("35,000원입니다.", "모두 3만 5천 원이다", []),
@@ -368,6 +411,17 @@ def test_an_answer_with_a_no_in_it_is_an_answer(text: str) -> None:
         ("2숟가락, 30개입니다.", "고추장 두 숟가락, 보물 서른 개", []),
         ("2.5배입니다.", "2배가 넘는다", ["2.5"]),
         ("10월 16일 15시, 다시 15시", "10월 16일", ["15"]),
+        ("1월 5일 9시입니다.", "2026-01-05 09:30", []),
+        ("1. 씻습니다.\n2. 끓입니다.", "씻어서 끓인다", []),  # these only number the lines
+        # In words, as whole words only.
+        ("12시, 4번, 3일, 1주일입니다.", "열두 시에 네번씩 사흘, 일주일에 하루는 쉰다", []),
+        ("1~2번, 3명입니다.", "한두 번, 셋이서", []),
+        ("15분, 30분, 5년입니다.", "십오 분이나 삼십분, 오 년 전", []),
+        (
+            "3번, 4번, 5번, 9번, 10번입니다.",
+            "물을 자주 주세요. 네모난 화분은 열이 빠진다. 사회와 오일을 구분한다. 넷플릭스",
+            ["3", "4", "5", "9", "10"],
+        ),
     ],
 )
 def test_figures_that_the_posts_do_not_have_are_noticed(
@@ -390,17 +444,20 @@ def test_the_model_answers_from_the_pieces_that_were_found(ai: FakeAI, writer: W
     early = until(lambda: (v := answer.view())["state"] == "WRITING" and v)
     assert early["text"] == "떡은 찬물에 10분 담가" and early["result"] is None
     assert not any(source["cited"] for source in early["sources"])
+    assert early["other_words"] is False
     go.set()
 
     view = finished(answer)
     assert view["text"] == "떡은 찬물에 10분 담가 둡니다.[1]"
     assert (view["result"], view["trouble"], view["model"]) == ("ANSWERED", None, MODEL)
     assert view["unsupported_numbers"] == [] and view["missing_words"] == []
-    assert view["seconds"] >= 0
+    assert view["other_words"] is False and view["seconds"] >= 0
     source = view["sources"][0]
     assert (source["n"], source["cited"], source["post_id"]) == (1, True, "p-tteok")
     assert "떡은 찬물에 10분 담가 둔다." in source["text"]
     assert not source["text"].startswith("떡볶이 만드는 법")  # that is shown as the title
+    assert source["headings"] == ["재료", "끓이기"]
+    assert set(source["headings"]) < set(source["text"].split("\n"))
 
     (body,) = ai.asked
     assert body["model"] == MODEL and body["stream"] is True and body["think"] is False
@@ -424,6 +481,7 @@ def test_other_words_are_tried_when_the_answer_is_not_found(ai: FakeAI, writer: 
     answer = ask(writer, "유독 튀는 값이 끼면 어떻게 돼?")
     view = finished(answer)
     assert (view["result"], view["text"]) == ("ANSWERED", "나머지가 0 근처로 눌립니다.[1]")
+    assert view["other_words"] is True and view["sources"][0]["headings"] == []
     assert view["sources"][0]["title"] == shelf.UNTITLED
     assert view["sources"][0]["post_id"] == "p-scores"
 
@@ -444,6 +502,7 @@ def test_a_refusal_stays_one_and_names_the_words_no_post_has(ai: FakeAI, writer:
     assert view["missing_words"] == ["우주선은"]  # as it was typed
     assert view["sources"][0]["title"] == "콩이 돌보기"  # the nearest ones, for a look
     assert not any(source["cited"] for source in view["sources"])
+    assert view["other_words"] is False  # the sources are those of the question itself again
     # The refusal itself is never shown as if it were an answer.
     assert all(one["text"] == "" for one in seen)
     assert [one["state"] for one in seen][:2] == ["READING", "SEARCHING"]
@@ -463,9 +522,35 @@ def test_a_question_that_shares_no_letter_with_the_posts(ai: FakeAI, writer: Wri
 
 
 def test_figures_from_nowhere_are_pointed_at(ai: FakeAI, writer: Writer) -> None:
-    ai.say = lambda messages: ["떡은 25분 담가 둡니다 [1]."]
+    ai.say = lambda messages: ["떡은 25분, 어묵은 2분 담가 둡니다 [1]."]
     view = finished(ask(writer, "떡은 물에 몇 분 담가?"))
-    assert view["result"] == "ANSWERED" and view["unsupported_numbers"] == ["25"]
+    assert view["result"] == "ANSWERED" and view["unsupported_numbers"] == ["25"]  # "두 숟가락"
+    # The numbers that the prompt gives the pieces, [1] to [3] here, are in no post.
+    ai.say = lambda messages: ["콩이는 1시간, 또는 2시간 산책합니다 [1]."]
+    view = finished(
+        ask(writer, "콩이는 얼마나 산책해?", DOG, SCORES, Post("p", "1", "콩이 옷", ()))
+    )
+    assert view["unsupported_numbers"] == ["1", "2"]
+
+
+def test_what_is_known_is_known_at_once(ai: FakeAI, writer: Writer, monkeypatch: Any) -> None:
+    """Nobody sees a result of an answer that is not done."""
+    seen: list[dict[str, Any]] = []
+    change = answering.Answer.change
+
+    def watched(self: answering.Answer, *args: Any, **now: Any) -> None:
+        change(self, *args, **now)
+        seen.append(self.view())
+
+    monkeypatch.setattr(answering.Answer, "change", watched)
+    ai.say = lambda messages: ["10분입니다 [1]."]
+    finished(ask(writer, "떡은 물에 몇 분 담가?"))
+    ai.say = lambda messages: [REFUSAL]
+    finished(ask(writer, "떡은 물에 몇 분 담가?"))
+    ai.status = 500
+    finished(ask(writer, "떡은 물에 몇 분 담가?"))
+    assert {view["result"] for view in seen} == {None, "ANSWERED", "NOT_IN_POSTS", "QUOTED"}
+    assert all((view["result"] is None) == (view["state"] != "DONE") for view in seen)
 
 
 def test_an_answer_that_was_cut_short_ends_with_a_whole_sentence(
@@ -537,6 +622,65 @@ def test_a_model_that_is_too_slow_is_not_waited_for(ai: FakeAI) -> None:
     assert finished(ask(writer, "떡은 물에 몇 분 담가?"))["result"] == "ANSWERED"
 
 
+def test_the_time_begins_with_the_question(ai: FakeAI) -> None:
+    """Who has waited behind somebody else does not wait as long again."""
+    go = threading.Event()
+    ai.say = lambda messages: [go, "10분입니다 [1]."] if len(ai.asked) == 1 else ["네 [1]."]
+    writer = Writer(OllamaClient(ai.url, timeout_s=2), limit_s=1.0)
+    first = ask(writer, "떡은 물에 몇 분 담가?")
+    until(lambda: ai.asked)
+    second = ask(writer, "떡은 물에 몇 분 담가?")
+    second.began -= 1.0  # it was asked a second ago
+    go.set()
+    assert finished(first)["result"] == "ANSWERED"
+    quoted(finished(second), "AI_TOO_SLOW")
+    assert len(ai.asked) == 1
+
+
+def test_an_error_nobody_thought_of_ends_one_answer_only(
+    ai: FakeAI, writer: Writer, monkeypatch: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(answer: answering.Answer) -> None:
+        raise RuntimeError(answer.question)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Writer, "_quoted", staticmethod(broken))
+        ai.status = 500
+        lost = ask(writer, "떡은 물에 몇 분 담가?")
+        until(lambda: lost.given_up)  # so that the page is told to ask again
+    assert lost.view()["state"] != "DONE"
+    ai.status = 200
+    assert finished(ask(writer, "떡은 물에 몇 분 담가?"))["result"] == "ANSWERED"
+    until(lambda: any("RuntimeError" in one.getMessage() for one in caplog.records))
+    assert "떡" not in caplog.text
+
+
+# -- what is held ----------------------------------------------------------------------------------
+
+
+def test_a_finished_answer_does_not_hold_the_posts(ai: FakeAI, writer: Writer) -> None:
+    """Thirty answers with a search of their own each would fill the memory."""
+    go = threading.Event()
+    ai.say = lambda messages: (
+        ["네", go, " [1]."] if "처음" in messages[-1]["content"] else [REFUSAL]
+    )
+    written = ask(writer, "떡은 처음에 몇 분 담가?")
+    until(lambda: written.view()["state"] == "WRITING")
+    refused, waiting = ask(writer, "떡은 몇 분 끓여?"), ask(writer, "떡은 물에 몇 분 담가?")
+    assert waiting.session is not None and waiting.titles
+    writer.give_up(waiting)
+    assert waiting.session is None and not waiting.titles
+    go.set()
+    for one in (written, refused):
+        assert finished(one)["sources"][0]["title"] == "떡볶이 만드는 법"
+        until(lambda one=one: one.session is None and not one.titles)
+    stopped = ask(writer, "떡은 처음에 몇 분 담가?")
+    go.clear()
+    writer.give_up(stopped)
+    go.set()
+    until(lambda: stopped.session is None)
+
+
 # -- several questions -----------------------------------------------------------------------------
 
 
@@ -569,8 +713,13 @@ def test_a_long_line_drops_the_oldest(ai: FakeAI, writer: Writer) -> None:
     until(lambda: first.view()["state"] == "WRITING")
     line = [ask(writer, f"떡은 {n}분 담가?") for n in range(answering._MOST_WAITING + 1)]
     assert [one.given_up for one in line] == [True] + [False] * answering._MOST_WAITING
+    # Somebody else does not lose a question by that.
+    library = filled(TTEOK)
+    other = writer.ask(library.session, library.titles, "떡은 언제 만들어?", "berta")
+    more = ask(writer, "떡은 또 몇 분 담가?")
+    assert line[1].given_up and not other.given_up
     go.set()
-    assert all(finished(one) for one in (first, *line[1:]))
+    assert all(finished(one) for one in (first, *line[2:], other, more))
 
 
 def test_the_model_is_woken_before_the_question(ai: FakeAI, writer: Writer) -> None:
@@ -587,6 +736,27 @@ def test_the_model_is_woken_before_the_question(ai: FakeAI, writer: Writer) -> N
         {k: v for k, v in body["options"].items() if k != "num_predict"} for body in ai.asked
     ]
     assert settings[0] == settings[1]
+
+
+def test_waking_goes_on_once_however_often_somebody_looks(ai: FakeAI, writer: Writer) -> None:
+    ai.loaded, ai.status, ai.problem = [], 500, "not enough memory"
+    assert writer.wake() == "WAKING"
+    until(lambda: ai.asked)
+    # The page looks again and again. What this computer cannot load is not tried every time.
+    until(lambda: not writer._loading)
+    assert [writer.wake() for _ in range(5)] == ["WAKING"] * 5
+    # Whoever asks is answered all the same.
+    ai.status = 200
+    ai.say = lambda messages: ["10분입니다 [1]."]
+    assert finished(ask(writer, "떡은 물에 몇 분 담가?"))["result"] == "ANSWERED"
+    assert [bool(body["messages"]) for body in ai.asked] == [False, True]
+    assert writer.wake() == "READY"
+    # Loaded, and put to sleep since: once more.
+    ai.loaded = []
+    writer._no_load_before = 0.0
+    assert writer.wake() == "WAKING"
+    until(lambda: writer.wake() == "READY")
+    assert len(ai.asked) == 3 and writer._no_load_before == 0.0
 
 
 # -- the client ------------------------------------------------------------------------------------
@@ -618,6 +788,24 @@ def test_a_reply_can_be_stopped_while_the_model_is_silent(ai: FakeAI) -> None:
         list(reply)
     assert time.monotonic() - began < 3
     never.set()
+
+
+def test_a_proxy_of_the_environment_is_not_asked(ai: FakeAI, monkeypatch: Any) -> None:
+    for name in ("http_proxy", "HTTP_PROXY"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.setattr(urllib.request, "_opener", None)  # it remembers how it was before
+    assert OllamaClient(ai.url, timeout_s=2).installed() == [MODEL]
+
+
+def test_a_server_that_says_nothing_is_not_waited_for_when_waking(monkeypatch: Any) -> None:
+    monkeypatch.setattr(answering, "_WAKE_S", 0.2)
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        writer = Writer(OllamaClient(f"http://127.0.0.1:{silent.getsockname()[1]}", timeout_s=30))
+        began = time.monotonic()
+        assert writer.wake() == "OFF"
+        assert time.monotonic() - began < 5
 
 
 def test_what_can_go_wrong_has_a_name(ai: FakeAI) -> None:
@@ -682,9 +870,11 @@ def test_the_way_from_a_question_to_its_answer(ai: FakeAI, client: TestClient) -
     assert view["text"] == "10분 담가 둡니다.[1]"
     assert set(view) == {
         "id", "question", "state", "result", "text", "trouble", "sources", "missing_words",
-        "unsupported_numbers", "model", "seconds",
+        "unsupported_numbers", "other_words", "model", "seconds",
     }  # fmt: skip
-    assert set(view["sources"][0]) == {"n", "cited", "post_id", "title", "section", "text"}
+    source = view["sources"][0]
+    assert set(source) == {"n", "cited", "post_id", "title", "section", "text", "headings"}
+    assert source["headings"] == ["재료", "끓이기"]
 
     # Nobody else gets at it, and what does not exist is gone.
     for other in (where.replace("anna", "berta"), "/v1/anna/answers/none"):
@@ -755,10 +945,13 @@ def test_the_scene_without_posts_shows_the_examples(client: TestClient) -> None:
     assert "8시" in view["answer"]["text"]
 
 
-def test_the_two_other_scenes_are_those_of_the_lab(client: TestClient, tmp_path: Path) -> None:
+def test_the_two_other_scenes_are_those_of_the_lab(
+    client: TestClient, tmp_path: Path, monkeypatch: Any
+) -> None:
     assert client.get("/v1/scenes/learning").json()["words"]
     view = client.get("/v1/scenes/settings").json()
     assert view == studio.compare_settings(tmp_path, EASY)
+    monkeypatch.setattr(service, "compare_settings", None)  # it is made once
     assert client.get("/v1/scenes/settings").json() == view
 
 
@@ -788,12 +981,49 @@ def test_only_the_workspace_reaches_it(writer: Writer) -> None:
             assert one.get("/health").status_code == status
 
 
+def test_an_answer_can_be_read_while_the_posts_are_made_ready(ai: FakeAI, writer: Writer) -> None:
+    ai.say = lambda messages: ["네 [1]."]
+    shelves = Shelves()
+    with TestClient(create_app(writer, shelves), base_url=LOCAL) as client:
+        send(client, "anna", TTEOK)
+        body = {"posts": listing(TTEOK), "question": "떡은 물에 몇 분 담가?"}
+        id = client.post("/v1/anna/ask", json=body).json()["answer"]["id"]
+        with shelves.of("anna").lock:
+            read = until(lambda: client.get(f"/v1/anna/answers/{id}").json()["answer"])
+        assert read["id"] == id
+
+
+def test_only_one_request_at_a_time_is_at_the_library(client: TestClient, monkeypatch: Any) -> None:
+    at_once, most = [0], [0]
+    look_over = Library.look_over
+
+    def slow(self: Library, posts: shelf.Listing) -> list[str]:
+        at_once[0] += 1
+        most[0] = max(most[0], at_once[0])
+        time.sleep(0.05)
+        at_once[0] -= 1
+        return look_over(self, posts)
+
+    monkeypatch.setattr(Library, "look_over", slow)
+    body = {"posts": listing(TTEOK), "question": "떡은?"}
+    ways = [("ready", {"posts": body["posts"]}), ("ask", body), ("scene", body), ("ask", body)]
+    threads = [
+        threading.Thread(target=client.post, args=(f"/v1/anna/{way}",), kwargs={"json": what})
+        for way, what in ways
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert most == [1]
+
+
 def test_nothing_that_was_written_or_asked_goes_to_the_log(
     ai: FakeAI, client: TestClient, caplog: pytest.LogCaptureFixture, monkeypatch: Any
 ) -> None:
     caplog.set_level(logging.DEBUG)
     send(client, "anna", TTEOK)
-    ai.status = 500
+    ai.status, ai.problem = 500, "I cannot read 떡은 물에 몇 분 담가?"
     body = {"posts": listing(TTEOK), "question": "떡은 물에 몇 분 담가?"}
     view = client.post("/v1/anna/ask", json=body).json()["answer"]
     where = f"/v1/anna/answers/{view['id']}"
@@ -827,8 +1057,51 @@ def test_who_does_not_ask_any_more_is_forgotten(writer: Writer) -> None:
         assert len(shelves._shelves) == 8 and "person-19" in shelves._shelves
 
 
-def test_the_writer_looks_round_when_there_is_nothing_to_do(monkeypatch: Any) -> None:
+def test_who_goes_on_asking_keeps_the_posts_but_not_the_old_answers(
+    ai: FakeAI, writer: Writer
+) -> None:
+    """What was in a post that is gone for good is not to be found in an answer for days."""
+    shelves = Shelves(forget_s=0.5)
+    with TestClient(create_app(writer, shelves), base_url=LOCAL) as client:
+        send(client, "anna", TTEOK)
+        body = {"posts": listing(TTEOK), "question": "떡은 물에 몇 분 담가?"}
+        old = client.post("/v1/anna/ask", json=body).json()["answer"]["id"]
+        until(lambda: client.get(f"/v1/anna/answers/{old}").json()["answer"]["state"] == "DONE")
+        for _ in range(7):
+            time.sleep(0.1)
+            assert client.post("/v1/anna/ready", json={"posts": body["posts"]}).json()["ready"]
+            shelves.tidy()
+        new = client.post("/v1/anna/ask", json=body).json()["answer"]["id"]
+        shelves.tidy()
+        assert client.get(f"/v1/anna/answers/{old}").status_code == 404
+        assert client.get(f"/v1/anna/answers/{new}").status_code == 200
+
+
+def test_of_many_answers_the_last_ones_are_kept(ai: FakeAI, writer: Writer) -> None:
+    kept = service._Shelf()
+    answers = [answering.Answer(str(n), None, {}) for n in range(service._MOST_ANSWERS + 1)]
+    for answer in answers:
+        kept.keep(answer)
+    assert kept.answer(answers[0].id) is None
+    assert all(kept.answer(answer.id) is answer for answer in answers[1:])
+
+
+def test_the_program_puts_it_all_together(ai: FakeAI, monkeypatch: Any) -> None:
+    """The start of the service: where the AI is, that old things are forgotten, and no log of
+    what is asked for."""
+    ran: dict[str, Any] = {}
+    monkeypatch.setattr(start, "Shelves", lambda: Shelves(forget_s=0.3))
     monkeypatch.setattr(answering, "_LOOK_ROUND_S", 0.02)
-    looked = threading.Event()
-    Writer(OllamaClient("http://127.0.0.1:9"), now_and_then=looked.set)
-    assert looked.wait(5)
+    monkeypatch.setattr("sys.argv", ["workspace", "--port", "1234"])
+    monkeypatch.setenv("AIBW_OLLAMA_URL", ai.url)
+    monkeypatch.setenv("AIBW_AI_MODELS", f"none, {MODEL}")
+    monkeypatch.setattr(start.uvicorn, "run", lambda app, **how: ran.update(how, app=app))
+    start.main()
+    assert (ran["host"], ran["port"], ran["access_log"]) == ("127.0.0.1", 1234, False)
+    with TestClient(ran["app"], base_url=LOCAL) as client:
+        send(client, "anna", TTEOK)
+        body = {"posts": listing(TTEOK)}
+        ready = client.post("/v1/anna/ready", json=body).json()["ready"]
+        assert (ready["ai"], ready["model"]) == ("READY", "none")  # the first, to be installed
+        time.sleep(0.6)
+        assert client.post("/v1/anna/ready", json=body).json() == {"missing": ["p-tteok"]}

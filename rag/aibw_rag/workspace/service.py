@@ -46,7 +46,7 @@ from .library import Library, Post, read_folder
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "easy"
 _HOSTS = ["rag", "127.0.0.1", "localhost"]
-_FORGET_S = 30 * 60.0  # after this long without a question
+_FORGET_S = 30 * 60.0  # posts after this long without a question, an answer after this long
 _MOST_PEOPLE = 8
 _MOST_ANSWERS = 30  # of one person
 _FIRST_QUESTION = "도서관은 몇 시에 닫아?"  # about the example texts
@@ -90,10 +90,27 @@ class _Shelf:
     """What is held for one person."""
 
     def __init__(self) -> None:
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()  # of the library, held while many posts are made ready
         self.library = Library()
-        self.answers: OrderedDict[str, Answer] = OrderedDict()
         self.used = monotonic()
+        self._answers: OrderedDict[str, Answer] = OrderedDict()
+        self._answers_lock = threading.Lock()  # so that an answer can be read in the meantime
+
+    def keep(self, answer: Answer) -> None:
+        with self._answers_lock:
+            self._answers[answer.id] = answer
+            while len(self._answers) > _MOST_ANSWERS:
+                self._answers.popitem(last=False)
+
+    def answer(self, id: str | None) -> Answer | None:
+        with self._answers_lock:
+            return self._answers.get(id or "")
+
+    def forget_answers(self, older_than: float) -> None:
+        """Also when somebody goes on asking: the text of a post that is gone is in them."""
+        with self._answers_lock:
+            for id in [i for i, one in self._answers.items() if one.began < older_than]:
+                del self._answers[id]
 
 
 class Shelves:
@@ -112,11 +129,13 @@ class Shelves:
             return shelf
 
     def tidy(self) -> None:
-        """Forget the posts and answers of everybody who has not asked for a while."""
+        """Forget everybody who has not asked for a while, and every old answer."""
         with self._lock:
             old = monotonic() - self._forget_s
             for owner in [o for o, shelf in self._shelves.items() if shelf.used < old]:
                 del self._shelves[owner]
+            for shelf in self._shelves.values():
+                shelf.forget_answers(old)
 
 
 class _Route(APIRoute):
@@ -188,22 +207,18 @@ def create_app(writer: Writer, shelves: Shelves, examples: Path = EXAMPLES) -> F
             missing = shelf.library.look_over(body.posts)
             if missing:
                 return {"missing": missing}
-            session, titles = shelf.library.session, shelf.library.titles
-            left = shelf.answers.get(body.instead_of or "")
+            library = shelf.library
+            session, titles, headings = library.session, library.titles, library.headings
+        left = shelf.answer(body.instead_of)
         if left is not None:
             writer.give_up(left)
-        answer = writer.ask(session, titles, body.question)
-        with shelf.lock:
-            shelf.answers[answer.id] = answer
-            while len(shelf.answers) > _MOST_ANSWERS:
-                shelf.answers.popitem(last=False)
+        answer = writer.ask(session, titles, body.question, owner, headings)
+        shelf.keep(answer)
         return {"missing": [], "answer": answer.view()}
 
     @router.get("/v1/{owner}/answers/{answer_id}")
     def answer(owner: Owner, answer_id: str) -> Any:
-        shelf = shelves.of(owner)
-        with shelf.lock:
-            found = shelf.answers.get(answer_id)
+        found = shelves.of(owner).answer(answer_id)
         if found is None or found.given_up:
             return _error(404, "GONE", "")
         return {"answer": found.view()}

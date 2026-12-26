@@ -32,7 +32,8 @@ export function particle(word, pair) {
   return ends && !(pair === "으로/로" && softly) ? closed : open;
 }
 const quoted = (word, pair) => `‘${word}’${particle(word, pair)}`;
-const nth = (n) => (n === 1 ? "첫 번째" : `${n}번째`);
+const NTH = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+const nth = (n) => (n > NTH.length ? `${n}번째` : `${NTH[n - 1]} 번째`);
 
 export const SHELL = glued({
   scenes: [
@@ -59,7 +60,7 @@ export const SHELL = glued({
   offline: (press) => `실험실 프로그램과 연결이 끊겼습니다. 프로그램이 꺼졌거나 멈췄습니다. start\u2011lab.bat 파일을 다시 실행한 뒤 ‘${press}’를 눌러 주세요.`,
   failed: "장면을 만들지 못했습니다. 다시 시도해 주세요.",
   toFiles: "자료 고치러 가기",
-  lost: "그림이 잠시 멈췄습니다. 왼쪽 글과 숫자는 그대로 볼 수 있습니다.",
+  lost: "그림이 잠시 멈췄습니다. 글과 숫자는 그대로 볼 수 있습니다.",
   redraw: "그림 다시 그리기",
 });
 
@@ -168,7 +169,7 @@ export const LEARN = glued({
       lines: [
         `“${d.question}”이라고 물으면 “${d.found}”를 찾아냅니다. ‘밥’이라는 글자가 없어도, ‘밥’과 ${quoted(d.like, "이/가")} 닮은 낱말이기 때문입니다.`,
         `글을 먼저 찾아보고 답하는 방법을 RAG(래그)라고 합니다. 큰 RAG는 아주 큰 신경망으로 이렇게 뜻이 가까운 글을 찾습니다. ${d.lab ? "이 실험실의 ‘찾는 방법’에는 아직 신경망이 없습니다. 글자를 세고 비교해서 찾습니다."
-          : "내 글에 물어볼 때는 신경망이 두 가지 일 중 하나만 합니다. 글은 글자를 세고 비교해서 찾고, 찾은 글을 읽고 답을 쓰는 AI가 아주 큰 신경망입니다."}`,
+          : "내 글에 물어볼 때, 글을 찾는 일은 신경망이 하지 않습니다. 글자를 세고 비교해서 찾습니다. 찾은 글을 읽고 답을 쓰는 AI가 아주 큰 신경망입니다."}`,
         "꼭 기억하세요. RAG는 내 글을 외우지 않습니다. 물어볼 때마다 글을 찾아봅니다. 신경망의 공부는 그 전에 미리 끝나 있습니다.",
       ],
     }),
@@ -184,9 +185,14 @@ export const points = (score) => {
 const listed = (words) => words.map((word) => `‘${word}’`).join(", ");
 const listedWith = (words, pair) => [...words.slice(0, -1).map((word) => `‘${word}’`), quoted(words.at(-1), pair)].join(", ");
 
+const ELSEWHERE = {
+  words: "질문에 쓴 낱말로는 답을 찾지 못했습니다. 그래서 AI가 비슷한 말을 떠올려 한 번 더 찾았습니다. 이 답은 그때 찾은 조각을 읽고 쓴 것이라, 그 조각은 그림에 없습니다.",
+  changed: "이 답을 쓴 뒤에 글이 바뀌었습니다. 그래서 답을 쓸 때 읽은 조각은 그림에 없습니다. 같은 질문을 다시 물어보면 지금 글로 답합니다.",
+};
+
 /** The last step where an AI writes the answer: `d.ai` is what is known of it (writing.js). */
 const AI_WRITES = (d) => {
-  const { state, refused, again } = d.ai;
+  const { state, refused, elsewhere } = d.ai;
   const other = "질문에 쓴 말과 글에 쓴 말이 다를 수 있어서, AI가 비슷한 말을 떠올려 한 번 더 찾습니다.";
   if (state === "reading") {
     return {
@@ -212,8 +218,7 @@ const AI_WRITES = (d) => {
   return {
     title: "AI가 새 문장으로 답을 씁니다",
     lines: [
-      again ? "질문에 쓴 낱말로는 답을 찾지 못했습니다. 그래서 AI가 비슷한 말을 떠올려 한 번 더 찾았습니다. 이 답은 그때 찾은 조각을 읽고 쓴 것이라, 그 조각은 그림에 없습니다."
-        : "AI가 꺼낸 조각을 읽고, 거기 적힌 것으로 답을 씁니다. 문장 끝의 번호는 몇 번 조각을 보고 썼는지입니다.",
+      ELSEWHERE[elsewhere] ?? "AI가 꺼낸 조각을 읽고, 거기 적힌 것으로 답을 씁니다. 문장 끝의 번호는 몇 번 조각을 보고 썼는지입니다.",
       "글을 먼저 찾아보고 답하는 이 방법을 RAG(래그)라고 합니다.",
       "조심하세요. AI는 모르면서도 그럴듯하게 지어낼 때가 있습니다. 중요한 내용은 원래 글에서 꼭 확인하세요.",
     ],
@@ -410,7 +415,7 @@ export const SETTINGS = glued({
         `문제 ${d.questions}개에서 1등으로 뽑힌 조각의 길이를 평균 냈습니다. ${d.picture ? "종이가 높이 쌓일수록 읽을 글이 많습니다." : "길수록 읽을 글이 많습니다."}`,
         `‘통째로’는 ‘보통’보다 ${times(d.sizes[2].read / d.sizes[1].read)} 많이 읽어야 합니다. ${d.sizes[2].right === d.sizes[1].right ? "그런데 맞힌 문제 수는 똑같습니다."
           : `${d.sizes[2].right < d.sizes[1].right ? "그런데 " : ""}맞힌 문제는 ${items(d.sizes[2].right)}로, ‘보통’의 ${items(d.sizes[1].right)}보다 ${d.sizes[2].right < d.sizes[1].right ? "적습니다" : "많습니다"}.`}`,
-        "AI가 답을 쓰는 RAG에서는 읽을 글이 많을수록 느리고 돈도 더 듭니다.",
+        d.lab ? "AI가 답을 쓰는 RAG에서는 읽을 글이 많을수록 느리고 돈도 더 듭니다." : "AI가 읽을 글이 많을수록 답이 늦게 나옵니다.",
       ],
     }),
     (d) => ({

@@ -6,20 +6,22 @@ const STATES = { SEARCHING: "searching", WRITING: "writing", DONE: "done" };
 /** `answer`: what the workspace said last (docs/contracts/schemas/AskAnswer.json), null before it
  * said anything. `best`: the pieces that were taken out, best first. The result is null when the
  * AI does not write after all; the best sentence is quoted then.
- *   state   reading, searching (once more, with other words), writing or done
- *   used    the pieces the finished answer names
- *   again   it is made from pieces that other words led to; the picture does not have these */
+ *   state      reading, searching (once more, with other words), writing or done
+ *   text       as it is read: [1] is the number of a piece
+ *   used       the pieces the finished answer names
+ *   elsewhere  why the picture does not have the pieces it is made from: "words" (other words led
+ *              to them) or "changed" (the posts did, since it was written); "" if it has them */
 export function writingOf(answer, pieces, best) {
-  if (!answer) return { state: "reading", text: "", refused: false, again: false, used: [] };
+  if (!answer) return { state: "reading", text: "", refused: false, elsewhere: "", used: [] };
   if (answer.trouble) return null;
-  const { sources, text } = answer;
-  const again = sources.some(({ n, text: own }) => !pieces[best[n - 1]]?.body.includes(own));
-  const state = STATES[answer.state] ?? (again ? "searching" : "reading");
+  const { sources, text, other_words: words } = answer;
+  const shown = sources.every(({ n, text: own }) => pieces[best[n - 1]]?.body.includes(own));
+  const elsewhere = words ? "words" : shown ? "" : "changed";
   return {
-    state,
-    text,
+    state: STATES[answer.state] ?? (words ? "searching" : "reading"),
+    text: text.replace(/\\(?=\[\d\])/g, ""), // brackets that belong to the text come as \[1]
     refused: answer.result === "NOT_IN_POSTS",
-    again,
-    used: again ? [] : sources.filter(({ cited }) => cited).map(({ n }) => best[n - 1]),
+    elsewhere,
+    used: elsewhere ? [] : sources.filter(({ cited }) => cited).map(({ n }) => best[n - 1]),
   };
 }

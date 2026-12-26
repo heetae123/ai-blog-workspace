@@ -215,11 +215,7 @@ def test_what_the_search_screen_says(screen: Screen, easy: TestClient) -> None:
             reasons.add("nothing shared")
         names = [
             f"{view['texts'][view['pieces'][i]['text']]['name'].rsplit('.', 1)[0]} · "
-            + (
-                "첫 번째"
-                if view["pieces"][i]["number"] == 1
-                else f"{view['pieces'][i]['number']}번째"
-            )
+            + ("첫 번째", "두 번째", "세 번째", "네 번째")[view["pieces"][i]["number"] - 1]
             for i in screened["best"]
         ]
         assert [f"{name} 조각" in "".join(steps[6]["panel"]) for name in names] == [True] * len(

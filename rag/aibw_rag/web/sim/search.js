@@ -234,7 +234,7 @@ export class SearchScene {
       map.image = letterCard(writing).canvas;
       map.needsUpdate = true;
     }
-    if (this.step !== STEP.answer || (writing && writing.again === before?.again)) return;
+    if (this.step !== STEP.answer || (writing && writing.elsewhere === before?.elsewhere)) return;
     this.clock = 0; // the picture is another one now
     this.stage.look(this.views[this.step]);
     this.#pose();
@@ -242,7 +242,7 @@ export class SearchScene {
 
   /** Whether the best pieces stand before the AI. */
   get reads() {
-    return this.step === STEP.answer && this.writing !== null && !this.writing.again && this.best.length > 0;
+    return this.step === STEP.answer && this.writing !== null && !this.writing.elsewhere && this.best.length > 0;
   }
 
   /** Where the best piece number `spot` stands while the AI reads: in one or two rows. */
@@ -266,7 +266,7 @@ export class SearchScene {
       { target: [0, 0.4, back * 0.1], width: whole, height: deep * 0.72 + 5.2, azimuth: -10, elevation: 38 },
       { target: [0, 1.6, deep / 2 + 1.2], width: Math.max(this.words.length * 2.5 * (this.words[0]?.size ?? 1) * 1.16, 8) + 0.8, height: 6.4, azimuth: 0, elevation: 16 },
       { target: [0, 0.3, back * 0.06], width: whole, height: deep * 0.86 + 4, azimuth: 0, elevation: 50 },
-      { target: [0, 0.8, 0], width: whole + 0.6, height: deep * 0.72 + 4.2, azimuth: 20, elevation: 38 },
+      { target: [0, 0.8, 0], width: whole + 2.4, height: deep * 0.72 + 4.8, azimuth: 16, elevation: 38 },
       { target: [0, 0.9, deep / 2 - 2.2], width: 17.6, height: 11, azimuth: 0, elevation: 42 },
       { target: [0, 3.5, deep / 2], width: this.reads ? 15.2 : this.writing ? 11.4 : this.view.answer.abstained ? 9 : 12.8, height: 8, azimuth: 0, elevation: 7 },
     ];
