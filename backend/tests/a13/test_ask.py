@@ -14,6 +14,7 @@ import pytest
 from apps.ask import client, service
 from apps.posts import interfaces
 from apps.posts.models import Post, PostReadCache, PostSnapshot
+from shared.errors import AppError
 from tests.a03.fake_drive import FakeDrive, sync_like_a05
 from tests.a03.helpers import Api, body_of, create_post, doc_of, document, fetch, paragraph, save
 from tests.a13.fake_rag import FakeRag
@@ -157,8 +158,9 @@ def test_posts_that_change_while_they_are_sent(
     assert ask(api, "떡은?")["text"].startswith("떡은 1분")  # not the text of a moment ago
     times = 100  # somebody types without end
     save(api, post, doc_of("떡은 5분 담근다."))
+    rag.requests.clear()
     assert_error_body(api.post(ASK, {"question": "떡은?"}), "A13_UNAVAILABLE", 503)
-    assert times == 100 - service.ROUNDS
+    assert rag.paths() == [*["ask", "posts"] * service.ROUNDS, "ask"]
 
 
 # -- the text of a post ----------------------------------------------------------------------------
@@ -453,6 +455,13 @@ def test_all_of_a_request_together_has_an_end(
     assert tries[-1] == 202
 
 
+def test_nothing_is_begun_when_the_time_is_over(rag: FakeRag) -> None:
+    with pytest.raises(AppError) as caught:
+        client.call("GET", "/v1/scenes/learning", until=time.monotonic())
+    assert caught.value.code == "A13_UNAVAILABLE"
+    assert rag.requests == [] and not client.pause.is_on  # it is not the fault of the service
+
+
 def test_a_worker_is_not_ended_while_it_waits() -> None:
     """gunicorn ends one after 30 seconds, and then the answer is a 500 (backend/Dockerfile)."""
     assert 2 * client.CONNECT_SECONDS + client.ANSWER_SECONDS < 30
@@ -521,15 +530,21 @@ def test_a_question_may_be_long(api: Api) -> None:
 
 
 def test_no_question_or_text_goes_to_the_log(
-    api: Api, rag: FakeRag, caplog: pytest.LogCaptureFixture
+    api: Api, rag: FakeRag, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Not even when something goes wrong with it. "zebra" is found in any way of writing bytes."""
     caplog.set_level(logging.DEBUG)
-    write(api, "비밀 제목", "비밀 본문")
-    ask(api, "비밀 질문")
-    api.post(ASK, {"question": "비밀" * 101})
-    rag.reply = (500, '{"error": {"code": "PROBLEM", "message": "비밀"}}'.encode())
-    api.post(ASK, {"question": "비밀 질문"})
+    write(api, "zebra 제목", "zebra 본문")
+    ask(api, "zebra 질문")
+    api.post(ASK, {"question": "zebra" * 101})
+    for reply in [(500, b'{"error": {"message": "zebra"}}'), (200, b"zebra"), (200, b'["zebra"]')]:
+        rag.reply = reply
+        assert api.post(ASK, {"question": "zebra 질문"}).status_code == 503
+    monkeypatch.setattr(client, "ANSWER_SECONDS", 0.2)
+    rag.sleep = 0.5
+    assert api.post(ASK, {"question": "zebra 질문"}).status_code == 503
     said = [f"{r.getMessage()} {r.__dict__}" for r in caplog.records if r.name != "django.db"]
-    assert any("HTTP 500" in line for line in said)
-    lines = [line for line in said if "비밀" in line and "django.db.backends" not in line]
+    for trouble in ("HTTP 500", "JSONDecodeError", "not an object", "TimeoutError"):
+        assert any(f"rag service: {trouble}" in line for line in said), trouble
+    lines = [line for line in said if "zebra" in line and "django.db.backends" not in line]
     assert lines == []
