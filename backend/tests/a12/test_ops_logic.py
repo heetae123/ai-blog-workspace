@@ -694,6 +694,21 @@ COMMON = [
 BACKEND_SERVICES = ("backend", "worker", "scheduler", "asset-scheduler")
 
 
+def check_rag_service(services: dict[str, Any]) -> None:
+    """A13: it is given nothing it could lose, nobody waits for it, and an image from before it (a
+    rollback) still starts (MODULE_CONTRACTS 22)."""
+    rag = services["rag"]
+    assert not any(rag.get(key) for key in ("secrets", "volumes", "ports", "depends_on"))
+    names = {"AIBW_OLLAMA_URL", "AIBW_AI_MODELS", "OPENBLAS_NUM_THREADS"}
+    assert set(rag["environment"]) == names
+    assert rag["environment"]["AIBW_OLLAMA_URL"] == "http://host.docker.internal:11434"
+    assert rag["command"][:2] == ["sh", "-c"] and rag["command"][2].endswith(
+        "|| exec sleep infinity"
+    )
+    assert rag["deploy"]["resources"]["limits"]
+    assert not any("rag" in (s.get("depends_on") or {}) for s in services.values())
+
+
 @needs_docker
 @pytest.mark.parametrize("overlay", ["staging", "prod"])
 def test_staging_and_prod_compose_wiring(tmp_path: Path, overlay: str) -> None:
@@ -704,7 +719,7 @@ def test_staging_and_prod_compose_wiring(tmp_path: Path, overlay: str) -> None:
     ]
     config = compose_config(tmp_path, overlay, [f"APP_ENV={overlay.upper()}", *COMMON, *img])
     services = config["services"]
-    assert set(services) == {"db", "backend", "worker", "scheduler", "asset-scheduler", "frontend"}
+    assert set(services) == {"db", *BACKEND_SERVICES, "rag", "frontend"}
     published = {n: s.get("ports") for n, s in services.items() if s.get("ports")}
     assert list(published) == ["frontend"]
     assert all(p["host_ip"] == "127.0.0.1" for p in published["frontend"])
@@ -732,6 +747,9 @@ def test_staging_and_prod_compose_wiring(tmp_path: Path, overlay: str) -> None:
     assert "POSTGRES_PASSWORD" not in services["db"]["environment"]
     assert services["worker"]["deploy"]["replicas"] == 1
     assert services["asset-scheduler"]["command"] == ["python", "manage.py", "run_asset_scheduler"]
+    assert services["rag"]["image"] == services["backend"]["image"]
+    assert services["rag"]["restart"] == "unless-stopped"
+    check_rag_service(services)
     if overlay == "prod":
         assert all("build" not in s for s in services.values())
         assert services["backend"]["image"] == "sha256:" + "1" * 64
@@ -811,6 +829,7 @@ def test_test_compose_keeps_plain_secrets_mandatory_and_runs_both_schedulers(
     services = config["services"]
     assert services["asset-scheduler"]["command"] == ["python", "manage.py", "run_asset_scheduler"]
     assert services["asset-scheduler"]["deploy"]["resources"]["limits"]["memory"] == "268435456"
+    check_rag_service(services)
     assert [p["host_ip"] for p in services["frontend"]["ports"]] == ["127.0.0.1"]
     assert not any(s.get("ports") for n, s in services.items() if n != "frontend")
 

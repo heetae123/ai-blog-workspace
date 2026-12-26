@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskAnswer.json",
+  "title": "AskAnswer",
+  "type": "object",
+  "description": "An answer as far as it is. Held in memory of the RAG service only and forgotten after 30 minutes without a question.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "WAITING",
+        "WAKING",
+        "READING",
+        "WRITING",
+        "SEARCHING",
+        "DONE"
+      ],
+      "description": "WAITING: another answer is being written. WAKING: the model is being loaded. READING, WRITING: the model works on it (text grows while WRITING). SEARCHING: looking once more, with other words. DONE: does not change any more."
+    },
+    "result": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "ANSWERED",
+            "NOT_IN_POSTS",
+            "QUOTED"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null until DONE. ANSWERED: written by the AI. NOT_IN_POSTS: no post holds the answer (text is empty). QUOTED: the AI was not available (trouble says why); text is a sentence of a post, word for word."
+    },
+    "text": {
+      "type": "string",
+      "description": "Plain text. In a written answer [n] after a sentence is the number of its source."
+    },
+    "trouble": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "AI_OFF",
+            "AI_NO_MODEL",
+            "AI_FAILED",
+            "AI_TOO_SLOW"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why the AI did not write the answer."
+    },
+    "missing_words": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Words of the question that no post has, as they were typed."
+    },
+    "unsupported_numbers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Figures of a written answer that stand neither in the sources nor in the question."
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Name of the model that wrote or is writing it."
+    },
+    "seconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How long it took. null until DONE."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "AskSource.json"
+      },
+      "maxItems": 5,
+      "description": "The pieces it was looked for in, the closest first. There before the AI has begun."
+    }
+  },
+  "required": [
+    "id",
+    "question",
+    "state",
+    "result",
+    "text",
+    "trouble",
+    "missing_words",
+    "unsupported_numbers",
+    "model",
+    "seconds",
+    "sources"
+  ],
+  "additionalProperties": false
+}

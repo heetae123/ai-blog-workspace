@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.7.0
+  version: 0.8.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
     verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
@@ -14,7 +14,9 @@ info:
     preview, destinations, status, history and refresh, A08 relations and graph limits; A02 editor rules are
     client-side) as author proposals; details in MODULE_CONTRACTS.md sections 15-18. v0.7.0 (2026-12-12) adds the S5 contracts (A09-Orchestration
     permanent post delete with a deletion plan and confirmation token, A11 admin health, logs, backups, users and
-    notifications, A12 backup manifest) as author proposals; details in MODULE_CONTRACTS.md sections 19-21.
+    notifications, A12 backup manifest) as author proposals; details in MODULE_CONTRACTS.md sections 19-21. v0.8.0
+    (2026-12-26) adds A13 (questions about the caller's own posts) after user decisions B-10..14 in docs/planning/B01_WORKSPACE_LINK.md;
+    details in MODULE_CONTRACTS.md section 22.
 servers:
 - url: /api/v1
 security:
@@ -3104,6 +3106,143 @@ paths:
       security:
       - sessionCookie: []
         csrfHeader: []
+  /ask/ready:
+    post:
+      operationId: A13_post_ask_ready
+      tags:
+      - A13
+      summary: POST /ask/ready
+      description: "Called when a page with a question box opens: sends the posts that have changed to the RAG service and has the AI model loaded, so that the first question does not have to wait for it. Changes nothing the user can see. 503 A13_UNAVAILABLE when the RAG service does not answer."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskReady'
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask:
+    post:
+      operationId: A13_post_ask
+      tags:
+      - A13
+      summary: POST /ask
+      description: "Asks a question about all posts of the caller outside the trash. Accepted, not finished: the sources are there at once, the answer grows and is read with GET /ask/answers/{id} until state is DONE. 503 A13_UNAVAILABLE when the RAG service does not answer; an AI that does not answer is no error but result QUOTED."
+      responses:
+        '202':
+          description: Accepted; not finished
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskAnswer'
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask/answers/{id}:
+    get:
+      operationId: A13_get_ask_answers_id
+      tags:
+      - A13
+      summary: GET /ask/answers/{id}
+      description: "The answer as far as it is. 404 A13_ANSWER_GONE for one that was given up, forgotten (30 minutes, restart) or belongs to somebody else."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskAnswer'
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /ask/scene:
+    post:
+      operationId: A13_post_ask_scene
+      tags:
+      - A13
+      summary: POST /ask/scene
+      description: "How the pieces for a question are found in the caller's posts, as numbers for the 3D scene. POST because a question does not belong in an address. Changes nothing."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskScene'
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskSceneRequest'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask/scenes/{name}:
+    get:
+      operationId: A13_get_ask_scenes_name
+      tags:
+      - A13
+      summary: GET /ask/scenes/{name}
+      description: "The two 3D scenes that do not depend on the caller: how a small network learns, and what other settings would do to the example texts."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskFixedScene'
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - learning
+          - settings
 components:
   securitySchemes:
     sessionCookie:
@@ -3303,3 +3442,17 @@ components:
       $ref: ./schemas/BackupManifest.json
     PostDeletionPlan:
       $ref: ./schemas/PostDeletionPlan.json
+    AskAnswer:
+      $ref: ./schemas/AskAnswer.json
+    AskFixedScene:
+      $ref: ./schemas/AskFixedScene.json
+    AskReady:
+      $ref: ./schemas/AskReady.json
+    AskScene:
+      $ref: ./schemas/AskScene.json
+    AskSceneRequest:
+      $ref: ./schemas/AskSceneRequest.json
+    AskSource:
+      $ref: ./schemas/AskSource.json
+    AskWrite:
+      $ref: ./schemas/AskWrite.json
