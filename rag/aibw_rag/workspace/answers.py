@@ -72,7 +72,7 @@ _HALF_A_MARK = re.compile(r"\s*[\[【][^\]】]{0,24}$")
 # The code that a bracket hangs on: "items", "sorted(", "x=". Without a full stop at its end; and
 # "20:00" or "(" alone is none.
 _HANGS_ON = re.compile(r"(?=[\d.()\[\]{}=]*[A-Za-z_])[\w.()\[\]{}=]*[\w()\[\]{}=]$", re.ASCII)
-_SENTENCE_IS_OVER = re.compile(r"(?:^|[.!?。\n]|[다요죠까함임됨]|(?<![다처])음)[\"'”’)]*\s*$")
+_SENTENCE_IS_OVER = re.compile(r"(?:^|[.!?。\n]|```|[다요죠까함임됨]|(?<![다처])음)[\"'”’)]*\s*$")
 # Where a line or a sentence begins. The marks after a full stop belong to the sentence before.
 _BEGINS = re.compile(rf"(?:^|\n|{_A_MARK}[ \t]*[.!?]|[.!?](?:[ \t]*{_A_MARK})+)[ \t]*$")
 _STARS = r"(?<![A-Za-z0-9_)\]*])\*\*"
@@ -80,6 +80,7 @@ _BOLD = re.compile(rf"(`[^`\n]*`)|{_STARS}(?=\S)(.+?)(?<=[^\s(\[{{,])\*\*")
 # A block, or what stands between ` and `. "코드는 ```로 감쌉니다" only speaks of the sign.
 _CODE = r"```[\w+#.-]*[ \t]*(?:\n.*?(?:```|\Z)|\Z)|```|`[^`\n]*`"
 _CODE_SIGNS = re.compile(r"^[ \t]*```[\w+#.-]*[ \t]*\n?|`", re.MULTILINE)
+_SOURCES_ALONE = re.compile(r"\s*\n[ \t]*((?:\x00\d\])+)[ \t]*(?=\n|\Z)")  # on a line of their own
 _SENTENCES = re.compile(r"[^\n]+?(?:[.!?。]+(?:\[\d+\])*(?=\s|$)|$)", re.MULTILINE)
 _SENTENCE = re.compile(r".*(?<!\d)[.!?。](?=[\s\[【]|$)(?:[ \t]*\[\d+\])*", re.DOTALL)
 
@@ -243,6 +244,7 @@ def tidy(text: str, n: int, given: str = "", *, done: bool = True) -> str:
     text = _MARKS.sub(marks, text)
     if "`" not in given:  # they have shown what is code
         text = _CODE_SIGNS.sub("", text)
+    text = _SOURCES_ALONE.sub(r"\1", text)
     return re.sub(r"\[(?=\d\])", r"\\[", text).replace("\x00", "[").strip()
 
 
