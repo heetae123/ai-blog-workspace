@@ -199,7 +199,7 @@
 .sim-stack { grid-column: 1 / -1; display: flex; gap: 2px; height: 12px; }
 .sim-stack span { min-width: 2px; }
 .sim-stack span:last-child { border-radius: 0 4px 4px 0; }
-.sim-reading { margin-top: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; white-space: pre-line; }
+.sim-reading { margin-top: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; white-space: pre-wrap; }
 
 .sim-table { width: 100%; border-collapse: collapse; font-size: 16px; }
 .sim-table th, .sim-table td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
@@ -247,7 +247,7 @@
 
 .sim-answer { padding: 14px 16px; border: 2px solid var(--accent); border-radius: 12px; background: var(--sim-answer, #f4f9ff); }
 .sim-answer.refused { border-color: var(--sim-refused-line, #b3261e); background: var(--sim-refused, #fff6f4); }
-.sim-answer p { margin: 4px 0; font-size: 18px; font-weight: 700; white-space: pre-line; }
+.sim-answer p { margin: 4px 0; font-size: 18px; font-weight: 700; white-space: pre-wrap; }
 .sim-answer small { color: var(--muted); font-size: 15px; }
 
 .sim-chips { display: flex; flex-wrap: wrap; gap: 8px; }

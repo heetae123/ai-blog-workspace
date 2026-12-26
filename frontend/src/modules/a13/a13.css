@@ -215,7 +215,7 @@
   margin: 0;
   font-size: 1.25rem;
   line-height: 1.8;
-  white-space: pre-line;
+  white-space: pre-wrap; /* as code is indented */
 }
 
 /* The end of what has been written so far. */
@@ -386,7 +386,7 @@
 
 .a13-piece p {
   margin: 4px 0;
-  white-space: pre-wrap; /* as code is indented */
+  white-space: pre-wrap;
 }
 
 .a13-piece .is-heading {

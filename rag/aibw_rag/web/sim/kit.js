@@ -499,7 +499,8 @@ function breakLines(ink, text, width) {
         line.wide += space + wide;
         line.to = at + word.length;
       } else if (word && wide <= width) {
-        line = { from: at, to: at + word.length, wide };
+        const lead = raw.slice(0, at).trim() || at * space + wide > width ? 0 : at; // code is indented
+        line = { from: at - lead, to: at + word.length, wide: lead * space + wide };
       } else if (word) {
         for (let from = at; from < at + word.length; ) { // one word that is wider than the paper
           let to = from + 1;

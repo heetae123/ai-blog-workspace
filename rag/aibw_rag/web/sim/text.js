@@ -251,6 +251,7 @@ export const SEARCH = glued({
   asking: "찾는 중…",
   empty: "질문을 먼저 적어 주세요.",
   shortened: (n) => `질문이 길어서 앞의 ${n}자만 썼습니다.`,
+  full: (n) => `질문은 ${n}자까지 쓸 수 있습니다.`,
   usesMine: "내 글로 보여 줍니다.",
   noneOfMine: "내 글이 아직 없어서 예제 글로 보여 줍니다.",
   askOwn: "내 글에서 궁금한 것을 적어 주세요.",

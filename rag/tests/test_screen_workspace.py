@@ -29,7 +29,7 @@ SCHEMAS = Path(__file__).resolve().parents[2] / "docs" / "contracts" / "schemas"
 NODE_JS = Post("p-node", "1", "Node.js 20.5 설치", ((0, "압축을 풀고 경로를 적는다."),))
 POSTS = (*ALL, NODE_JS)
 QUESTION = "떡은 물에 몇 분 담가?"
-WRITTEN = "떡은 찬물에 10분 담가 둡니다.[1]"
+WRITTEN = "떡은 찬물에 10분 담가 둡니다. [1]"
 View = dict[str, Any]
 
 
@@ -165,7 +165,7 @@ def test_the_picture_of_an_ai_that_reads_and_writes(
 ) -> None:
     view = scene(client, QUESTION)
     best = best_of(view)
-    assert len(best) > 1 and answers[-1]["text"] == WRITTEN
+    assert len(best) > 1 and answers[-1]["text"] == WRITTEN.replace(" [", "[")
     looks = screen({"job": "writing", "view": view, "answers": [None, *answers]})[0]
     unknown, reading, writing, done = looks
     everywhere = range(len(view["pieces"]))
@@ -196,7 +196,7 @@ def test_the_picture_when_other_words_led_to_the_answer(
     assert looks[0]["letter"] == ["AI의 답", "다른 낱말로 한 번 더 찾고 있습니다…"]
     # Those pieces are not in the picture, so none of it may look like the source.
     assert not any(looks[1]["numbers"]) and not any(looks[1]["bright"])
-    assert in_line(looks[1]["letter"]) == "AI의 답 나머지가 0 근처로 눌립니다.[1]"
+    assert in_line(looks[1]["letter"]) == "AI의 답 나머지가 0 근처로 눌립니다. [1]"
 
 
 def test_the_picture_when_no_post_has_the_answer(

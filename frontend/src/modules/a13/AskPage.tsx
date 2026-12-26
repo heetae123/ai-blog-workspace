@@ -58,12 +58,14 @@ function Before() {
   const recent = useRecentPosts()
   const askAnew = useAskAnew()
   if (ready.isPending) return <LoadingState />
-  if (ready.isError) return <ErrorState error={ready.error} onRetry={() => void ready.refetch()} action={searchLink} />
+  // Once something is known, a look that failed does not take it away: somebody may be installing the AI by it.
+  if (!ready.data) return <ErrorState error={ready.error} onRetry={() => void ready.refetch()} action={searchLink} />
   if (ready.data.posts === 0) return <NoPosts />
   const titles = (recent.data ?? []).map((post) => post.title.trim()).filter((title) => title !== '' && title.length <= LONGEST_EXAMPLE)
   return (
     <div className="a13-before">
       <p className="text a13-lead">{ASK.lead(ready.data.posts)}</p>
+      <Changed to={AI_NOW[ready.data.ai]} />
       <AiHelp ready={ready.data} />
       {titles.length > 0 && (
         <section aria-labelledby="a13-examples">
@@ -106,6 +108,19 @@ function Before() {
         </Link>
       </section>
     </div>
+  )
+}
+
+const AI_NOW: Record<AskReady['ai'], string> = { READY: ASK.aiThere, WAKING: ASK.sleeping, OFF: ASK.aiOffTitle, NO_MODEL: ASK.aiMissingTitle, ASLEEP: '' }
+
+/** Tells a screen reader what the page has changed by itself. What it began with is read like everything else. */
+function Changed({ to }: { to: string }) {
+  const [first, setFirst] = useState<string | null>(to)
+  if (first !== null && first !== to) setFirst(null)
+  return (
+    <p className="sr-only" role="status">
+      {first === null ? to : ''}
+    </p>
   )
 }
 
@@ -266,18 +281,19 @@ function Finished({ answer, onSource, again }: { answer: AskAnswer; onSource: (n
 function HowToWake({ trouble }: { trouble: NonNullable<AskAnswer['trouble']> }) {
   const lacking = trouble === 'AI_OFF' ? 'OFF' : trouble === 'AI_NO_MODEL' ? 'NO_MODEL' : null
   const ready = useQuery({ ...readyQuery, staleTime: 0, enabled: lacking !== null })
+  const [since] = useState(Date.now)
   if (lacking === null) return null
   // What was known before the question may be from a time when the AI was still there.
-  const now = ready.isFetchedAfterMount ? ready.data : undefined
-  if (now?.ai === 'READY') {
-    return (
-      <p className="text" role="status">
-        {ASK.aiReady}
-      </p>
-    )
-  }
-  if (now) return <AiHelp ready={now} titled={false} />
-  return lacking === 'OFF' ? <AiHelp ready={{ ai: lacking, model: '' }} titled={false} /> : null
+  const now = ready.data && ready.dataUpdatedAt >= since ? ready.data : undefined
+  const ai = now?.ai ?? lacking
+  return (
+    <>
+      <Changed to={ai === 'READY' ? ASK.aiReady : AI_NOW[ai]} />
+      {ai === 'READY' && <p className="text">{ASK.aiReady}</p>}
+      {/* The answer has said what was lacking, not what is lacking now. */}
+      {(now || lacking === 'OFF') && <AiHelp ready={now ?? { ai: lacking, model: '' }} titled={ai !== lacking} />}
+    </>
+  )
 }
 
 function Written({ title, runs, growing = false, onSource }: { title: string; runs: readonly Run[]; growing?: boolean; onSource?: (n: number) => void }) {

@@ -87,6 +87,7 @@ export const ASK = {
   aiMissing:
     'Windows 시작 메뉴에서 ‘cmd’를 찾아 연 다음, 아래 한 줄을 붙여 넣고 Enter를 누르세요. 크기가 6GB쯤이라 오래 걸릴 수 있지만 한 번만 하면 됩니다.',
   aiMissingNext: '맨 아랫줄에 ‘success’가 나오면 끝입니다. 이 안내도 저절로 사라집니다.',
+  aiThere: 'AI가 준비되었습니다.',
   aiReady: 'AI가 준비되었습니다. ‘다시 물어보기’를 누르면 새 문장으로 답합니다.',
   installCommand: (model: string) => `ollama pull ${model}`,
   copy: '복사',

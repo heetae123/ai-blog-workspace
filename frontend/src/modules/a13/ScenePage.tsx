@@ -5,7 +5,7 @@ import { leave, open } from '@aibw/sim/sim.js'
 import '@aibw/sim/sim.css'
 import { MenuIcon } from '../../app/shell/icons'
 import { useWorkspace } from '../../app/shell/contexts'
-import { askPath, tidyQuestion } from '../../shared/ask'
+import { askPath, tidyQuestion, useAskAnew } from '../../shared/ask'
 import { Glyph } from '../../shared/ui/Glyph'
 import { isScene, scenePath, type SceneName } from './scenes'
 import { simHost } from './simHost'
@@ -27,6 +27,7 @@ function Scene({ scene, question }: { scene: SceneName; question: string }) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const { openMenu } = useWorkspace()
+  const askAnew = useAskAnew()
   const root = useRef<HTMLDivElement>(null)
   // The address of the answer that this page was opened from (AskPage).
   const from = (useLocation().state as { from?: string } | null)?.from
@@ -46,10 +47,13 @@ function Scene({ scene, question }: { scene: SceneName; question: string }) {
   useEffect(() => leave, [])
   useEffect(() => {
     if (!root.current) return
-    // Another question asked inside of the scene is shown there already when the address follows.
-    const asked = (query: string) => stay(scenePath(scene, query))
+    // What is asked inside of the scene is shown there already when the address follows.
+    const asked = (query: string) => {
+      askAnew(query)
+      stay(scenePath(scene, query))
+    }
     void open(root.current, { host, scene, query: question || null, source: 'mine', revision: '', asked })
-  }, [host, scene, question, stay])
+  }, [host, scene, question, stay, askAnew])
 
   // The links inside of the scene are plain ones: stay in this page's router.
   const follow = (e: MouseEvent) => {

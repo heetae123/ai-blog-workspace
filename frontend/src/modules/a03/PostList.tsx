@@ -222,9 +222,12 @@ export function PostList({ mode }: { mode: ListMode }) {
           onRetry={() => void list.refetch()}
           action={
             filtering ? (
-              <button type="button" className="btn btn-quiet" onClick={resetAll}>
-                검색·필터 초기화
-              </button>
+              <>
+                <button type="button" className="btn btn-quiet" onClick={resetAll}>
+                  검색·필터 초기화
+                </button>
+                {ask /* what was typed may be a question that is too long for a search */}
+              </>
             ) : (
               <Link className="btn btn-quiet" to="/">
                 홈으로 이동

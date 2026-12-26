@@ -93,7 +93,7 @@ describe('A13 the 3D page', () => {
     await toTheAnswer()
     expect(await title(/AI가/)).toBeInTheDocument()
     await waitFor(() => expect(theAnswer()).toHaveTextContent('도서관은 저녁'))
-    await waitFor(() => expect(theAnswer()).toHaveTextContent('도서관은 저녁 8시에 닫습니다.[1]'))
+    await waitFor(() => expect(theAnswer()).toHaveTextContent('도서관은 저녁 8시에 닫습니다. [1]'))
     expect(screen.getByRole('button', { name: /^1번: 마을 도서관 안내/ })).toBeInTheDocument()
     expect(fake.count('POST /ask')).toBe(1)
 
@@ -120,11 +120,45 @@ describe('A13 the 3D page', () => {
     expect(screen.getByRole('textbox', { name: '질문' })).toHaveValue('책은 몇 권?')
     expect(fake.calls.filter((c) => c.path === '/ask/scene').map((c) => c.body)).toEqual([{ question: Q }, { question: '책은 몇 권?' }])
     await toTheAnswer()
-    await waitFor(() => expect(theAnswer()).toHaveTextContent('책은 몇 권? 그 답입니다.[1]'))
+    await waitFor(() => expect(theAnswer()).toHaveTextContent('책은 몇 권? 그 답입니다. [1]'))
     await pressLast(ASK.toAnswer)
     expect(await screen.findByText(ASK.care)).toBeInTheDocument()
     expect(address(router)).toBe('/ask?q=책은 몇 권?')
     expect(fake.calls.filter((c) => c.path === '/ask').at(-1)?.body).toMatchObject({ question: '책은 몇 권?' })
+  })
+
+  it('the same question asked there once more is answered from the posts as they are now', async () => {
+    let n = 0
+    const fake = api({ 'POST /ask': () => ({ status: 202, body: answer({ id: ID.replace(/1$/, String(++n)), text: `답 ${n}[1]` }) }) })
+    const { router } = renderApp({ path: how('search', Q) })
+    for (const n of [1, 2, 3]) {
+      await title(n === 1 ? '글을 읽습니다' : '질문을 낱말로 나눕니다')
+      await toTheAnswer()
+      await waitFor(() => expect(theAnswer()).toHaveTextContent(`답 ${n} [1]`))
+      if (n < 3) await askIn3d(Q)
+    }
+    expect(fake.count('POST /ask')).toBe(3)
+    // And that is the one the way back leads to.
+    await pressLast(ASK.toAnswer)
+    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
+    expect(address(router)).toBe(`/ask?q=${Q}`)
+    expect(screen.getByRole('region', { name: ASK.answerTitle })).toHaveTextContent('답 3')
+    expect(fake.count('POST /ask')).toBe(3)
+  })
+
+  it('says that a question that was pasted there has been cut', async () => {
+    api()
+    renderApp({ path: how('search', Q) })
+    await title('글을 읽습니다')
+    const input = screen.getByRole('textbox', { name: '질문' })
+    const note = () => within(input.closest('form') as HTMLElement).getByRole('status')
+    expect(note()).toHaveTextContent('내 글로 보여 줍니다.')
+    await userEvent.clear(input)
+    await userEvent.paste('가'.repeat(250))
+    expect(input).toHaveValue('가'.repeat(200))
+    expect(note()).toHaveTextContent('질문은 200자까지 쓸 수 있습니다.')
+    await userEvent.type(input, '{Backspace}')
+    expect(note()).toHaveTextContent('내 글로 보여 줍니다.')
   })
 
   it('opened without a question, it leads to the answer of the one that is asked there', async () => {
@@ -204,7 +238,7 @@ describe('A13 the 3D page', () => {
     await title('글을 읽습니다')
     await toTheAnswer()
     expect(await screen.findByText(new RegExp(`^${why}`))).toBeInTheDocument()
-    expect(theAnswer()).toHaveTextContent('arr[1]은 9시입니다.[1]')
+    expect(theAnswer()).toHaveTextContent('arr[1]은 9시입니다. [1]')
     expect(screen.queryByRole('button', { name: /^1번: / })).toBeNull()
   })
 

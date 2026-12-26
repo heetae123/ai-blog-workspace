@@ -85,10 +85,14 @@ function questionBar(question, look, show, about, broken) {
   note.setAttribute("role", "status");
   form.append(label, input, button, note);
   const say = (text, problem = false) => {
-    note.textContent = text;
+    if (note.textContent !== text) note.textContent = text; // or it is read out with every letter
     note.classList.toggle("problem", problem);
   };
   let waiting = false;
+  // What was pasted may have been cut without a word.
+  input.addEventListener("input", () => {
+    if (!waiting) say(input.value.length < LONGEST ? about : SEARCH.full(LONGEST));
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (waiting) return;

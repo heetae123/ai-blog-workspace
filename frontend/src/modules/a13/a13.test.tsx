@@ -105,19 +105,28 @@ describe('A13 before a question', () => {
     const fake = api({ 'POST /ask/ready': { body: { ...ready, ai: 'OFF' } } })
     renderApp({ path: '/ask' })
     expect(await screen.findByText(ASK.aiOffTitle)).toBeInTheDocument()
+    expect(spokenNow().join('')).toBe('') // it stands there, like everything the page began with
     fake.set('POST /ask/ready', { body: { ...ready, ai: 'NO_MODEL' } })
     later()
-    expect(await screen.findByText(ASK.aiMissingTitle)).toBeInTheDocument()
-    fake.set('POST /ask/ready', { body: { ...ready, ai: 'WAKING' } })
+    expect(await screen.findByText(ASK.installCommand(ready.model))).toBeInTheDocument()
+    expect(spokenNow()).toContain(ASK.aiMissingTitle)
+    // One look that fails does not take away what somebody is just typing off.
+    fake.set('POST /ask/ready', { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) })
     later()
-    expect(await screen.findByText(ASK.sleeping)).toBeInTheDocument()
+    await waitFor(() => expect(fake.count('POST /ask/ready')).toBe(3))
+    fake.set('POST /ask/ready', { body: { ...ready, ai: 'WAKING' } })
+    expect(await screen.findByText(ASK.installCommand(ready.model))).toBeInTheDocument()
+    later()
+    await waitFor(() => expect(spokenNow()).toContain(ASK.sleeping))
+    expect(screen.queryByText(ASK.installCommand(ready.model))).toBeNull()
     fake.set('POST /ask/ready', { body: ready })
     later()
-    await waitFor(() => expect(screen.queryByText(ASK.sleeping)).toBeNull())
-    expect(fake.count('POST /ask/ready')).toBe(4)
+    await waitFor(() => expect(spokenNow()).toContain(ASK.aiThere))
+    expect(screen.queryByText(ASK.sleeping)).toBeNull()
+    expect(fake.count('POST /ask/ready')).toBe(5)
     later()
     later()
-    expect(fake.count('POST /ask/ready')).toBe(4)
+    expect(fake.count('POST /ask/ready')).toBe(5)
   })
 
   it('L-03 when the service is off: says that writing goes on, tries again, and offers the search', async () => {
@@ -309,7 +318,7 @@ describe('A13 an answer', () => {
     expect(fake.count('POST /ask')).toBe(2)
   })
 
-  it('L-03 says when the AI is there again after a sentence was quoted', async () => {
+  it('L-03 says what is next, and when the AI is there again, after a sentence was quoted', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const quoted = answer({ result: 'QUOTED', trouble: 'AI_OFF', text: '도서관은 아침 9시에 열고 저녁 8시에 닫습니다.' })
     // What was known when the box was touched is old by now: the AI has been switched off since.
@@ -325,10 +334,28 @@ describe('A13 an answer', () => {
     fake.set('POST /ask/ready', { body: { ...ready, ai: 'OFF' } })
     act(() => look?.({ ...ready, ai: 'OFF' }))
     expect(await screen.findByRole('link', { name: ASK.aiDownload })).toBeInTheDocument()
+    expect(screen.queryByText(ASK.aiOffTitle)).toBeNull() // the answer says so already
+    // The answer goes on saying what was lacking, so the next step says itself what it is about.
+    fake.set('POST /ask/ready', { body: { ...ready, ai: 'NO_MODEL' } })
+    later()
+    expect(await screen.findByText(ASK.installCommand(ready.model))).toBeInTheDocument()
+    expect(document.querySelector('.a13-help-title')).toHaveTextContent(ASK.aiMissingTitle)
+    expect(spokenNow()).toContain(ASK.aiMissingTitle)
     fake.set('POST /ask/ready', { body: ready })
     later()
-    expect(await screen.findByText(ASK.aiReady)).toBeInTheDocument()
-    expect(screen.queryByText(ASK.aiOff)).toBeNull()
+    await waitFor(() => expect(spokenNow()).toContain(ASK.aiReady))
+    expect(document.querySelector('.a13-help')).toBeNull()
+  })
+
+  it('L-03 does not take an old look for the AI of now when the new one fails', async () => {
+    const fake = api({ 'POST /ask': { status: 202, body: answer({ result: 'QUOTED', trouble: 'AI_OFF', text: '저녁 8시에 닫습니다.' }) } })
+    const { router } = renderApp({ path: '/ask' })
+    expect(await screen.findByText(ASK.lead(8))).toBeInTheDocument()
+    fake.set('POST /ask/ready', { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) })
+    await act(() => router.navigate(ask(Q)))
+    await waitFor(() => expect(fake.count('POST /ask/ready')).toBe(2))
+    expect(await screen.findByText(ASK.aiOff)).toBeInTheDocument()
+    expect(screen.queryByText(ASK.aiReady)).toBeNull()
   })
 
   it('a question without any post leads to writing one', async () => {
@@ -391,24 +418,46 @@ describe('A13 several questions', () => {
 
   it('the same question asked by hand once more is answered from the posts as they are now', async () => {
     const { router } = renderApp({ path: '/ask' })
-    for (const n of [1, 2, 3]) {
+    const askIt = async () => {
       const input = await box()
       await userEvent.clear(input)
       await userEvent.type(input, '같은 질문?{Enter}')
-      if (n > 1) await seeAnswer(`같은 질문? 답 ${n}`)
-      else await screen.findByRole('region', { name: ASK.foundTitle })
+    }
+    await askIt()
+    await screen.findByRole('region', { name: ASK.foundTitle })
+    // Not while the answer is on its way: it would only take longer.
+    await askIt()
+    await userEvent.click(screen.getByRole('button', { name: '물어보기' }))
+    expect(fake.count('POST /ask')).toBe(1)
+    fake.set(`GET /ask/answers/${id(1)}`, { body: answer({ text: '같은 질문? 답 1[1]' }) })
+    for (const n of [1, 2, 3]) {
+      if (n > 1) await askIt()
+      await seeAnswer(`같은 질문? 답 ${n}`)
       // The post somebody went to was that of the answer before: number 1 of this one may be another.
       expect(document.querySelector('.is-picked')).toBeNull()
-      if (n === 2) await userEvent.click(screen.getByRole('button', { name: ASK.goSource(1) }))
+      await userEvent.click(screen.getByRole('button', { name: ASK.goSource(1) }))
     }
-    expect(fake.calls.filter((c) => c.path === '/ask').map((c) => c.body)).toEqual([
-      { question: '같은 질문?' },
-      { question: '같은 질문?', instead_of: id(1) },
-      { question: '같은 질문?' },
-    ])
+    expect(fake.calls.filter((c) => c.path === '/ask').map((c) => c.body)).toEqual(Array(3).fill({ question: '같은 질문?' }))
     // One step back leaves the question: asking it again added no pages.
     await act(() => router.navigate(-1))
     expect(await screen.findByText(ASK.lead(8))).toBeInTheDocument()
+  })
+
+  it('an answer that cannot be read any more, or that was left alone, is asked anew', async () => {
+    const { router } = renderApp({ path: ask('첫째 질문?') })
+    await screen.findByRole('region', { name: ASK.foundTitle })
+    // Left for another page while it is written, and asked again there: nobody has looked on since.
+    await act(() => router.navigate('/ask'))
+    await userEvent.type(await box(), '첫째 질문?{Enter}')
+    await seeAnswer('첫째 질문? 답 2')
+    expect(fake.last('POST /ask')?.body).toEqual({ question: '첫째 질문?', instead_of: id(1) })
+    fake.set('POST /ask', { status: 202, body: answer({ id: id(5), state: 'READING', result: null, text: '' }) })
+    fake.set(`GET /ask/answers/${id(5)}`, { status: 404, body: errorBody('A13_ANSWER_GONE', 'x') })
+    await userEvent.type(await box(), '{Enter}')
+    expect(await screen.findByText('이 답은 더 이상 없습니다. 다시 물어봐 주세요.')).toBeInTheDocument()
+    fake.set('POST /ask', { status: 202, body: answer({ id: id(6) }) })
+    await userEvent.type(await box(), '{Enter}')
+    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
   })
 
   it('an example, the sidebar and the post list ask anew, too', async () => {
@@ -561,6 +610,14 @@ describe('A13 the ways there', () => {
     renderApp({ path: `/posts?q=${encodeURIComponent('주차장 위치')}` })
     expect(await screen.findByText('조건에 맞는 글이 없습니다.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '내 글에 물어보기: ‘주차장 위치’' })).toHaveAttribute('href', ask('주차장 위치'))
+  })
+
+  it('post list: a question that is too long for a search can still be asked', async () => {
+    api({ 'GET /posts': { status: 422, body: errorBody('VALIDATION_ERROR', 'x') }, 'GET /categories': { body: { items: [], next_cursor: null } }, 'GET /tags': { body: { items: [], next_cursor: null } } })
+    const long = '주차장은 어디에 있어? '.repeat(9).trim()
+    renderApp({ path: `/posts?q=${encodeURIComponent(long)}` })
+    expect(await screen.findByRole('button', { name: '검색·필터 초기화' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: `내 글에 물어보기: ‘${long}’` })).toHaveAttribute('href', ask(long))
   })
 
   it('has no menu entry of its own (B-10)', async () => {

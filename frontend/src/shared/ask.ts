@@ -1,6 +1,7 @@
 // Asking a question about one's own posts (A13), as far as other modules offer it: the home page, the post list and
 // the sidebar have a way there. The page itself is modules/a13.
-import { queryOptions, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { queryOptions, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiFetch } from './api/client'
 import type { components } from './api/schema'
 
@@ -46,12 +47,21 @@ export const readyQuery = queryOptions({
 
 /**
  * To be called with a question that somebody asks by hand, wherever that is: it is answered from the posts as they are
- * now, also when the same question has been answered before. One that is just being sent (a double click) is not sent twice.
+ * now, also when the same question has been answered before. One that is just being sent (a double click) is not sent
+ * twice, and an answer that is growing before somebody's eyes does not begin again.
  */
 export function useAskAnew(): (question: string) => void {
   const client = useQueryClient()
-  return (question) => {
-    const queryKey = askKeys.asked(tidyQuestion(question))
-    if (client.isFetching({ queryKey }) === 0) void client.resetQueries({ queryKey })
-  }
+  return useCallback(
+    (question) => {
+      const queryKey = askKeys.asked(tidyQuestion(question))
+      if (client.isFetching({ queryKey }) === 0 && !isGrowing(client, client.getQueryData<string>(queryKey))) void client.resetQueries({ queryKey })
+    },
+    [client],
+  )
+}
+
+function isGrowing(client: QueryClient, id: string | undefined): boolean {
+  const answer = id && client.getQueryCache().find<components['schemas']['AskAnswer']>({ queryKey: askKeys.answer(id) })
+  return Boolean(answer && answer.isActive() && answer.state.status === 'success' && answer.state.data?.state !== 'DONE')
 }
