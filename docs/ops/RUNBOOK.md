@@ -99,9 +99,10 @@ scripts/ops/rollback.sh --env PROD --to 0.0.9 --restore-backup <backup_id> --bac
 | "글에서 그대로 옮긴 문장" + AI가 꺼져 있다는 말 | 이 PC의 Ollama가 꺼져 있음 | 시작 메뉴에서 Ollama를 켠다. 작업 공간은 다시 시작하지 않아도 된다 |
 | AI가 아직 설치되지 않았다는 말 | 모델이 없음 | 화면에 나온 명령(`ollama pull …`)을 실행한다 |
 | "지금은 물어볼 수 없습니다" | `rag`가 꺼졌거나 다시 시작하는 중 | `<compose> ps rag`, `<compose> logs --tail 50 rag`(글·질문은 기록되지 않는다), `<compose> up -d rag` |
+| 위의 말이 계속 나오는데 `ps`에는 켜져 있음 | `rag`가 연결만 받고 대답하지 않음 | `<compose> restart rag`. 메모리에만 두므로 잃는 것이 없다. 그동안에도 쓰기·저장·발행은 된다(묻는 요청은 2초, 답을 읽는 요청은 4초 만에 물러난다) |
 | 답이 늘 느림 | 그래픽 카드를 못 쓰거나 메모리가 모자람 | `ollama ps`의 `PROCESSOR` 칸이 GPU인지 본다. 작은 모델(`gemma4:e2b-it-qat`)은 더 빠르지만 더 틀린다 |
 
-- **끄고 싶으면**: `<compose> stop rag`. 물어보기만 안 되고 나머지는 그대로 동작한다.
+- **끄고 싶으면**: `<compose> stop rag`. 물어보기만 안 되고 나머지는 그대로 동작한다. 다음 배포·되돌리기·복원 때는 다른 서비스와 함께 다시 켜진다(스크립트가 `up -d`를 부른다). 그 뒤에 다시 끈다.
 - **다른 주소·모델을 쓰려면**(보통은 필요 없음): env 파일에 `AIBW_OLLAMA_URL`(기본 `http://host.docker.internal:11434`), `AIBW_AI_MODELS`(쉼표로 이은 이름, 앞의 것부터 설치된 것을 씀)를 적고 `<compose> up -d rag`. 모델을 바꾸기 전에 시험을 본다: `cd rag && .venv/Scripts/python -m aibw_rag.workspace.exam --model <이름>`.
 - **되돌리기**: 이 서비스가 없던 버전(0.2.2까지)의 이미지로 되돌리면 `rag` 컨테이너는 아무 일도 하지 않고 기다린다. 따로 지울 것은 없다.
 - Ollama는 이 PC 안에서만 듣는다(기본 `127.0.0.1:11434`). `OLLAMA_HOST=0.0.0.0`으로 바꾸지 않는다 — 다른 기기에서 열리게 되며, 컨테이너가 닿는 데에도 필요 없다(Docker Desktop의 `host.docker.internal`로 닿는 것을 확인함).
