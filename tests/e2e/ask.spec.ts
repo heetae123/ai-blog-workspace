@@ -135,6 +135,9 @@ test('답하는 서비스가 꺼져 있어도 글쓰기는 되고, 켜지면 저
     if (await again.isVisible()) await again.click()
     await expect(page.getByText(/모두 읽어 두었습니다/)).toBeVisible({ timeout: 4_000 })
   }).toPass({ timeout: 90_000 })
-  expect(textsOf(await ask(api, '손전등은 어디에 있어?'))).toContain('현관 서랍')
+  // 화면이 돌아왔어도 다른 서버 프로세스는 5초까지 더 쉴 수 있다(계약 22.8).
+  await expect(async () => {
+    expect(textsOf(await ask(api, '손전등은 어디에 있어?'))).toContain('현관 서랍')
+  }).toPass({ timeout: 40_000 })
   await api.dispose()
 })
