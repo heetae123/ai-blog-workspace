@@ -16,7 +16,7 @@
 - 백엔드 모듈 `apps/ask`(테이블 없음), `posts.interfaces`의 `post_versions`·`read_post_texts`, 계약 OpenAPI 0.8.0·스키마 7개·모듈 계약 22절, 오류 코드 `A13_UNAVAILABLE`·`A13_ANSWER_GONE`
 - **AI가 꺼졌거나 설치되지 않았을 때**: 글의 문장을 그대로 옮겨 보이고, 켜거나 설치하는 법을 그 자리에서 알린다. 끝나면 안내가 저절로 바뀐다
 - **모든 화면에 해당하는 변경**: 화면이 API를 부를 때 자기 주소를 알리지 않는다(`referrerPolicy: 'no-referrer'`). 질문이나 검색어가 든 주소가 nginx 오류 기록에 남지 않게 하려는 것이다. CSRF 검사에 쓰는 `Origin`은 그대로 간다
-- **AI 시험** `python -m aibw_rag.workspace.exam`: 문제 60개로 모델 세 개를 재고 고름(B01 6절). 제품 그대로 답이 있는 38개 중 34개 맞힘, 없는 22개 중 19개를 "없다"고 함. 한 문제 평균 5.3초(다시 보았을 때 8.5초, 답은 같음)
+- **AI 시험** `python -m aibw_rag.workspace.exam`: 문제 60개로 모델 세 개를 재고 고름(B01 6절). 제품 그대로 답이 있는 38개 중 34개 맞힘, 없는 22개 중 19개를 "없다"고 함. 한 문제 평균 5.3초(다시 두 번 보았을 때 8.5초와 6.8초, 점수는 같음)
 - **쉬운 안내서** `docs/ASK_GUIDE.md`, 기획 `docs/planning/B01_WORKSPACE_LINK.md`, E2E `ask.spec.ts`(묻기 → 답 → 입체 화면, 고침·휴지통 반영, 남의 글, 서비스가 꺼진 동안의 글쓰기)
 - 영향: Compose 서비스가 하나 늘고(`rag`, 1.0 CPU·512M) backend 이미지가 463 → 594 MB가 된다. 새 env 값은 필요 없다. 처음 한 번 Ollama와 모델(6.1 GB)을 설치해야 AI가 답한다 — 없으면 글의 문장을 그대로 옮긴다. **RAG나 AI가 꺼져도 쓰기·저장·발행은 그대로**이고, 이 서비스가 없던 버전으로 되돌려도 된다(그때 `rag`는 기다리기만 한다). DB migration 없음
 - 상위 요구사항 변경: PRODUCT 2.2(2.3절), PROJECT_OVERVIEW 1.4(4.3절), B00 1.3. B-01의 "서로 호출하지 않는다"는 "서로 import하지 않고, A의 이 기능만 HTTP로 부른다"로 바뀜
