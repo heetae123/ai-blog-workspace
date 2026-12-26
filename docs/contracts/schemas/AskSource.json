@@ -30,6 +30,13 @@
     "text": {
       "type": "string",
       "description": "The piece of the post, plain text with line breaks."
+    },
+    "headings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The lines of text that are headings in the post."
     }
   },
   "required": [
@@ -38,7 +45,8 @@
     "post_id",
     "title",
     "section",
-    "text"
+    "text",
+    "headings"
   ],
   "additionalProperties": false
 }

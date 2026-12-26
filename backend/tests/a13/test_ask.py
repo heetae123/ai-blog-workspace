@@ -6,6 +6,7 @@ import logging
 import socket
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -144,9 +145,9 @@ def test_posts_that_change_while_they_are_sent(
     times = 1
     call = client.call
 
-    def saving(method: str, path: str, body: Any = None) -> Any:
+    def saving(method: str, path: str, body: Any = None, *, until: float) -> Any:
         nonlocal times
-        reply = call(method, path, body)
+        reply = call(method, path, body, until=until)
         if path.endswith("/posts") and times > 0:
             times -= 1
             save(api, post, doc_of(f"떡은 {times + 1}분 담근다. {uuid.uuid4()}"))
@@ -280,6 +281,24 @@ def test_a_post_whose_body_is_not_in_the_draft_any_more(api: Api, rag: FakeRag, 
     assert ask(api, "떡은?")["text"] == "떡은 10분 담근다.[1]"
 
 
+def test_an_old_text_is_not_sent_as_the_new_one(api: Api, rag: FakeRag, user: Any) -> None:
+    post = write(api, "떡볶이", "떡은 10분 담근다.")
+    interfaces.pin_snapshot(user.pk, uuid.UUID(post["id"]), post["revision"])  # goes to Drive
+    save(api, post, doc_of("떡은 20분 담근다."))
+    both = PostSnapshot.objects.filter(post_id=post["id"])
+    assert both.count() == 2
+    both.filter(pinned=True).update(pinned=True)  # what was changed last is usually read last
+    assert ask(api, "떡은?")["text"] == "떡은 20분 담근다.[1]"
+
+
+def test_a_post_in_the_trash_is_not_read_either(api: Api, user: Any) -> None:
+    """It went there after the list was made."""
+    post = write(api, "떡볶이", "떡은 10분 담근다.")
+    assert len(interfaces.read_post_texts(user.pk, [uuid.UUID(post["id"])])) == 1
+    api.delete(f"{POSTS}/{post['id']}")
+    assert interfaces.read_post_texts(user.pk, [uuid.UUID(post["id"])]) == []
+
+
 class _NoDrive:
     def fetch_original(self, *args: Any) -> Any:
         raise AssertionError("Drive was asked")
@@ -380,21 +399,66 @@ def test_it_can_be_switched_off(api: Api, rag: FakeRag, settings: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "reply", [(500, b"{}"), (404, b"{}"), (422, b"{}"), (302, b""), (200, b"no json"), (200, b"[]")]
+    "reply",
+    [
+        (500, b"{}"),
+        (404, b"{}"),
+        (422, b"{}"),
+        (302, b""),
+        (200, b"no json"),
+        (200, b"[]"),
+        pytest.param((200, b'{"missing": "%s"}' % (b"x" * 9_000_000)), id="without an end"),
+    ],
 )
 def test_a_reply_that_makes_no_sense(api: Api, rag: FakeRag, reply: tuple[int, bytes]) -> None:
     rag.reply = reply
     assert_error_body(api.post(ASK, {"question": "떡은?"}), "A13_UNAVAILABLE", 503)
 
 
-def test_it_is_not_waited_for_without_end(
+def test_a_service_that_hangs_holds_nobody_up(
     api: Api, rag: FakeRag, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(client, "ANSWER_SECONDS", 0.2)
-    rag.sleep = 2
+    """It takes the call and never answers. Two workers that wait for it cannot save a post."""
+    monkeypatch.setattr(client, "CONNECT_SECONDS", 0.3)
+    monkeypatch.setattr(client, "LOOK_SECONDS", 0.3)
+    rag.hangs = True
+    look = f"{ASK}/answers/{uuid.uuid4()}"
+    for first in (lambda: api.post(f"{ASK}/ready"), lambda: api.get(look)):
+        client.pause.end()
+        began = time.monotonic()
+        assert_error_body(first(), "A13_UNAVAILABLE", 503)
+        assert 0.2 < time.monotonic() - began < 1.5
+        began = time.monotonic()  # and the next ones do not even try
+        assert_error_body(api.post(ASK, {"question": "떡은?"}), "A13_UNAVAILABLE", 503)
+        assert_error_body(api.get(f"{ASK}/scenes/learning"), "A13_UNAVAILABLE", 503)
+        assert_error_body(api.get(look), "A13_UNAVAILABLE", 503)
+        assert time.monotonic() - began < 0.2
+
+
+def test_all_of_a_request_together_has_an_end(
+    api: Api, rag: FakeRag, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every call by itself is quick enough. What was sent is kept, so the next request gets on."""
+    monkeypatch.setattr(client, "ANSWER_SECONDS", 0.8)
+    monkeypatch.setattr(client, "PAUSE_SECONDS", 0.0)
+    monkeypatch.setattr(service, "POSTS_AT_ONCE", 1)
+    for n in range(6):
+        write(api, f"글 {n}", f"{n}번 글이다.")
+    rag.sleep = 0.2
     began = time.monotonic()
-    assert_error_body(api.post(ASK, {"question": "떡은?"}), "A13_UNAVAILABLE", 503)
-    assert time.monotonic() - began < 1.5
+    assert_error_body(api.post(ASK, {"question": "글이다"}), "A13_UNAVAILABLE", 503)
+    assert time.monotonic() - began < 2
+    assert 0 < len(rag.paths()) < 6
+    tries = [api.post(ASK, {"question": "글이다"}).status_code for _ in range(4)]
+    assert tries[-1] == 202
+
+
+def test_a_worker_is_not_ended_while_it_waits() -> None:
+    """gunicorn ends one after 30 seconds, and then the answer is a 500 (backend/Dockerfile)."""
+    assert 2 * client.CONNECT_SECONDS + client.ANSWER_SECONDS < 30
+    dockerfile = (Path(__file__).parents[2] / "Dockerfile").read_text(encoding="utf-8")
+    start = dockerfile.strip().splitlines()[-1]
+    assert start.startswith('CMD ["gunicorn"') and "--timeout" not in start
 
 
 # -- the requests ----------------------------------------------------------------------------------

@@ -116,6 +116,7 @@ services:
       - sh
       - -c
       - cd /opt/rag && exec venv/bin/python -m aibw_rag.workspace --host 0.0.0.0 || exec sleep infinity
+    init: true  # a `sleep` alone does not hear that it should stop
     restart: unless-stopped
     environment:
       AIBW_OLLAMA_URL: ${AIBW_OLLAMA_URL:-http://host.docker.internal:11434}

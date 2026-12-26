@@ -100,6 +100,8 @@ services:
     image: *backend-image
     build: !reset null
     restart: unless-stopped
+    # No swap: when the memory is full it is started again at once, instead of getting slower and slower.
+    memswap_limit: 512M
     deploy:
       resources:
         limits:

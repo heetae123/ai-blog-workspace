@@ -19,9 +19,14 @@ from apps.ask import errors
 
 logger = logging.getLogger("apps.ask")
 
+# There are two workers. While both of them wait for this service nothing can be saved, so nobody
+# waits longer than it takes to see that it does not react.
 CONNECT_SECONDS = 2.0
-ANSWER_SECONDS = 25.0  # below the 30 seconds after which gunicorn ends a worker
-# After it could not be reached, how long nobody else has to wait to learn the same.
+# For everything one request needs of it: below the 30 seconds after which gunicorn ends a worker.
+ANSWER_SECONDS = 24.0
+# For a look at how far an answer is. The browser comes again anyway.
+LOOK_SECONDS = 4.0
+# After it did not react, how long nobody else has to wait to learn the same.
 PAUSE_SECONDS = 5.0
 _MAX_BYTES = 8 * 1024 * 1024
 
@@ -51,11 +56,22 @@ pause = _Pause()
 _connecting = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ask-connect")
 
 
-def call(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any] | None:
+def begin() -> float:
+    """Before anything that may take long. A service that takes calls and does not react (it is
+    out of memory, say) is found out here. Returns the time by which everything has to be done."""
+    call("GET", "/health", until=monotonic() + CONNECT_SECONDS)
+    return monotonic() + ANSWER_SECONDS
+
+
+def call(
+    method: str, path: str, body: dict[str, Any] | None = None, *, until: float
+) -> dict[str, Any] | None:
     """The answer of the service; None for a 404. A13_UNAVAILABLE for everything else."""
     address = urlsplit(settings.AIBW_RAG_URL)
     if not address.hostname or pause.is_on:
         raise errors.unavailable()
+    if monotonic() >= until:
+        raise _trouble("no time left")
     connection = http.client.HTTPConnection(
         address.hostname, address.port or 80, timeout=CONNECT_SECONDS
     )
@@ -68,7 +84,7 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str
             pause.begin()
             raise _trouble(type(exc).__name__) from exc
         if connection.sock is not None:
-            connection.sock.settimeout(ANSWER_SECONDS)
+            connection.sock.settimeout(max(until - monotonic(), 0.01))
         payload = None if body is None else json.dumps(body).encode()
         connection.request(method, path, payload, {"Content-Type": "application/json"})
         response = connection.getresponse()
@@ -79,6 +95,8 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str
             raise _trouble(f"HTTP {response.status}")
         answer = json.loads(raw)
     except (OSError, http.client.HTTPException, ValueError) as exc:
+        if isinstance(exc, TimeoutError):
+            pause.begin()
         raise _trouble(type(exc).__name__) from exc
     finally:
         connection.close()

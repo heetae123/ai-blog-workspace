@@ -44,7 +44,7 @@
     },
     "text": {
       "type": "string",
-      "description": "Plain text. In a written answer [n] after a sentence is the number of its source."
+      "description": "Plain text. In a written answer (ANSWERED, and while it grows) [n] is the number of a source; brackets like these that belong to the text itself are written \\[n]. A quoted sentence is word for word."
     },
     "trouble": {
       "anyOf": [
@@ -76,6 +76,10 @@
         "type": "string"
       },
       "description": "Figures of a written answer that stand neither in the sources nor in the question."
+    },
+    "other_words": {
+      "type": "boolean",
+      "description": "Whether the sources were found with other words that the AI thought of, because those of the question led to no answer."
     },
     "model": {
       "anyOf": [
@@ -118,6 +122,7 @@
     "trouble",
     "missing_words",
     "unsupported_numbers",
+    "other_words",
     "model",
     "seconds",
     "sources"

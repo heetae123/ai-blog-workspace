@@ -18,7 +18,9 @@ class FakeRag:
         self.answers: dict[tuple[str, str], dict[str, Any]] = {}
         self.requests: list[tuple[str, str, dict[str, Any]]] = []
         self.reply: tuple[int, bytes] | None = None  # say this to everything
-        self.sleep = 0.0
+        self.sleep = 0.0  # before every answer, but for /health
+        self.hangs = False  # takes calls and says nothing
+        self.probes = 0  # how often /health was asked; these are not among the requests
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -30,9 +32,16 @@ class FakeRag:
                 self._answer("POST", json.loads(raw))
 
             def _answer(self, method: str, body: dict[str, Any]) -> None:
-                fake.requests.append((method, self.path, body))
-                time.sleep(fake.sleep)
-                status, payload = fake.reply or fake.handle(method, self.path, body)
+                if fake.hangs:
+                    time.sleep(3)
+                    return
+                if self.path == "/health":
+                    fake.probes += 1
+                    status, payload = _json(200, {"status": "ok"})
+                else:
+                    fake.requests.append((method, self.path, body))
+                    time.sleep(fake.sleep)
+                    status, payload = fake.reply or fake.handle(method, self.path, body)
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
@@ -106,6 +115,7 @@ class FakeRag:
             "trouble": None,
             "missing_words": [] if found else words,
             "unsupported_numbers": [],
+            "other_words": False,
             "model": "some-model",
             "seconds": 0.1,
             "sources": [
@@ -116,6 +126,7 @@ class FakeRag:
                     "title": post["title"] or "제목 없는 글",
                     "section": "",
                     "text": text,
+                    "headings": [],
                 }
                 for n, (post, text) in enumerate(found, 1)
             ],
