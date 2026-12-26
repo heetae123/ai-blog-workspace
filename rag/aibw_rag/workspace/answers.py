@@ -97,12 +97,17 @@ _NOT_THERE = re.compile(
     r"(?:(?:었|았|했)?(?:습니다|다|음|어요|아요|네요)|합니다|해요)$"
 )
 # "글에 태그를 달지 않으면 찾을 수 없습니다" says what happens then, "자료에 따르면 ..." what a post
-# says. But "오타가 있으면 어떻게 하는지에 대한 내용은 자료에 없습니다" only repeats the question.
-_WITH_AN_IF = re.compile(r"(?:따르|의하)면,? |면,? (?!.*(?:[대관]한 |지\S* (?:자료|[내제] 글)에))")
+# says. But "오타가 있으면 어떻게 하는지에 대한 내용은 자료에 없습니다" only repeats the question,
+# and "화면" and "라면" are no "if" ("글이라면" is).
+_WITH_AN_IF = re.compile(
+    r"(?:따르|의하)면,? "
+    r"|(?<![화냉쫄정측표장수전후양평단도벽])(?<!(?<![가-힣])라)(?<!컵라)면,? "
+    r"(?!.*(?:[대관]한 |지\S* (?:자료에|[내제] 글에|(?:나와|적혀) ?있지)))"
+)
 # What the model calls the pieces; and "제공된 자료에는 ..." with any kind of no at the end.
 _THE_GIVEN = re.compile(
     r"((?:제공(?:된|하신|해 ?주신)|제시된|주어진) (?:자료|글|정보|내용)"
-    r"|(?:대한|관한) (?:\S+ )?(?:정보|내용)\S? 자료(?=에))"
+    r"|(?:대한|관한) (?:\S+ )?(?:정보|내용)\S? 자료(?=에))(?![을를] 보면 )"
     r"(?P<not_in>(?:에|로는|만으로).*(?:없|(?:[있되]|나오|나타나|보이)지 않|못)\S*$)?"
 )
 # The same with what comes next, because a post may say it too: "내 글에 광고를 넣지 않는다".
@@ -271,12 +276,13 @@ def cited(text: str) -> set[int]:
 _UNITS = {"": 1, "백": 100, "천": 1000, "만": 10_000, "억": 100_000_000}
 _COUNT = r"\d+(?:,\d{3})*(?:\.\d+)?"
 _NO_WORD = r"(?!큼|들|약|업|엔드|천히|지로|분율)"  # "하나를 1만큼 늘린다", "500 백엔드"
-_THOUSANDS = rf"{_COUNT}\s?(?:천(?:\s?\d\s?백)?|백){_NO_WORD}"  # "3천", "3천5백"
-_REST = r"(?:[1-9],\d{3}|[1-9]\d{2,3})(?![\d.,:]*\d|\s?[년%])"  # "3만 5000원"; but not "3만 10명"
+_THOUSANDS = rf"{_COUNT}[ \t]?(?:천(?:[ \t]?\d[ \t]?백)?|백){_NO_WORD}"  # "3천", "3천5백"
+# "3만 5000원"; but not "3만 10명", "3만 2026-05-01"
+_REST = r"(?:[1-9],\d{3}|[1-9]\d{2,3})(?![\d.,:/-]*\d|[ \t]?[년%])"
 # How many 억, how many 만, and the rest: "1억 2천만", "3만 5천". Or a number like "8:30".
 _FIGURE = re.compile(
-    rf"(?={_COUNT}\s?[백천만억]{_NO_WORD})(?:({_THOUSANDS}|{_COUNT})\s?억)?"
-    rf"(?:\s?({_THOUSANDS}|{_COUNT})\s?만)?(?:\s?({_THOUSANDS}|{_REST}))?"
+    rf"(?={_COUNT}[ \t]?[백천만억]{_NO_WORD})(?:({_THOUSANDS}|{_COUNT})[ \t]?억)?"
+    rf"(?:[ \t]?({_THOUSANDS}|{_COUNT})[ \t]?만)?(?:[ \t]?({_THOUSANDS}|{_REST}))?"
     r"|\d+(?:[.,:]\d+)*"
 )
 _LIST_NUMBER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
