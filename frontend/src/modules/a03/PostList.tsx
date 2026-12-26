@@ -226,7 +226,8 @@ export function PostList({ mode }: { mode: ListMode }) {
                 <button type="button" className="btn btn-quiet" onClick={resetAll}>
                   검색·필터 초기화
                 </button>
-                {ask /* what was typed may be a question that is too long for a search */}
+                {/* What was typed may be a question that is too long for a search. */}
+                {items.length === 0 && ask}
               </>
             ) : (
               <Link className="btn btn-quiet" to="/">

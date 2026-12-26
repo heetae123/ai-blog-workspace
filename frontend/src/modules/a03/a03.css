@@ -698,6 +698,7 @@
   .a03-hero-title a,
   .a03-row-title a {
     display: block;
+    min-width: 44px; /* a title may be two letters: "일기" */
     margin: -10px 0;
     padding: 10px 0;
   }
