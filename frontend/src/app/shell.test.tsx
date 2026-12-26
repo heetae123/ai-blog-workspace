@@ -603,7 +603,8 @@ describe('A01 header and logout', () => {
     expect(screen.getByText('관리자')).toBeInTheDocument()
     api.set('GET /auth/me', { status: 401, body: errorBody('AUTH_REQUIRED', '로그인이 필요합니다.') })
     await userEvent.click(screen.getByRole('button', { name: '로그아웃' }))
-    expect(await screen.findByRole('form', { name: '이메일 로그인' })).toBeInTheDocument()
+    // The form is made a second time when what was remembered of the account is cleared, right after the first.
+    await waitFor(() => expect(screen.getByRole('form', { name: '이메일 로그인' })).toBeInTheDocument())
     expect(api.last('POST /auth/logout')?.headers.get('X-CSRFToken')).toBe('tok-1')
   })
 
