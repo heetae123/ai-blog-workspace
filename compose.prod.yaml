@@ -96,6 +96,17 @@ services:
           cpus: "0.25"
           memory: 256M
 
+  rag:
+    # No secrets and no volume: it gets what it needs with every question (MODULE_CONTRACTS 22).
+    image: *backend-image
+    build: !reset null
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
   frontend:
     image: ${AIBW_FRONTEND_IMAGE:?set AIBW_FRONTEND_IMAGE (sha256:...)}
     build: !reset null

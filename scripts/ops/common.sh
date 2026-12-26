@@ -259,7 +259,7 @@ use_version_images() { # use_version_images <version>: point compose at the imag
       {
         echo "services:"
         local svc
-        for svc in backend worker scheduler asset-scheduler; do
+        for svc in backend worker scheduler asset-scheduler rag; do
           printf '  %s:\n    image: aibw-backend:%s\n    build: !reset null\n' "$svc" "$version"
         done
         printf '  frontend:\n    image: aibw-frontend:%s\n    build: !reset null\n' "$version"

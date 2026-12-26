@@ -2,6 +2,11 @@
 **
 !backend/
 !packages/converter/
+!rag/requirements-service.txt
+!rag/aibw_rag/
+!rag/examples/easy/
+!rag/examples/eval/qa-easy.jsonl
+rag/aibw_rag/web/
 backend/.venv
 backend/var
 **/__pycache__

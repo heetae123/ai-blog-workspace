@@ -2,6 +2,8 @@
 **
 !frontend/
 !packages/converter/
+!rag/aibw_rag/web/sim/
+!rag/aibw_rag/web/vendor/three/
 **/node_modules
 frontend/dist
 frontend/tools

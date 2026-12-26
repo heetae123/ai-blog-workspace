@@ -99,7 +99,7 @@ else
 fi
 confirm_phrase "WIPE $ENV DATA"
 
-act stop_services compose stop -t 30 worker scheduler asset-scheduler frontend backend
+act stop_services compose stop -t 30 worker scheduler asset-scheduler frontend backend rag
 
 if [ "$ENCRYPTED" = 1 ]; then
   age -d -i "$IDENTITY" -o "$WORK/db.dump" "$FROM/db.dump.age"

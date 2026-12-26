@@ -98,6 +98,8 @@ jobs:
           done
           python -m aibw_rag.cli --data-dir "$RUNNER_TEMP/rag-var" compare
       - run: pip-audit --skip-editable
+      - name: what the RAG service of the workspace is built with
+        run: pip-audit -r requirements-service.txt
 
   frontend:
     runs-on: ubuntu-latest
@@ -161,7 +163,7 @@ jobs:
         if: failure()
         run: |
           $COMPOSE ps -a
-          $COMPOSE logs --no-color --tail 200 backend worker scheduler asset-scheduler frontend
+          $COMPOSE logs --no-color --tail 200 backend worker scheduler asset-scheduler rag frontend
       - name: stack logs on failure
         if: failure()
         run: $COMPOSE logs --no-color --tail=300 > e2e-stack.log || true

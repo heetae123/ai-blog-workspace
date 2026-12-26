@@ -41,6 +41,13 @@ services:
           cpus: "0.25"
           memory: 256M
 
+  rag:
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
   db:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
