@@ -1,0 +1,33 @@
+# BM25 over sentence-packed chunks.
+name = "bm25-sentence"
+description = "BM25, sentence-packed chunks (max 400 characters)"
+
+[corpus]
+dir = "../corpus"
+include = ["**/*.md"]
+
+[eval]
+path = "../eval/qa.jsonl"
+
+[chunk]
+strategy = "sentence"
+max_chars = 400
+overlap_sentences = 1
+
+[[retriever]]
+name = "bm25"
+[retriever.embed]
+kind = "bm25"
+
+[retrieve]
+top_k = 20
+
+[rerank]
+kind = "none"
+top_n = 5
+
+[generate]
+kind = "extractive"
+
+[evaluate]
+ks = [1, 3, 5, 10]

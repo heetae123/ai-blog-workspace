@@ -71,6 +71,34 @@ jobs:
           path: backend/coverage.json
       - run: pip-audit -r requirements.txt -r ../tests/contract/requirements.txt
 
+  # Sub-project B (RAG lab). Independent of the blog service: its own dependencies, no database.
+  # Node only runs the screen's own modules in the tests; there is nothing to install or build.
+  # Nothing here imports backend/ and the backend job does not install rag/.
+  rag:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rag
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: python -m pip install -e ".[dev,api,pdf]"
+      - run: ruff check . && ruff format --check .
+      - run: mypy
+      - run: python -m pytest -q -p no:cacheprovider
+      - name: every example experiment runs end to end (real stages, throwaway data folder)
+        run: |
+          for f in examples/experiments/*.toml; do
+            python -m aibw_rag.cli --data-dir "$RUNNER_TEMP/rag-var" run "$f"
+          done
+          python -m aibw_rag.cli --data-dir "$RUNNER_TEMP/rag-var" compare
+      - run: pip-audit --skip-editable
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
