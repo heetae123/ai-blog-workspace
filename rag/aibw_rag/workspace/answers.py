@@ -64,25 +64,42 @@ _log = logging.getLogger(__name__)
 
 _A_MARK = r"[\[【]\s*(?:자료\s*)?\d+(?:\s*[,、·]\s*(?:자료\s*)?\d+)*\s*번?\s*[\]】]"
 _MARK = re.compile(_A_MARK)
-# One or more of them where the number of a piece can stand. Brackets that hang on a word are
-# what a post says: "items[0]", "[1]처럼 적는다", "[10, 20]의 합".
-_MARKS = re.compile(
-    rf"[ \t]*(?<![A-Za-z0-9_\]])(?>({_A_MARK}(?:[ \t]*{_A_MARK})*))(?![^\W_])"
-    r"(?:[ \t]*([.!?。]+))?"
-)
+_MARKS = re.compile(rf"((?:[ \t]*{_A_MARK})+)([ \t]*[.!?。]+)?")
+_ONE_OF_THEM = re.compile(rf"[ \t]*({_A_MARK})")
+_MARKS_AT_THE_END = re.compile(rf"(?:[ \t]*{_A_MARK})+[ \t]*$")
+_STANDS_FREE = re.compile(rf"(?<![A-Za-z0-9_)\]]){_A_MARK}")
 _HALF_A_MARK = re.compile(r"\s*[\[【][^\]】]{0,24}$")
+# The code that a bracket hangs on: "items", "sorted(", "x=". Without a full stop at its end.
+_HANGS_ON = re.compile(r"[\w.()\[\]{}=]*[\w()\[\]{}=]$", re.ASCII)
+_SENTENCE_IS_OVER = re.compile(r"(?:^|[.!?。\n]|[다요죠까음함임됨])[\"'”’)]*\s*$")
+_STARS = r"(?<![A-Za-z0-9_)\]*])\*\*"
+_BOLD = re.compile(rf"(`[^`\n]*`)|{_STARS}(?=\S)(.+?)(?<=[^\s(\[{{,])\*\*")
+_CODE_SIGNS = re.compile(r"^[ \t]*```\w*[ \t]*\n?|`", re.MULTILINE)
 _SENTENCES = re.compile(r"[^\n]+?(?:[.!?。]+(?:\[\d+\])*(?=\s|$)|$)", re.MULTILINE)
-_SENTENCE = re.compile(r".*[.!?。](?:[ \t]*\[\d+\])*", re.DOTALL)
-# A sentence that ends with saying that something is not there; "발표 자료가 없어서 미뤘습니다"
-# goes on. Whether it means the posts is another question.
+_SENTENCE = re.compile(r".*(?<!\d)[.!?。](?=[\s\[【]|$)(?:[ \t]*\[\d+\])*", re.DOTALL)
+
+# How a sentence ends that says of something that it is not there. "발표 자료가 없어서 미뤘습니다"
+# goes on after it.
 _NOT_THERE = re.compile(
-    r"(?:(?:정보|내용|자료|기록|언급|설명)(?:은|는|이|가|도)?\s*(?:전혀 |따로 )?없"
-    r"|(?<![가-힣])(?:자료|글)에(?:는|도)?\s*없"
-    r"|(?:찾을|알) 수 없|찾지 못|(?:나와|적혀) 있지 않|(?:언급|포함)되(?:어 있)?지 않)"
-    r"(?:습니다|다|음|어요|아요|네요|합니다|했습니다|했다|했어요)?\W*$"
+    r"((?:정보|내용|자료|기록|언급|설명|답변?)(?:은|는|이|가|도)?\s*(?:전혀 |따로 )?없"
+    r"|자료에(?:는|도)?\s*없|(?:찾을|알|확인할|답할|답변할) 수(?:는|가)?\s*없|찾지 못"
+    r"|(?:나와|적혀|나타나) ?있지 않|(?:언급|포함)되(?:어 있)?지 않|존재하지 않)"
+    r"(?:(?:었|았|했)?(?:습니다|다|음|어요|아요|네요)|합니다|해요)$"
 )
-_IN_THE_POSTS = re.compile(r"(?<![가-힣])(?:자료|글)(?:에|만으로)(?!\s*(?:따르면|의하면))")
-_KNOWLEDGE = re.compile(r"(?<![가-힣])(?:정보|내용|자료|기록|언급|설명|답)")
+# What the model calls the pieces, with what comes next; but not "자료에 따르면 ...". A post may say
+# the same: "자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다". "발표 자료에" is something else.
+_THE_GIVEN = re.compile(
+    r"((?:제공된|제시된|주어진) (?:자료|글|정보|내용)|(?:대한|관한) (?:정보|내용)\S? 자료에)"
+    r"(?!\S* ?(?:따르|의하|보)면).*(?:없|않|못)\S*$"
+)
+_THE_POSTS = re.compile(
+    r"(?:(?:^|[,은는이가을를도지면] )(?:해당 )?(?=자료)|(?:^|\s)(?:내|제) (?=글))"
+    r"((?:자료|글)(?:에|만으로|로)(?! ?(?:따르|의하)면)\S* \S\S?)"
+)
+_NO_KNOWLEDGE = re.compile(
+    r"(?:대한|관한|관련(?:된|한)?) (?:\S+ )?(?:정보|내용|자료|기록|언급|설명)\S? (?:전혀 )?없\S*$"
+    r"|(?<![가-힣])(?:정보|답변?)\S? 찾(?:을 수 없|지 못)\S*$"
+)
 
 
 def _headline(piece: Chunk, titles: Mapping[str, str]) -> str:
@@ -96,45 +113,112 @@ def _prompt(question: str, pieces: Sequence[Chunk], titles: Mapping[str, str]) -
     return "\n".join([*lines, "[질문]", question])
 
 
+def _given(question: str, pieces: Sequence[Chunk], titles: Mapping[str, str]) -> str:
+    """The same without the numbers of the pieces: they are in no post."""
+    texts = [text for piece in pieces for text in (_headline(piece, titles), piece.text)]
+    return "\n".join([question, *texts])
+
+
 def _plain(text: str) -> str:
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", _MARK.sub("", text)).lower())
 
 
-def refuses(text: str) -> bool:
-    """Whether the model says that the pieces do not hold the answer: in the words it was given,
-    or in its own ("...에 대한 정보는 자료에 나와 있지 않습니다. [1]") and nothing else. An answer
-    to one half of a question that says so about the other half is an answer."""
-    if _plain(text).startswith(_plain(REFUSAL)):
-        return True
-    sentences = [s for s in _SENTENCES.findall(tidy(text, PIECES)) if _plain(s)]
-    return bool(sentences) and all(map(_is_refusal, sentences))
+def _no_blanks(text: str) -> str:
+    return re.sub(r"\s+", "", text)
 
 
-def _is_refusal(sentence: str) -> bool:
-    """In doubt it is an answer: "계약서에 환불에 대한 내용이 없습니다.[1]" is what a post says."""
-    if _plain(REFUSAL) in _plain(sentence):
-        return True
-    bare = _MARK.sub("", sentence)
-    return _NOT_THERE.search(bare) is not None and (
-        _IN_THE_POSTS.search(bare) is not None
-        or (bare == sentence and _KNOWLEDGE.search(bare) is not None)
+def refuses(text: str, given: str = "") -> bool:
+    """Whether the model says that what it was ``given`` does not hold the answer: in the words it
+    was told to use, or in its own ("...에 대한 정보는 자료에 나와 있지 않습니다. [1]") and nothing
+    else. An answer to one half of a question that says so about the other half is an answer."""
+    sentences = [s for s in _SENTENCES.findall(tidy(text, PIECES, given)) if _plain(s)]
+    return bool(sentences) and (
+        _plain(sentences[0]) == _plain(REFUSAL)
+        or all(_is_refusal(sentence, _no_blanks(given)) for sentence in sentences)
     )
 
 
-def tidy(text: str, n: int, *, done: bool = True) -> str:
+def _is_refusal(sentence: str, given: str) -> bool:
+    """In doubt it is an answer: "글에 태그를 달지 않으면 찾을 수 없습니다" is what a post says. To
+    throw an answer away is much worse than to show a refusal in the words of the model."""
+    if _plain(sentence).endswith(_plain(REFUSAL)):
+        return True
+    bare = re.sub(r"\W+$", "", _MARK.sub("", sentence)).strip()
+    named = _THE_GIVEN.search(bare)
+    if named and _no_blanks(named[1]) not in given:
+        return True
+    not_there = _NOT_THERE.search(bare)
+    if not_there is None or _no_blanks(not_there[1]) in given:
+        return False
+    if named := _THE_POSTS.search(bare):
+        return _no_blanks(named[1]) not in given
+    # "계약서에는 환불에 대한 내용이 없습니다" is about the contract.
+    is_about_one = re.search(r"[가-힣]에(?:서)?는 ", bare) is not None
+    has_source = _SHOWN_MARK.search(sentence) is not None
+    return not has_source and not is_about_one and _NO_KNOWLEDGE.search(bare) is not None
+
+
+def tidy(text: str, n: int, given: str = "", *, done: bool = True) -> str:
     """The answer as it is shown: ``[1][2]`` after the sentence for the pieces it comes from (of
     the ``n`` there are), and no signs of markup. Brackets like these that belong to the text are
-    written ``\\[1]``. Before it is ``done``, without a mark that is only half written."""
+    written ``\\[1]``; what the model was ``given`` helps to tell them apart. Before it is
+    ``done``, without a mark that is only half written."""
+    theirs = _no_blanks(given)
+    free = {_no_blanks(bracket) for bracket in _STANDS_FREE.findall(given)}
+
+    def is_mark(bracket: str, numbers: Collection[int], before: str, after: str) -> bool:
+        is_over = _SENTENCE_IS_OVER.search(_MARKS_AT_THE_END.sub("", before)) is not None
+        if _is_code(before):
+            return False
+        if not all(1 <= number <= n for number in numbers):
+            return is_over and _no_blanks(bracket) not in free
+        if code := _HANGS_ON.search(before):  # "items[1]은"; but "... gemma4[1]."
+            is_at_the_end = re.match(r"[ \t]*(?:[.!?\n]|$)", after) is not None
+            return is_at_the_end and _no_blanks(code[0] + bracket) not in theirs
+        if _no_blanks(bracket) in free and not is_over:
+            return False
+        if re.match(r"[^\W_]", after):  # "[1, 2]를 더한다"; but "[2]와 [5]에 따르면"
+            return len(numbers) == 1 and after[0] in "에와과"
+        return True
 
     def marks(found: re.Match[str]) -> str:
-        numbers = dict.fromkeys(int(number) for number in re.findall(r"\d+", found[1]))
-        if not all(1 <= number <= n for number in numbers):
+        words = sources = ""
+        is_marked = False
+        for one in _ONE_OF_THEM.finditer(found[1]):
+            numbers = dict.fromkeys(map(int, re.findall(r"\d+", one[1])))
+            before = found.string[: found.start() + one.start(1)]
+            if is_mark(one[1], numbers, before, found.string[found.end(1) :]):
+                is_marked = True
+                there = [number for number in numbers if 1 <= number <= n]
+                if n == 1:  # the model has counted the parts of the only piece
+                    there = [1]
+                sources += "".join(f"\x00{number}]" for number in there)
+            else:
+                words += one[0]
+        return words + (found[2] or "").strip() + sources if is_marked else found[0]
+
+    def without_stars(found: re.Match[str]) -> str:
+        """Unless a post has them. The model takes those of "**kwargs" for the beginning of bold
+        letters and writes the end as well."""
+        if found[1] or found[0] in given:
             return found[0]
-        return (found[2] or "") + "".join(f"\x00{number}]" for number in numbers)
+        word = re.match(r"[A-Za-z0-9_]+", found[2])
+        theirs = word and re.search(_STARS + word[0], given)
+        return f"**{found[2]}" if theirs else found[2]
 
     text = (text if done else _HALF_A_MARK.sub("", text)).replace("\x00", "")
-    text = _MARKS.sub(marks, re.sub(r"\*\*(.+?)\*\*", r"\1", text))
+    if "。" not in given:  # now and then the model ends a sentence like a Chinese one
+        text = re.sub(r"。(?![\s\"'”’)]|$)", ". ", text).replace("。", ".")
+    text = _MARKS.sub(marks, _BOLD.sub(without_stars, text))
+    if "`" not in given:  # they have shown what is code
+        text = _CODE_SIGNS.sub("", text)
     return re.sub(r"\[(?=\d\])", r"\\[", text).replace("\x00", "[").strip()
+
+
+def _is_code(before: str) -> bool:
+    """Whether what comes after this stands between ` and `, or in a block of code."""
+    line = before[before.rfind("\n") + 1 :].replace("```", "")
+    return line.count("`") % 2 == 1 or before.count("```") % 2 == 1
 
 
 _SHOWN_MARK = re.compile(r"(?<!\\)\[(\d)\]")
@@ -166,11 +250,12 @@ _IN_WORDS: dict[str, tuple[int, ...]] = {
     **{"한두": (1, 2), "두세": (2, 3), "서너": (3, 4)},
 }
 # As a word of its own, or with what is counted ("세번"); some also with an ending ("하루에").
-# Not every "세": "주세요", "세계", "네모" and "열이 난다" are no numbers.
+# Not every "세": "주세요", "세계", "세대", "세분화", "네모" and "열이 난다" are no numbers.
 _WORD = re.compile(
     r"(?<![가-힣])(?:"
     rf"({'|'.join(sorted(_IN_WORDS, key=len, reverse=True))})"
-    r"(?=\s|$|번|개|명|장|권|시|달|주|잔|컵|살|마리|줄|가지|곳|군데|째|씩)"
+    r"(?=\s|$|번|개|명|장|권|시|달|주|잔|컵|살|마리|줄|가지|곳|군데|째|씩|배|알|편|단계|끼|병|칸|건|쪽|벌"
+    r"|사람|분(?![화하])|근(?![두거대])|켤레|그루|송이|종류|차례|자리|그릇|접시|봉지|숟가락|큰술|작은술)"
     rf"|({'|'.join([*list(_ONES)[:9], *_DAYS, '일주일'])})"
     r"(?=[^가-힣]|이|은|는|을|를|의|도|만|과|와|에|로|간|쯤|마다))"
 )
@@ -468,32 +553,39 @@ class Writer:
         model = self._model()
         answer.change(model=model)
         found = pieces = answer.pieces
-        text = self._read(answer, model, pieces) if pieces else REFUSAL
-        if refuses(text) and answer.session is not None:
+        given = _given(answer.question, pieces, answer.titles)
+        text = self._read(answer, model, pieces, given) if pieces else REFUSAL
+        if refuses(text, given) and answer.session is not None:
             answer.change(state="SEARCHING", text="")
             words = " ".join(self._say(answer, model, _OTHER_WORDS, answer.question, 80).split())
             pieces = look(answer.session, f"{answer.question} {words}")
             if {p.chunk_id for p in pieces} != {p.chunk_id for p in found}:
-                text = self._read(answer, model, pieces, other_words=True)
-        if refuses(text):
+                given = _given(answer.question, pieces, answer.titles)
+                text = self._read(answer, model, pieces, given, other_words=True)
+        if refuses(text, given):
             nothing = {"result": "NOT_IN_POSTS", "text": "", "missing_words": self._missing(answer)}
             return {**nothing, "pieces": found, "other_words": False}
-        text = tidy(text, len(pieces))
-        # Without the numbers that the prompt gives the pieces: they are in no post.
-        texts = [t for p in pieces for t in (_headline(p, answer.titles), p.text)]
-        strange = strange_numbers(text, "\n".join([answer.question, *texts]))
+        text = tidy(text, len(pieces), given)
+        strange = strange_numbers(text, given)
         return {"result": "ANSWERED", "text": text, "unsupported_numbers": strange}
 
     def _read(
-        self, answer: Answer, model: str, pieces: Sequence[Chunk], *, other_words: bool = False
+        self,
+        answer: Answer,
+        model: str,
+        pieces: Sequence[Chunk],
+        given: str,
+        *,
+        other_words: bool = False,
     ) -> str:
         """Let the model answer from these pieces; the answer grows while it writes."""
         state = "READING" if model in self._ai.loaded() else "WAKING"
         answer.change(pieces, state=state, text="", other_words=other_words)
 
         def show(text: str) -> None:
-            shown = tidy(text, len(pieces), done=False)
-            if not _plain(REFUSAL).startswith(_plain(shown)) and not refuses(shown):
+            shown = tidy(text, len(pieces), given, done=False)
+            is_refusal = refuses(_HALF_A_MARK.sub("", text), given)
+            if not is_refusal and not _plain(REFUSAL).startswith(_plain(shown)):
                 answer.change(state="WRITING", text=shown)
 
         prompt = _prompt(answer.question, pieces, answer.titles)

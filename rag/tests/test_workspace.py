@@ -314,35 +314,132 @@ def test_of_equal_posts_the_latest_comes_first() -> None:
         ("둘 다입니다【2】", "둘 다입니다[2]"),
         ("같은 번호 [1, 1]", "같은 번호[1]"),
         ("**중요한 것**은 물입니다 [1].", "중요한 것은 물입니다.[1]"),
-        ("`__init__.py`를 만듭니다 [1].", "`__init__.py`를 만듭니다.[1]"),
+        ("`__init__.py`를 만듭니다 [1].", "__init__.py를 만듭니다.[1]"),
         ("첫 줄 [1].\n둘째 줄 [2].", "첫 줄.[1]\n둘째 줄.[2]"),
+        # Not where it was told to put them.
+        ("8시[1]에 열고 [2], 9시에 닫습니다 [3]!", "8시[1]에 열고[2], 9시에 닫습니다![3]"),
+        ("[3]에서 말한 대로 [2]와 [5]에 있습니다.", "[3]에서 말한 대로[2]와[5]에 있습니다."),
+        ("모델은 gemma4:e4b-it-qat[1].", "모델은 gemma4:e4b-it-qat.[1]"),
+        ("그렇습니다. [1][7]", "그렇습니다.[1]"),  # there is no such piece
+        ("그렇습니다 [7].", "그렇습니다."),
+        ("떡을 넣습니다 [1]。5분 끓입니다 [2]。", "떡을 넣습니다.[1] 5분 끓입니다.[2]"),
+        ("(떡을 넣습니다。) 끓입니다。", "(떡을 넣습니다.) 끓입니다."),
+        ("이것은**중요**합니다 [1].", "이것은중요합니다.[1]"),
+        ("**`pip install`**로 깝니다 [1].", "pip install로 깝니다.[1]"),
+        ("```python\nif x:\n    go()\n```\n입니다 [1].", "if x:\n    go()\n입니다.[1]"),
     ],
 )
 def test_the_answer_is_tidied(said: str, shown: str) -> None:
     assert tidy(said, 5) == shown
 
 
+def test_the_only_piece_is_the_source_whatever_its_number() -> None:
+    """Who has written one post yet: the model counts the headings in it."""
+    assert tidy("전화로 물어봅니다 [3]. 아홉 시에 엽니다 [1, 2].", 1) == (
+        "전화로 물어봅니다.[1] 아홉 시에 엽니다.[1]"
+    )
+    assert tidy("정렬하면 [7]입니다 [3].", 1) == "정렬하면 \\[7]입니다.[1]"
+
+
+_LISTS = "sorted([3, 1, 2])  # 결과: [1, 2, 3]\n값은 arr[1], 표는 matrix[1][2]. 좌표는 [1, 2]"
+_FOOTNOTES = "각주는 [1]처럼 적는다. 두 개면 [1, 2]처럼 적는다. 글 끝에 [1] 하고 출처를 적는다 [8]"
+
+
 @pytest.mark.parametrize(
-    ("said", "shown", "sources"),
+    ("given", "said", "shown", "sources"),
     [
-        ("`items[0]`으로 첫 값을 읽습니다 [1].", "`items\\[0]`으로 첫 값을 읽습니다.[1]", {1}),
-        ("arr[1][2]를 씁니다 [1][2].", "arr\\[1]\\[2]를 씁니다.[1][2]", {1, 2}),
-        ("값은 arr[1].", "값은 arr\\[1].", set()),
-        ("배열은 [10, 20]처럼 적습니다 [2].", "배열은 [10, 20]처럼 적습니다.[2]", {2}),
-        ("번호를 [1]처럼 적습니다. [3]", "번호를 \\[1]처럼 적습니다.[3]", {3}),
-        ("[3]에서 말한 대로 합니다 [2].", "\\[3]에서 말한 대로 합니다.[2]", {2}),
-        ("없는 번호 [7]. 있는 번호 [1].", "없는 번호 \\[7]. 있는 번호.[1]", {1}),
-        ("[메모] 물을 줍니다 [1].", "[메모] 물을 줍니다.[1]", {1}),
+        ("", "`items[0]`으로 첫 값을 읽습니다 [1].", "items\\[0]으로 첫 값을 읽습니다.[1]", {1}),
+        (
+            "",
+            "`a[1]`, a[2]로 다음 값을 읽습니다 [3].",
+            "a\\[1], a\\[2]로 다음 값을 읽습니다.[3]",
+            {3},
+        ),
+        (
+            "",
+            "```\nx = a[1]\n```\n이렇게 합니다 [2].",
+            "x = a\\[1]\n이렇게 합니다.[2]",
+            {2},
+        ),
+        ("", "```\nprint(1)\n``` [2]", "print(1)\n[2]", {2}),
+        ("", "arr[1][2]를 씁니다 [1][2].", "arr\\[1]\\[2]를 씁니다.[1][2]", {1, 2}),
+        ("", "배열은 [10, 20]처럼 적습니다 [2].", "배열은 [10, 20]처럼 적습니다.[2]", {2}),
+        ("", "정렬하면 [1, 2, 3]입니다 [2].", "정렬하면 [1, 2, 3]입니다.[2]", {2}),
+        ("", "[1, 2]와 [3, 4]를 잇습니다 [2].", "[1, 2]와 [3, 4]를 잇습니다.[2]", {2}),
+        ("", "번호를 [1]처럼 적습니다. [3]", "번호를 \\[1]처럼 적습니다.[3]", {3}),
+        ("", "없는 번호 [7]. 있는 번호 [1].", "없는 번호 \\[7]. 있는 번호.[1]", {1}),
+        ("", "[메모] 물을 줍니다 [1].", "[메모] 물을 줍니다.[1]", {1}),
+        # What the pieces say tells what cannot be told from the answer alone.
+        (_LISTS, "값은 arr[1].", "값은 arr\\[1].", set()),
+        ("", "값은 arr[1].", "값은 arr.[1]", {1}),
+        (
+            _LISTS,
+            "sorted([3, 1, 2])는 [1, 2, 3]입니다. [1]",
+            "sorted([3, 1, 2])는 [1, 2, 3]입니다.[1]",
+            {1},
+        ),
+        (_LISTS, "결과: [1, 2, 3] [1]", "결과: [1, 2, 3][1]", {1}),
+        (
+            _LISTS,
+            "좌표는 [1, 2], 값은 3입니다 [1, 2].",
+            "좌표는 [1, 2], 값은 3입니다.[1][2]",
+            {1, 2},
+        ),
+        (_FOOTNOTES, "글 끝에 [1] 하고 적습니다 [1].", "글 끝에 \\[1] 하고 적습니다.[1]", {1}),
+        (
+            _FOOTNOTES,
+            "끝에는 [1]과 출처를 적습니다. [2]",
+            "끝에는 \\[1]과 출처를 적습니다.[2]",
+            {2},
+        ),
+        (_FOOTNOTES, "출처를 적습니다 [2] [1].", "출처를 적습니다.[2][1]", {1, 2}),
+        (_FOOTNOTES, "출처를 적습니다 [8] [1].", "출처를 적습니다 \\[8].[1]", {1}),
+        (_FOOTNOTES, "출처를 적습니다 [1] [8].", "출처를 적습니다 \\[8].[1]", {1}),
     ],
 )
 def test_brackets_of_the_text_stay_and_are_no_sources(
-    said: str, shown: str, sources: set[int]
+    given: str, said: str, shown: str, sources: set[int]
 ) -> None:
-    text = tidy(said, 5)
+    text = tidy(said, 5, given)
     assert (text, answering.cited(text)) == (shown, sources)
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        "2**10은 1024이고 2**20은 1048576입니다.",
+        "`2**10`과 `2**20`입니다.",
+        "**kwargs는 이름 붙은 인자를 모두 받습니다. **options라고 써도 됩니다.",
+        "`**kwargs`와 `**options`입니다.",
+        "f(*args, **kwargs)와 g(**options)입니다.",
+    ],
+)
+def test_code_is_no_markup(code: str) -> None:
+    assert tidy(code, 5) == code.replace("`", "")
+
+
+@pytest.mark.parametrize(
+    ("given", "said", "shown"),
+    [
+        # As the model has written it (2026-12-27).
+        ("모두 받으려면 **kwargs다", "**kwargs라고 적습니다 [1]**.", "**kwargs라고 적습니다.[1]"),
+        ("모두 받으려면 **kwargs다", "**kwargs**라고 적습니다.", "**kwargs라고 적습니다."),
+        ("굵게는 **굵게**라고 적는다", "**굵게**라고 적습니다.", "**굵게**라고 적습니다."),
+        ("2**10은 1024다", "**10**분입니다.", "10분입니다."),
+        ("그대로。 둔다", "그대로。 둡니다。", "그대로。 둡니다。"),
+        (
+            "코드는 `로 감싼다",
+            "코드는 `print`처럼 감쌉니다 [1].",
+            "코드는 `print`처럼 감쌉니다.[1]",
+        ),
+    ],
+)
+def test_signs_that_a_post_has_stay(given: str, said: str, shown: str) -> None:
+    assert tidy(said, 5, given) == shown
+
+
 def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
+    assert tidy("값은 `items[0", 5, done=False) == "값은 items"
     assert tidy("떡은 10분 담급니다 [1", 5, done=False) == "떡은 10분 담급니다"
     assert tidy("떡은 10분 담급니다 [", 5, done=False) == "떡은 10분 담급니다"
     assert tidy("떡은 10분 담급니다 [1][", 5, done=False) == "떡은 10분 담급니다[1]"
@@ -362,10 +459,24 @@ def test_a_mark_that_is_half_written_is_not_shown_yet() -> None:
         "부족한 이유에 대한 자료는 없습니다.",
         "색깔에 대한 정보는 자료에 없습니다. 내 글에서 답을 찾지 못했습니다.",
         "제공된 자료만으로는 알 수 없습니다. [1][2]",
+        "떡볶이 칼로리 정보를 찾을 수 없습니다.",
+        "제공된 자료에는 서울 본사의 주소가 언급되지 않았습니다. [1]",
+        "콩이의 생일은 자료에서 찾을 수 없었습니다.",
+        "자료에는 관련 정보가 없어 답변할 수 없습니다.",
+        "내 글에서는 답을 찾지 못했습니다.",
+        f"{REFUSAL} 다른 글에는 있을 수 있습니다.",
     ],
 )
 def test_a_refusal_is_known_in_other_words_too(text: str) -> None:
     assert refuses(text)
+    # Also when a post has some of these words.
+    assert refuses(text, "자료에 날짜를 적는다. 정보를 모은다. 발표 자료에 표지가 없다.")
+
+
+def test_a_refusal_with_the_very_words_of_a_post_is_one_too() -> None:
+    text = "지갑에 돈이 얼마나 있었는지에 대한 정보는 자료에서 찾을 수 없습니다."
+    assert refuses(text, "지갑을 어디에서도 찾을 수 없었다.")
+    assert not refuses(text, "지갑에 대한 정보는 자료에서 찾을 수 없었다.")
 
 
 @pytest.mark.parametrize(
@@ -390,10 +501,40 @@ def test_a_refusal_is_known_in_other_words_too(text: str) -> None:
         "계약서에 환불에 대한 내용이 없습니다. [1]",
         "자료에 따르면 주차장에 대한 언급은 없습니다 [1]. 버스를 타야 합니다 [1].",
         "자료에 따르면 지갑을 찾지 못했습니다. [1]",
+        "제공된 자료에 따르면 도서관에는 주차장이 없습니다. [1]",
+        "주어진 자료를 보면 물은 필요하지 않습니다. [1]",
+        # What the model said to posts like these (2026-12-27).
+        "글에 태그를 달지 않으면 나중에 찾을 수 없습니다 [1].",
+        "발표 자료에 출처를 적지 않으면 어디서 가져왔는지 알 수 없습니다 [1].",
+        "회의 자료에는 예산이 포함되지 않습니다 [1].",
+        "협찬받은 글에는 가격이 나와 있지 않습니다 [2].",
+        "비밀번호를 잊으면 백업한 내용을 다시 찾을 수 없습니다 [1].",
+        f'글에 없는 것을 물으면 "{REFUSAL}"라고 나옵니다 [1].',
+        # Without a number.
+        "안내문에는 주차에 대한 설명이 없습니다.",
+        "영수증이 없으면 거래 기록을 찾을 수 없습니다.",
     ],
 )
 def test_an_answer_with_a_no_in_it_is_an_answer(text: str) -> None:
     assert not refuses(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "given"),
+    [
+        (
+            "자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다 [1].",
+            "자료에 날짜를 적어야 언제 것인지 안다",
+        ),
+        ("평가 자료에는 점수가 적혀 있지 않습니다 [1].", "평가 자료에는 점수를 적지 않는다"),
+        ("제 글에는 가격이 나와 있지 않습니다 [1].", "내 글에는 가격을 적지 않는다"),
+        ("제 글에서는 가격을 찾을 수 없습니다 [1].", "가격이 없으니 찾을 수 없다"),
+        ("주어진 정보가 모자라면 풀 수 없습니다 [1].", "주어진 정보가 모자라면 풀지 못한다"),
+        ("지은이에 대한 정보는 없습니다.", "지은이에 대한 정보는 없다"),
+    ],
+)
+def test_what_a_post_says_is_an_answer(text: str, given: str) -> None:
+    assert refuses(text) and not refuses(text, given)
 
 
 @pytest.mark.parametrize(
@@ -409,6 +550,8 @@ def test_an_answer_with_a_no_in_it_is_an_answer(text: str) -> None:
         ("36,000원입니다.", "모두 3만 5천 원이다", ["36,000"]),
         ("8:30에 만납니다.", "아침 8시 30분", []),
         ("2숟가락, 30개입니다.", "고추장 두 숟가락, 보물 서른 개", []),
+        ("2배, 3알, 5병, 2큰술입니다.", "두배로 하고 세알, 다섯병, 두큰술", []),
+        ("2번, 3번입니다.", "가슴이 두근두근한다. 젊은 세대를 세분화한다.", ["2", "3"]),
         ("2.5배입니다.", "2배가 넘는다", ["2.5"]),
         ("10월 16일 15시, 다시 15시", "10월 16일", ["15"]),
         ("1월 5일 9시입니다.", "2026-01-05 09:30", []),
@@ -441,8 +584,8 @@ def test_the_model_answers_from_the_pieces_that_were_found(ai: FakeAI, writer: W
     # The pieces are there before the model has said a word, and its words as they come.
     first = answer.view()
     assert first["sources"][0]["title"] == "떡볶이 만드는 법"
-    early = until(lambda: (v := answer.view())["state"] == "WRITING" and v)
-    assert early["text"] == "떡은 찬물에 10분 담가" and early["result"] is None
+    early = until(lambda: (v := answer.view())["text"] == "떡은 찬물에 10분 담가" and v)
+    assert early["state"] == "WRITING" and early["result"] is None
     assert not any(source["cited"] for source in early["sources"])
     assert early["other_words"] is False
     go.set()
@@ -521,6 +664,26 @@ def test_a_question_that_shares_no_letter_with_the_posts(ai: FakeAI, writer: Wri
     assert len(ai.asked) == 1  # nothing was found, so there was nothing to read
 
 
+@pytest.mark.parametrize(
+    "said", ["자료에 날짜를 적지 않으면 언제 것인지 알 수 없습니다", "좌표는 [1, 2]"]
+)
+def test_the_pieces_tell_what_the_model_means(ai: FakeAI, writer: Writer, said: str) -> None:
+    """Words and brackets that a post has are no refusal and no numbers of pieces, not even for
+    the moment in which they are written."""
+    dates = Post("p-1", "1", "", ((0, "자료에 날짜를 적어야 언제 것인지 안다."),))
+    places = Post("p-2", "1", "", ((0, "좌표는 [1, 2]라고 적는다."),))
+    goes_on = threading.Event()
+    ai.say = lambda messages: [said, goes_on, " [1]."]
+    answer = ask(writer, "자료에 날짜와 좌표를 어떻게 적어?", dates, places)
+    assert len(answer.view()["sources"]) == 2
+    until(lambda: answer.view()["text"])
+    assert answer.view()["text"] == said
+    goes_on.set()
+    view = finished(answer)
+    assert (view["result"], view["text"]) == ("ANSWERED", f"{said}.[1]")
+    assert len(ai.asked) == 1  # not looked for once more
+
+
 def test_figures_from_nowhere_are_pointed_at(ai: FakeAI, writer: Writer) -> None:
     ai.say = lambda messages: ["떡은 25분, 어묵은 2분 담가 둡니다 [1]."]
     view = finished(ask(writer, "떡은 물에 몇 분 담가?"))
@@ -551,14 +714,21 @@ def test_what_is_known_is_known_at_once(ai: FakeAI, writer: Writer, monkeypatch:
     finished(ask(writer, "떡은 물에 몇 분 담가?"))
     assert {view["result"] for view in seen} == {None, "ANSWERED", "NOT_IN_POSTS", "QUOTED"}
     assert all((view["result"] is None) == (view["state"] != "DONE") for view in seen)
+    # And no refusal is taken for the beginning of an answer while its number is written.
+    ai.status = 200
+    ai.say = lambda messages: ["콩이의 생일은 자료에서 찾을 수 없습니다 [1", "]."]
+    seen.clear()
+    assert finished(ask(writer, "콩이의 생일은 언제야?"))["result"] == "NOT_IN_POSTS"
+    assert {view["text"] for view in seen} == {""}
 
 
 def test_an_answer_that_was_cut_short_ends_with_a_whole_sentence(
     ai: FakeAI, writer: Writer
 ) -> None:
-    ai.say = lambda messages: ["10분 담급니다 [1]. 그다음에는 센 불에서"]
     ai.ending = {"done": True, "done_reason": "length"}
-    assert finished(ask(writer, "떡은 물에 몇 분 담가?"))["text"] == "10분 담급니다.[1]"
+    for rest in ("그다음에는 센 불에서", "무게는 1.5", "\n3."):
+        ai.say = lambda messages, rest=rest: [f"10분 담급니다 [1]. {rest}"]
+        assert finished(ask(writer, "떡은 물에 몇 분 담가?"))["text"] == "10분 담급니다.[1]"
 
 
 # -- without the model -----------------------------------------------------------------------------
@@ -755,8 +925,9 @@ def test_waking_goes_on_once_however_often_somebody_looks(ai: FakeAI, writer: Wr
     ai.loaded = []
     writer._no_load_before = 0.0
     assert writer.wake() == "WAKING"
-    until(lambda: writer.wake() == "READY")
-    assert len(ai.asked) == 3 and writer._no_load_before == 0.0
+    until(lambda: ai.loaded == [MODEL])
+    assert writer.wake() == "READY" and len(ai.asked) == 3
+    until(lambda: writer._no_load_before == 0.0)
 
 
 # -- the client ------------------------------------------------------------------------------------
