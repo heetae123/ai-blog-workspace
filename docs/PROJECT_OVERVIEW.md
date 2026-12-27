@@ -1,6 +1,6 @@
 # AI Blog Workspace — 프로젝트 개요
 
-버전 1.2 · 2026-12-11 (KST) · 최신 결정 반영본 (로컬 전용·Blogger 제외·선택적 Worktree, 감사 후 결정 AUD-01·08 표현 반영) · 이전 버전: [상위 기획서 v1.0](./archive/v1.0/PRODUCT.md) · [변경 이력](../CHANGELOG.md)
+버전 1.3 · 2026-12-24 (KST) · 최신 결정 반영본 (로컬 전용·Blogger 제외·선택적 Worktree, 감사 후 결정 AUD-01·08 표현 반영, B의 저장 위치·기록 저장 결정 B-01·04 반영) · 이전 버전: [상위 기획서 v1.0](./archive/v1.0/PRODUCT.md) · [변경 이력](../CHANGELOG.md)
 
 > **2026-12-11 최신 적용 기준:** MVP-A는 개인 PC에서만 실행하며 외부 접속/Tailscale/공개 도메인을 사용하지 않는다. Google Drive/GitHub 외부 API 연결은 유지한다. A11은 시스템 관리·모니터링이며 Blogger·AI·템플릿·RAG는 MVP-A 제외. 상세 계약과 개발 순서는 `docs/contracts/MODULE_CONTRACTS.md`, `docs/planning/A12_INTEGRATION_DEPLOY.md`를 따른다. 기존 문서와 충돌하는 경우 이 최신 결정 및 A00 이후 상세 기획을 우선한다.
 
@@ -59,6 +59,8 @@ flowchart TD
 ### 4.2. 하위 기획서 B — RAG 개발 및 연구
 
 블로그 서비스와 독립적으로 RAG의 원리를 학습하고 구현할 수 있는 연구 시스템을 구축한다.
+
+> **2026-12-24 결정 (B-01~04):** 이 저장소의 `rag/` 폴더에서 독립 프로젝트로 개발하고(의존성·실행·CI 분리), 실행 기록은 파일 + SQLite로 시작한다. 상세 기획은 [`planning/B00_RAG_LAB.md`](./planning/B00_RAG_LAB.md).
 
 사용자가 직접 수집한 자료를 대상으로 문서 파싱, 청킹, 임베딩, 벡터 저장, 유사도 검색, 리랭킹, LLM 답변 생성 및 성능 평가를 단계별로 실험한다. 각 단계의 설정과 결과를 저장하고, 이전 결과를 재사용하여 비교 연구를 수행한다.
 

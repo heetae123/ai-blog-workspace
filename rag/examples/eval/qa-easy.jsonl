@@ -1,0 +1,20 @@
+{"id": "e01", "query": "콩이는 산책을 하루에 몇 번 나가?", "evidence": [{"source_path": "강아지 콩이 돌보기.txt", "quote": "산책은 하루에 한 번, 저녁을 먹은 뒤에 나간다."}], "answer": "하루에 한 번"}
+{"id": "e02", "query": "콩이에게 주면 안 되는 음식은 뭐야?", "evidence": [{"source_path": "강아지 콩이 돌보기.txt", "quote": "초콜릿과 포도와 양파는 강아지에게 위험해서 절대 주지 않는다."}], "answer": "초콜릿과 포도와 양파"}
+{"id": "e03", "query": "콩이 목욕은 얼마나 자주 시켜?", "evidence": [{"source_path": "강아지 콩이 돌보기.txt", "quote": "목욕은 2주에 한 번 시킨다."}], "answer": "2주에 한 번"}
+{"id": "e04", "query": "소풍은 언제 가?", "evidence": [{"source_path": "가을 소풍 알림장.txt", "quote": "소풍은 10월 16일 금요일에 갑니다."}], "answer": "10월 16일 금요일"}
+{"id": "e05", "query": "소풍 갈 때 가방에 무엇을 넣어?", "evidence": [{"source_path": "가을 소풍 알림장.txt", "quote": "도시락, 물, 돗자리, 모자를 가방에 넣어 옵니다."}], "answer": "도시락, 물, 돗자리, 모자"}
+{"id": "e06", "query": "비가 오면 소풍은 어떻게 돼?", "evidence": [{"source_path": "가을 소풍 알림장.txt", "quote": "비가 많이 오면 소풍을 일주일 뒤로 미룹니다."}], "answer": "일주일 뒤로 미룬다"}
+{"id": "e07", "query": "떡볶이 양념은 어떻게 만들어?", "evidence": [{"source_path": "떡볶이 만들기.txt", "quote": "양념은 고추장 두 숟가락, 설탕 한 숟가락, 간장 한 숟가락을 섞어 만듭니다."}], "answer": "고추장 두 숟가락, 설탕 한 숟가락, 간장 한 숟가락을 섞는다"}
+{"id": "e08", "query": "떡은 물에 몇 분 담가 둬?", "evidence": [{"source_path": "떡볶이 만들기.txt", "quote": "떡은 찬물에 10분 동안 담가 둡니다."}], "answer": "10분"}
+{"id": "e09", "query": "떡볶이를 덜 맵게 하려면?", "evidence": [{"source_path": "떡볶이 만들기.txt", "quote": "매운 것을 못 먹으면 고추장을 한 숟가락으로 줄이고 케첩을 넣습니다.", "group": "less-hot"}, {"source_path": "떡볶이 만들기.txt", "quote": "우유나 달걀을 함께 먹으면 덜 맵습니다.", "group": "less-hot"}], "answer": "고추장을 줄이고 케첩을 넣거나, 우유나 달걀을 함께 먹는다"}
+{"id": "e10", "query": "방울토마토는 언제 심어?", "evidence": [{"source_path": "방울토마토 키우기.txt", "quote": "방울토마토 모종은 4월 말에 심는다."}], "answer": "4월 말"}
+{"id": "e11", "query": "여름에는 물을 얼마나 자주 줘?", "evidence": [{"source_path": "방울토마토 키우기.txt", "quote": "봄에는 사흘에 한 번, 한여름에는 날마다 아침에 준다."}], "answer": "날마다"}
+{"id": "e12", "query": "토마토 뿌리가 썩는 이유는?", "evidence": [{"source_path": "방울토마토 키우기.txt", "quote": "물을 너무 자주 주면 뿌리가 썩는다."}], "answer": "물을 너무 자주 주어서"}
+{"id": "e13", "query": "도서관은 몇 시에 닫아?", "evidence": [{"source_path": "마을 도서관 안내.txt", "quote": "도서관은 아침 9시에 열고 저녁 8시에 닫습니다.", "group": "closing"}, {"source_path": "마을 도서관 안내.txt", "quote": "토요일과 일요일에는 저녁 5시에 닫습니다.", "group": "closing"}], "answer": "저녁 8시, 토요일과 일요일에는 저녁 5시"}
+{"id": "e14", "query": "책은 몇 권까지 빌릴 수 있어?", "evidence": [{"source_path": "마을 도서관 안내.txt", "quote": "책은 한 사람이 다섯 권까지 빌릴 수 있습니다."}], "answer": "다섯 권"}
+{"id": "e15", "query": "도서관은 무슨 요일에 쉬어?", "evidence": [{"source_path": "마을 도서관 안내.txt", "quote": "매주 월요일은 쉽니다."}], "answer": "월요일"}
+{"id": "e16", "query": "제주도에서는 어디서 자?", "evidence": [{"source_path": "제주도 가족 여행.txt", "quote": "잠은 바닷가에 있는 파도 민박에서 잔다."}], "answer": "파도 민박"}
+{"id": "e17", "query": "비행기는 몇 시에 떠나?", "evidence": [{"source_path": "제주도 가족 여행.txt", "quote": "비행기는 김포공항에서 아침 10시에 떠난다.", "group": "departure"}, {"source_path": "제주도 가족 여행.txt", "quote": "집에 오는 비행기는 오후 5시에 떠난다.", "group": "departure"}], "answer": "갈 때는 아침 10시, 집에 올 때는 오후 5시"}
+{"id": "e18", "query": "자전거 체인에 기름은 언제 쳐?", "evidence": [{"source_path": "자전거 안전하게 타기.txt", "quote": "체인에는 한 달에 한 번 기름을 칩니다."}], "answer": "한 달에 한 번"}
+{"id": "e19", "query": "밤에 자전거를 탈 때는 무엇을 켜?", "evidence": [{"source_path": "자전거 안전하게 타기.txt", "quote": "밤에는 앞에 흰 등을 켜고 뒤에 빨간 등을 켭니다."}], "answer": "앞에 흰 등, 뒤에 빨간 등"}
+{"id": "e20", "query": "쓰레기는 무슨 요일에 버려?", "evidence": [{"source_path": "집안일 나누기.txt", "quote": "쓰레기는 월요일과 목요일 저녁에 아빠가 버립니다."}], "answer": "월요일과 목요일"}
