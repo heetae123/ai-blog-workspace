@@ -1,10 +1,10 @@
-import { LearnScene } from "/assets/sim/learn.js";
-import { LearnStory } from "/assets/sim/learn-story.js";
+import { LearnScene } from "./learn.js";
+import { LearnStory } from "./learn-story.js";
 
-export async function create({ stage, api, refresh }) {
-  const view = await api("GET", "/studio/simulate/learning");
+export async function create({ stage, refresh, options: { host } }) {
+  const view = await host.learning();
   const scene = new LearnScene(stage, view, { refresh });
-  const story = new LearnStory(view, scene, stage.renderer !== null);
+  const story = new LearnStory(view, scene, stage.renderer !== null, host.lab);
   return {
     length: scene.length,
     describe: (step) => story.describe(step),

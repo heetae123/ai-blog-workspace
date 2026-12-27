@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskFixedScene.json",
+  "title": "AskFixedScene",
+  "type": "object",
+  "description": "What the 3D scene draws; the same for everybody and without any post of the caller. Shape: rag/aibw_rag/sim/learn.py (learning) and sim/compare.py (settings)."
+}

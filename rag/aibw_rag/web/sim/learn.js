@@ -1,9 +1,9 @@
 // Scene 2: a small neural network learns to fill in a blank. Everything drawn is computed from
 // the numbers the server recorded while the network really learned (rag/aibw_rag/sim/learn.py).
-import * as THREE from "/assets/vendor/three/three.module.js";
-import { clamp, dispose, ease, stillness } from "/assets/sim/stage.js";
-import { Bulbs, floor, Glide, halo, HUES, Tags, Wires } from "/assets/sim/kit.js";
-import { LEARN, percent } from "/assets/sim/text.js";
+import * as THREE from "../vendor/three/three.module.js";
+import { clamp, dispose, ease, stillness } from "./stage.js";
+import { Bulbs, floor, Glide, halo, HUES, Tags, Wires } from "./kit.js";
+import { LEARN, percent } from "./text.js";
 
 const ROW = 1.92; // from shelf to shelf
 const SEAT = 1.36; // from bulb to bulb

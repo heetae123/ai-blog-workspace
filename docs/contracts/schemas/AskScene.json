@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskScene.json",
+  "title": "AskScene",
+  "type": "object",
+  "description": "What the 3D scene of the search shows (rag/aibw_rag/sim/search.py): every number in it was computed for these posts and this question.",
+  "properties": {
+    "source": {
+      "type": "string",
+      "enum": [
+        "mine",
+        "example"
+      ],
+      "description": "example: the caller has no post with text yet, so example texts are shown."
+    },
+    "chosen": {
+      "type": "string",
+      "enum": [
+        "mine"
+      ]
+    },
+    "method": {
+      "type": "string",
+      "enum": [
+        "keyword"
+      ]
+    },
+    "query": {
+      "type": "string",
+      "description": "Empty when none was given."
+    },
+    "answer": {
+      "type": "object",
+      "description": "The best sentence, word for word. Not written by the AI.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "abstained": {
+          "type": "boolean"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Place of the piece it is quoted from."
+        },
+        "missing_words": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "abstained",
+        "from",
+        "missing_words"
+      ],
+      "additionalProperties": false
+    },
+    "n_texts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_pieces": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_matched": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_entries": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "texts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "opening": {
+            "type": "string"
+          },
+          "n_pieces": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "opening",
+          "n_pieces"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pieces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Index in texts."
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "body": {
+            "type": "string"
+          },
+          "above": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": "[start, end, card] in body."
+          },
+          "repeated": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "What each word of the question adds to the score."
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "number",
+          "body",
+          "above",
+          "marks",
+          "repeated",
+          "score",
+          "parts",
+          "rank"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "cut": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "n_pieces": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "text",
+          "cut",
+          "n_pieces"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "word": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "n_pieces": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "text",
+          "word",
+          "pieces",
+          "n_pieces"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "quote": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "piece": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          "required": [
+            "piece",
+            "parts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "source",
+    "chosen",
+    "method",
+    "query",
+    "answer",
+    "n_texts",
+    "n_pieces",
+    "n_matched",
+    "n_entries",
+    "texts",
+    "pieces",
+    "words",
+    "cards",
+    "quote"
+  ],
+  "additionalProperties": false
+}

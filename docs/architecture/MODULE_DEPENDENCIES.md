@@ -18,6 +18,7 @@ A00의 초기 의존성과 최종 UI 연결을 구분한다. 아래 순서는 �
 | 5 | A09-Orchestration | A09-Core/A03/A04/A05/A06/A07 | 저장·발행·자료·삭제 워크플로 결합, A02/A01/A11 상태 |
 | 6 | A11 | A00/A09-Orchestration/A10 | A01 알림/관리 화면 |
 | 7 | A12 | 전체 | 실제 연동·릴리스 |
+| 8 | A13 (2026-12-26, B01) | A00/A03/A10, `rag` 서비스(HTTP) | A01·A03 화면의 들어가는 길(경로가 등록돼 있을 때만). 다른 모듈은 A13에 의존하지 않는다 |
 
 A09는 내부 개발 단계를 Core와 Orchestration으로 나눈다(AUD-10, 새 제품 모듈 추가 아님). A03·A05·A06·A07은 A09-Core의 계약(enqueue, register_handler)만 사용하고, Core는 외부 연동 모듈에 역으로 의존하지 않는다. A03→A05/A09 등 상호 호출은 A00 공개 포트/의존성 주입 또는 상위 orchestration으로 해결; 모듈끼리 순환 import 금지. A01 정적 registry는 composition root에서 조립, UI 모듈은 A01 내부 구현에 의존하지 않는다. 순환 DB migration도 금지. 실제 import graph와 마이그레이션 순서는 CI에서 검증한다.
 

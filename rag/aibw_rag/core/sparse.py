@@ -88,7 +88,7 @@ class CSRMatrix:
         shape: tuple[int, int],
     ) -> CSRMatrix:
         """Build from (row, column, value) triples. Repeated positions are summed and explicit
-        zeros dropped."""
+        zeros dropped. Triples that are in order already (by row, then column) need less memory."""
         rows = np.asarray(rows, dtype=np.int64)
         cols = np.asarray(cols, dtype=np.int64)
         vals = np.asarray(values, dtype=np.float64)
@@ -97,11 +97,13 @@ class CSRMatrix:
             if rows.min() < 0 or rows.max() >= n_rows or cols.min() < 0 or cols.max() >= n_cols:
                 raise ValueError("an entry is outside the matrix")
             flat = rows * n_cols + cols
-            unique, inverse = np.unique(flat, return_inverse=True)
-            summed = np.bincount(inverse, weights=vals, minlength=unique.size)
-            keep = summed != 0
-            unique, summed = unique[keep], summed[keep]
-            rows, cols, vals = unique // n_cols, unique % n_cols, summed
+            if not np.all(flat[1:] > flat[:-1]):
+                unique, inverse = np.unique(flat, return_inverse=True)
+                vals = np.bincount(inverse, weights=vals, minlength=unique.size)
+                rows, cols = unique // n_cols, unique % n_cols
+            keep = vals != 0
+            if not np.all(keep):
+                rows, cols, vals = rows[keep], cols[keep], vals[keep]
         counts = np.bincount(rows, minlength=n_rows) if rows.size else np.zeros(n_rows, np.int64)
         indptr = np.concatenate(([0], np.cumsum(counts)))
         return cls(vals, cols, indptr, (n_rows, n_cols))

@@ -18,6 +18,8 @@ const MESSAGES: Record<string, string> = {
   A10_IDENTITY_ALREADY_LINKED: '이 Google 계정은 이미 다른 계정에 연결되어 있습니다.',
   A10_CONNECTION_NOT_CONNECTED: '연결되어 있지 않습니다. 먼저 연결해 주세요.',
   A10_CONNECTION_REAUTH_REQUIRED: '연결이 만료되었습니다. 다시 연결해 주세요.',
+  A13_UNAVAILABLE: '지금은 물어볼 수 없습니다. 글쓰기와 저장, 발행은 그대로 됩니다.',
+  A13_ANSWER_GONE: '이 답은 더 이상 없습니다. 다시 물어봐 주세요.',
   AUTH_REQUIRED: '로그인이 필요합니다.',
   CSRF_FAILED: '보안 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
   PERMISSION_DENIED: '이 작업을 할 권한이 없습니다.',

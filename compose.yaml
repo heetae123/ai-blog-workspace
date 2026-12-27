@@ -104,6 +104,36 @@ services:
       backend:
         condition: service_healthy
 
+  rag:
+    # A13: finds and answers questions about the posts (docs/planning/B01, MODULE_CONTRACTS 22). It
+    # gets no secret, no database and no volume, and nothing depends on it: writing and publishing go
+    # on without it. The AI is Ollama on this computer.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    # The image of a version from before this service (rollback) has no RAG in it: then it only waits.
+    command:
+      - sh
+      - -c
+      - cd /opt/rag && exec venv/bin/python -m aibw_rag.workspace --host 0.0.0.0 || exec sleep infinity
+    init: true  # a `sleep` alone does not hear that it should stop
+    restart: unless-stopped
+    environment:
+      AIBW_OLLAMA_URL: ${AIBW_OLLAMA_URL:-http://host.docker.internal:11434}
+      AIBW_AI_MODELS: ${AIBW_AI_MODELS:-}
+      OPENBLAS_NUM_THREADS: "1"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          [ ! -d /opt/rag ] || python -c
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8591/health', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    # No published port: only the backend reaches it.
+
   frontend:
     build:
       context: .

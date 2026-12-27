@@ -1,4 +1,6 @@
 import json
+import random
+import tracemalloc
 import zlib
 from collections import Counter
 from math import log, sqrt
@@ -265,6 +267,23 @@ def test_bm25_k1_zero_is_binary():
     e = make("bm25", k1=0)
     m = e.fit(DOCS)
     assert m.to_dense()[1, 0] == pytest.approx(log(1.6), abs=1e-6)
+
+
+def test_bm25_needs_little_memory_while_it_learns():
+    """The posts of a workspace are indexed in a container of 512 MB. With a string of its own for
+    every token 3,000 of them did not fit in there: 106 bytes for each token here, now 30."""
+    rnd = random.Random(0)
+    syllables = "가나다라마바사아자차카타파하"
+    texts = [" ".join("".join(rnd.choices(syllables, k=3)) for _ in range(150)) for _ in range(300)]
+    embedder = build_embedder({"kind": "bm25"})
+    n_tokens = 150 * 300 * 3  # of "가나다": 가, 가나, 나다
+    tracemalloc.start()
+    try:
+        embedder.fit(texts)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak / n_tokens < 50
 
 
 def test_bm25_new_documents_use_fitted_statistics():

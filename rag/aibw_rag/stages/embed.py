@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import zlib
 from abc import ABC, abstractmethod
+from array import array
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -290,26 +291,26 @@ class _VocabularyEmbedder(FittableEmbedder):
             raise DataError(f"embed: the {self.kind} embedder has not been fitted")
 
     def _tokenize(self, texts: Sequence[str]) -> list[list[str]]:
-        return [self.tokenizer.tokenize(t) for t in texts]
+        # The same string for every equal token. A few thousand texts have millions of tokens, and
+        # as strings of their own these take far more memory than the finished index.
+        once: dict[str, str] = {}
+        return [[once.setdefault(t, t) for t in self.tokenizer.tokenize(text)] for text in texts]
 
     def _counts(
         self, docs: Sequence[Sequence[str]]
     ) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.float64]]:
-        """(row, column, count) of every in-vocabulary term of every text."""
-        rows: list[int] = []
-        cols: list[int] = []
-        counts: list[int] = []
+        """(row, column, count) of every in-vocabulary term of every text, in this order."""
+        rows, cols, counts = array("q"), array("q"), array("d")
         for i, tokens in enumerate(docs):
-            for term, count in Counter(tokens).items():
-                column = self._columns.get(term)
-                if column is not None:
-                    rows.append(i)
-                    cols.append(column)
-                    counts.append(count)
+            known = Counter(column for t in tokens if (column := self._columns.get(t)) is not None)
+            for column, count in sorted(known.items()):
+                rows.append(i)
+                cols.append(column)
+                counts.append(count)
         return (
-            np.array(rows, dtype=np.int64),
-            np.array(cols, dtype=np.int64),
-            np.array(counts, dtype=np.float64),
+            np.asarray(rows, dtype=np.int64),
+            np.asarray(cols, dtype=np.int64),
+            np.asarray(counts, dtype=np.float64),
         )
 
     def _tfidf(self, docs: Sequence[Sequence[str]]) -> CSRMatrix:

@@ -1,4 +1,6 @@
 // Every word the simulation shows, in one place. Numbers always come from what was computed.
+// The lab and the workspace show the same scenes. Where they say something else, `d.lab` decides:
+// in the workspace the texts are the reader's own posts, and an AI writes the answer.
 
 /** The same texts with an invisible joiner where a browser would break a line inside a word:
  * ‘밥’|이라는, 4.2%|밖에. (The first page has a copy of this: it must work without modules.) */
@@ -30,7 +32,8 @@ export function particle(word, pair) {
   return ends && !(pair === "으로/로" && softly) ? closed : open;
 }
 const quoted = (word, pair) => `‘${word}’${particle(word, pair)}`;
-const nth = (n) => (n === 1 ? "첫 번째" : `${n}번째`);
+const NTH = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+const nth = (n) => (n > NTH.length ? `${n}번째` : `${NTH[n - 1]} 번째`);
 
 export const SHELL = glued({
   scenes: [
@@ -57,7 +60,7 @@ export const SHELL = glued({
   offline: (press) => `실험실 프로그램과 연결이 끊겼습니다. 프로그램이 꺼졌거나 멈췄습니다. start\u2011lab.bat 파일을 다시 실행한 뒤 ‘${press}’를 눌러 주세요.`,
   failed: "장면을 만들지 못했습니다. 다시 시도해 주세요.",
   toFiles: "자료 고치러 가기",
-  lost: "그림이 잠시 멈췄습니다. 왼쪽 글과 숫자는 그대로 볼 수 있습니다.",
+  lost: "그림이 잠시 멈췄습니다. 글과 숫자는 그대로 볼 수 있습니다.",
   redraw: "그림 다시 그리기",
 });
 
@@ -165,7 +168,8 @@ export const LEARN = glued({
       title: "글을 찾을 때 이렇게 씁니다",
       lines: [
         `“${d.question}”이라고 물으면 “${d.found}”를 찾아냅니다. ‘밥’이라는 글자가 없어도, ‘밥’과 ${quoted(d.like, "이/가")} 닮은 낱말이기 때문입니다.`,
-        "글을 먼저 찾아보고 답하는 방법을 RAG(래그)라고 합니다. 큰 RAG는 아주 큰 신경망으로 이렇게 뜻이 가까운 글을 찾습니다. 이 실험실의 ‘찾는 방법’에는 아직 신경망이 없습니다. 글자를 세고 비교해서 찾습니다.",
+        `글을 먼저 찾아보고 답하는 방법을 RAG(래그)라고 합니다. 큰 RAG는 아주 큰 신경망으로 이렇게 뜻이 가까운 글을 찾습니다. ${d.lab ? "이 실험실의 ‘찾는 방법’에는 아직 신경망이 없습니다. 글자를 세고 비교해서 찾습니다."
+          : "내 글에 물어볼 때, 글을 찾는 일은 신경망이 하지 않습니다. 글자를 세고 비교해서 찾습니다. 찾은 글을 읽고 답을 쓰는 AI가 아주 큰 신경망입니다."}`,
         "꼭 기억하세요. RAG는 내 글을 외우지 않습니다. 물어볼 때마다 글을 찾아봅니다. 신경망의 공부는 그 전에 미리 끝나 있습니다.",
       ],
     }),
@@ -181,6 +185,46 @@ export const points = (score) => {
 const listed = (words) => words.map((word) => `‘${word}’`).join(", ");
 const listedWith = (words, pair) => [...words.slice(0, -1).map((word) => `‘${word}’`), quoted(words.at(-1), pair)].join(", ");
 
+const ELSEWHERE = {
+  words: "질문에 쓴 낱말로는 답을 찾지 못했습니다. 그래서 AI가 비슷한 말을 떠올려 한 번 더 찾았습니다. 이 답은 그때 찾은 조각을 읽고 쓴 것이라, 그 조각은 그림에 없습니다.",
+  changed: "이 답을 쓴 뒤에 글이 바뀌었습니다. 그래서 답을 쓸 때 읽은 조각은 그림에 없습니다. 같은 질문을 다시 물어보면 지금 글로 답합니다.",
+};
+
+/** The last step where an AI writes the answer: `d.ai` is what is known of it (writing.js). */
+const AI_WRITES = (d) => {
+  const { state, refused, elsewhere } = d.ai;
+  const other = "질문에 쓴 말과 글에 쓴 말이 다를 수 있어서, AI가 비슷한 말을 떠올려 한 번 더 찾습니다.";
+  if (state === "reading") {
+    return {
+      title: "AI가 조각을 읽습니다",
+      lines: [
+        `꺼낸 조각 ${d.best.length}개와 질문만 AI에게 줍니다. AI는 아주 큰 신경망이고, 이 컴퓨터 안에서 움직입니다.`,
+        "AI에게는 이 조각에 적힌 것만 보고 답하라고 시킵니다. 그래서 내 글에 근거한 답을 쓸 수 있습니다.",
+      ],
+    };
+  }
+  if (state === "searching") return { title: "다른 낱말로 한 번 더 찾습니다", lines: [`${d.best.length ? "꺼낸 조각에는" : "똑같은 카드가 나온 조각이 없어서"} 답이 없었습니다. ${other}`] };
+  if (refused) {
+    return {
+      title: "찾지 못했다고 말합니다",
+      lines: [
+        d.missing.length ? `${listedWith(d.missing, "은/는")} 글에 없는 말입니다.` : "",
+        `${d.best.length ? "AI가 꺼낸 조각을 읽었지만 답이 없었습니다. " : ""}비슷한 말로 한 번 더 찾아봐도 없었습니다. 그래서 지어내지 않고, 찾지 못했다고 말합니다.`,
+        "모르는 것을 모른다고 말하는 것은 아주 중요합니다. AI는 모르면서도 그럴듯하게 지어낼 때가 있기 때문입니다.",
+        "글에 분명히 답이 있다면, 글에 나오는 낱말로 바꿔 물어보세요.",
+      ],
+    };
+  }
+  return {
+    title: "AI가 새 문장으로 답을 씁니다",
+    lines: [
+      ELSEWHERE[elsewhere] ?? "AI가 꺼낸 조각을 읽고, 거기 적힌 것으로 답을 씁니다. 문장 끝의 번호는 몇 번 조각을 보고 썼는지입니다.",
+      "글을 먼저 찾아보고 답하는 이 방법을 RAG(래그)라고 합니다.",
+      "조심하세요. AI는 모르면서도 그럴듯하게 지어낼 때가 있습니다. 중요한 내용은 원래 글에서 꼭 확인하세요.",
+    ],
+  };
+};
+
 export const SEARCH = glued({
   points,
   rank: (n) => `${n}등`,
@@ -193,6 +237,12 @@ export const SEARCH = glued({
   nowhere: "똑같은 카드 없음",
   notThere: "글에 없는 말",
   answerTitle: "찾은 답",
+  aiTitle: "AI의 답",
+  aiReads: "AI가 읽고 있습니다…",
+  aiSearches: "다른 낱말로 한 번 더 찾고 있습니다…",
+  ai: "AI",
+  numbered: (n) => `${n}번`,
+  usedPiece: (n, name, number) => `${n}번: ${name} · ${nth(number)} 조각`,
   doubtful: "엉뚱한 답일 수 있음",
   notFound: "찾지 못했습니다",
   refusal: "글에서 답을 찾지 못했습니다.",
@@ -201,6 +251,7 @@ export const SEARCH = glued({
   asking: "찾는 중…",
   empty: "질문을 먼저 적어 주세요.",
   shortened: (n) => `질문이 길어서 앞의 ${n}자만 썼습니다.`,
+  full: (n) => `질문은 ${n}자까지 쓸 수 있습니다.`,
   usesMine: "내 글로 보여 줍니다.",
   noneOfMine: "내 글이 아직 없어서 예제 글로 보여 줍니다.",
   askOwn: "내 글에서 궁금한 것을 적어 주세요.",
@@ -242,7 +293,7 @@ export const SEARCH = glued({
       lines: [
         "글을 잘게 잘라 카드를 만들고, 어느 조각에서 나왔는지 적어 둡니다. 책 맨 뒤에 있는 ‘찾아보기’와 같습니다.",
         `컴퓨터는 어디까지가 한 낱말인지 잘 모릅니다. 그래서 한글은 첫 글자와, 두 글자씩 자른 것을 적습니다. 예를 들어 ${quoted(d.sample.text, "은/는")} ${listedWith(d.sample.cut, "이/가")} 됩니다.`,
-        `카드는 모두 ${count(d.entries)}장${d.cards && d.cards < d.entries ? `이고, ${d.picture ? "그림에는" : "아래에는"} ${d.cards}장만 보입니다` : "입니다"}. 여기까지가 ‘준비하기’입니다. 글이 바뀌지 않으면 한 번만 하면 됩니다.`,
+        `카드는 모두 ${count(d.entries)}장${d.cards && d.cards < d.entries ? `이고, ${d.picture ? "그림에는" : "아래에는"} ${d.cards}장만 보입니다` : "입니다"}. ${d.lab ? "여기까지가 ‘준비하기’입니다. 글이 바뀌지 않으면 한 번만 하면 됩니다." : "여기까지는 글을 고치지 않으면 한 번만 하면 됩니다."}`,
         d.waiting ? "이제 질문할 차례입니다. 위에 있는 칸에 궁금한 것을 적고 ‘물어보기’를 눌러 주세요. 다음 장면으로 이어집니다." : "",
       ],
     }),
@@ -278,7 +329,7 @@ export const SEARCH = glued({
         `1등은 ‘${d.best[0].name}’의 ${nth(d.best[0].number)} 조각입니다. ${points(d.best[0].score)}입니다.`,
       ] : ["점수를 받은 조각이 없어서 꺼낼 조각도 없습니다."],
     }),
-    (d) => (d.abstained ? {
+    (d) => (d.ai ? AI_WRITES(d) : d.abstained ? {
       title: "찾지 못했다고 말합니다",
       lines: [
         d.missing.length ? `${listedWith(d.missing, "은/는")} 글에 없는 말입니다.${d.overlap ? ` ${quoted(d.overlap.letters, "이라는/라는")} 글자가 겹쳤을 뿐, ${quoted(d.overlap.word, "이라는/라는")} 낱말은 없습니다.` : ""} 그래서 답을 만들지 않고, 찾지 못했다고 말합니다.`
@@ -293,7 +344,8 @@ export const SEARCH = glued({
         `1등 조각부터 차례로 보다가, 질문과 맞는 문장이 있으면 거기서 멈춥니다. 이번에는 ${d.quotedRank}등 조각에서 멈췄습니다.`,
         d.missing.length ? `조심하세요. ${listedWith(d.missing, "은/는")} 글에 없는 말이라 답이 틀릴 수 있습니다.`
           : "낱말만 맞춰 고른 답이라 틀릴 수 있습니다. 원래 글도 보세요.",
-        "글을 먼저 찾아보고 답하는 방법을 RAG(래그)라고 합니다. 보통은 AI가 꺼낸 조각을 읽고 자기 말로 답을 씁니다. 이 실험실에는 그런 AI가 없어서 문장을 그대로 보여 줍니다.",
+        `글을 먼저 찾아보고 답하는 방법을 RAG(래그)라고 합니다. 보통은 AI가 꺼낸 조각을 읽고 자기 말로 답을 씁니다. ${d.lab ? "이 실험실에는 그런 AI가 없어서"
+          : d.mine ? "지금은 AI가 답을 쓰지 못해서" : "예제 글에는 AI를 부르지 않아서"} 문장을 그대로 보여 줍니다.`,
       ],
     }),
   ],
@@ -314,6 +366,7 @@ export const SETTINGS = glued({
   score: (right, all) => `${all}개 중 ${right}개`,
   rank: (n) => (n ? `${n}등` : "✕"),
   chosen: "이 실험실의 설정",
+  chosenHere: "지금 쓰는 설정",
   has: "답이 들어 있음 ✓",
   hasNot: "답이 없음 ✕",
   nothing: "꺼낼 조각이 없습니다.",
@@ -363,23 +416,23 @@ export const SETTINGS = glued({
         `문제 ${d.questions}개에서 1등으로 뽑힌 조각의 길이를 평균 냈습니다. ${d.picture ? "종이가 높이 쌓일수록 읽을 글이 많습니다." : "길수록 읽을 글이 많습니다."}`,
         `‘통째로’는 ‘보통’보다 ${times(d.sizes[2].read / d.sizes[1].read)} 많이 읽어야 합니다. ${d.sizes[2].right === d.sizes[1].right ? "그런데 맞힌 문제 수는 똑같습니다."
           : `${d.sizes[2].right < d.sizes[1].right ? "그런데 " : ""}맞힌 문제는 ${items(d.sizes[2].right)}로, ‘보통’의 ${items(d.sizes[1].right)}보다 ${d.sizes[2].right < d.sizes[1].right ? "적습니다" : "많습니다"}.`}`,
-        "AI가 답을 쓰는 RAG에서는 읽을 글이 많을수록 느리고 돈도 더 듭니다.",
+        d.lab ? "AI가 답을 쓰는 RAG에서는 읽을 글이 많을수록 느리고 돈도 더 듭니다." : "AI가 읽을 글이 많을수록 답이 늦게 나옵니다.",
       ],
     }),
     (d) => ({
       title: "찾는 방법도 바꿔 봅니다",
       lines: [
-        "이번에는 크기를 ‘보통’으로 두고, 찾는 방법만 바꿨습니다. ‘준비하기’ 화면에서 고를 수 있는 세 가지입니다.",
-        "그 화면에서 뒤의 두 방법을 고르면 글을 자르는 방법도 함께 바뀝니다. 여기서는 찾는 방법만 비교하려고 모두 똑같이 잘랐습니다.",
+        `이번에는 크기를 ‘보통’으로 두고, 찾는 방법만 바꿨습니다. ${d.lab ? "‘준비하기’ 화면에서 고를 수 있는 세 가지입니다." : "내 글에 물어볼 때는 첫 번째 ‘낱말로 찾기’를 씁니다."}`,
+        d.lab ? "그 화면에서 뒤의 두 방법을 고르면 글을 자르는 방법도 함께 바뀝니다. 여기서는 찾는 방법만 비교하려고 모두 똑같이 잘랐습니다." : "",
         d.methods.every(({ right }) => right === d.methods[0].right)
           ? `세 방법 모두 ${items(d.methods[0].right)}로 똑같습니다. 이 글은 적고 쉬워서 차이가 나지 않았습니다. 글이 많아지면 달라질 수 있습니다.`
           : `맞힌 문제는 ${d.methods.map(({ right }) => items(right)).join(", ")}입니다.`,
       ],
     }),
     (d) => ({
-      title: "그래서 이 실험실은 ‘보통’을 씁니다",
+      title: d.lab ? "그래서 이 실험실은 ‘보통’을 씁니다" : "그래서 ‘보통’을 씁니다",
       lines: [
-        "많이 맞히면서도 읽을 양은 알맞기 때문입니다. 따로 바꾸지 않으면 글을 이 크기로 자릅니다.",
+        `많이 맞히면서도 읽을 양은 알맞기 때문입니다. ${d.lab ? "따로 바꾸지 않으면 글을 이 크기로 자릅니다." : "내 글도 모두 이 크기로 자릅니다. 직접 고를 것은 없습니다."}`,
         "설정은 느낌으로 고르지 않습니다. 답을 아는 문제를 만들어 풀게 하고, 점수를 보고 고릅니다. 글이 바뀌면 시험도 다시 봐야 합니다.",
         `문제가 ${d.questions}개뿐이라서 한두 문제 차이는 우연일 수도 있습니다.`,
       ],

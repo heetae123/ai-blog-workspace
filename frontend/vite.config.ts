@@ -15,14 +15,16 @@ export default defineConfig({
       '@aibw/converter': fileURLToPath(
         new URL('../packages/converter/dist/index.js', import.meta.url),
       ),
+      // The 3D scenes of the RAG lab, shown for the user's own posts by A13. Plain modules, nothing to build.
+      '@aibw/sim': fileURLToPath(new URL('../rag/aibw_rag/web/sim', import.meta.url)),
     },
   },
   server: {
     host: '127.0.0.1',
     port: 5173,
-    // registry.test.ts reads ../docs/contracts/module-registry.ts (?raw) and the converter alias points at
-    // ../packages/converter: allow only those outside this package, not the whole repo (its root holds .env files).
-    fs: { allow: [searchForWorkspaceRoot(here), resolve(here, '../docs/contracts'), resolve(here, '../packages/converter')] },
+    // registry.test.ts reads ../docs/contracts/module-registry.ts (?raw) and the aliases point at ../packages/converter
+    // and ../rag/aibw_rag/web: allow only those outside this package, not the whole repo (its root holds .env files).
+    fs: { allow: [searchForWorkspaceRoot(here), resolve(here, '../docs/contracts'), resolve(here, '../packages/converter'), resolve(here, '../rag/aibw_rag/web')] },
     proxy: {
       '/api': {
         target: process.env.VITE_DEV_API_TARGET ?? 'http://127.0.0.1:8000',

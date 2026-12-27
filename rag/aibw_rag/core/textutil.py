@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 # A sentence ends at . ! ? 。 … (plus closing quotes/brackets) when whitespace follows.
-# "1.5" or "v1.2" have no whitespace after the dot, so they are not split.
-_END = re.compile(r"[.!?。…]+[\"'”’)\]]*(?=\s)")
+# "1.5" or "v1.2" have no whitespace after the dot, so they are not split. A row of a million dots
+# is looked at once: only its beginning can match, and none of it is given back.
+_END = re.compile(r"(?<![.!?。…])[.!?。…]++[\"'”’)\]]*+(?=\s)")
 _LIST_MARKER = re.compile(r"^\s*(?:\d+|[A-Za-z])[.)]$")
 
 

@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "apps.graph",  # A08
     "apps.jobs",  # A09
     "apps.adminops",  # A11
+    "apps.ask",  # A13
 ]
 
 MIDDLEWARE = [
@@ -179,3 +180,5 @@ AIBW_NODE_BIN = os.environ.get("AIBW_NODE_BIN", "node")
 AIBW_CONVERTER_CLI = os.environ.get(
     "AIBW_CONVERTER_CLI", str(BASE_DIR.parent / "packages" / "converter" / "dist" / "cli.mjs")
 )
+# The RAG service behind "내 글에 물어보기" (A13), reachable inside of Compose only. Empty: off.
+AIBW_RAG_URL = os.environ.get("AIBW_RAG_URL", "http://rag:8591")

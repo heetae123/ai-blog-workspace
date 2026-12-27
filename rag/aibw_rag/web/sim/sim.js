@@ -1,14 +1,13 @@
 // The simulation page: the panel with the story at the left, the stage with the picture beside it.
-// app.js calls open() for every #/sim/... address and close() when the page is left.
-import { canDraw, Stage, stillness } from "/assets/sim/stage.js";
-import { element } from "/assets/sim/kit.js";
-import { pressable } from "/assets/sim/panel.js";
-import { glued, SHELL } from "/assets/sim/text.js";
+// The page around it calls open() for every address of a scene. When the scene is left, the lab
+// calls close(), because it keeps its page, and the workspace leave().
+import { canDraw, Stage, stillness } from "./stage.js";
+import { element } from "./kit.js";
+import { pressable, said } from "./panel.js";
+import { SHELL } from "./text.js";
 
-const PLAYS = { learn: "play-learn.js", search: "play-search.js", settings: "play-settings.js" };
 const READING = 11; // letters a second, for turning the pages by itself
 const ARM_MS = 400; // the rest of a double click on "다음" must not press what the button has become
-const FILE_TROUBLE = ["PREPARE_FAILED", "NO_FILES"]; // only other files help against these
 
 const page = {
   root: null,
@@ -23,7 +22,8 @@ const page = {
   waited: 0,
   armed: 0, // when the button that just changed its meaning may be pressed again
   load: 0,
-  failures: 0,
+  warming: Promise.resolve(), // the graphics card is being sent something until this is over
+  listening: null, // to stop listening to the keys
   again: null, // starts the same play once more, at a step and with what was chosen there
   makeStage: null,
   hint: "",
@@ -33,28 +33,19 @@ const page = {
   parts: {},
 };
 
-/** The browser remembers a module it could not fetch, so another try needs another address. */
-async function load(scene) {
-  try {
-    return await import(`/assets/sim/${PLAYS[scene]}${page.failures ? `?r=${page.failures}` : ""}`);
-  } catch (error) {
-    page.failures += 1;
-    await api("GET", "/studio/state"); // if the program is off, this says so
-    throw error;
-  }
-}
-
 /** What is on: only the first scene depends on the question and on the texts. */
 const keyOf = ({ scene, query, source, revision }) =>
   JSON.stringify(scene === "search" ? [scene, query, source, revision] : [scene]);
 
-/** `options`: the scene; for the first one also the question, the texts (source, revision),
- * asked(question), which is told when the reader asks another one here, and broken(file), which
- * is told when one of the texts cannot be read. */
+/** `options`: the scene and the host, which has everything that is not the same in the lab
+ * (lab.js) and in the workspace; for the first scene also the question, the texts (source,
+ * revision), asked(question), which is told when the reader asks another one here, and
+ * broken(file), which is told when one of the texts cannot be read. */
 export async function open(root, options) {
   if (!page.root) build(root);
   const { parts } = page;
   for (const link of parts.scenes.children) {
+    link.href = options.host.link(link.dataset.scene);
     if (link.dataset.scene === options.scene) link.setAttribute("aria-current", "true");
     else link.removeAttribute("aria-current");
   }
@@ -65,6 +56,20 @@ export async function open(root, options) {
 export function close() {
   setPlaying(false);
   page.stage?.stop();
+}
+
+/** Take everything away; the next open() may be somewhere else. */
+export function leave() {
+  if (!page.root) return;
+  const { root, stage, warming, listening } = page;
+  page.load += 1; // what is still on its way comes too late
+  close();
+  end();
+  listening.abort();
+  root.replaceChildren();
+  Object.assign(page, { root: null, stage: null, key: "", step: 0, held: -1, parts: {} });
+  const over = () => stage.close();
+  warming.then(over, over);
 }
 
 /** `view`: what the server answered already, for a question that was asked on this page. `step`:
@@ -83,11 +88,12 @@ async function start(options, view = null, step = undefined, chosen = null) {
     start({ ...options, query }, next);
   };
   try {
-    const { create } = await load(options.scene);
-    const play = await create({ stage, api, refresh, options, view, restart });
+    const { create } = await options.host.load(options.scene);
+    const play = await create({ stage, refresh, options, view, restart });
     if (mine === page.load) {
       page.coming = play;
-      await stage.warm();
+      page.warming = stage.warm();
+      await page.warming;
     }
     if (mine !== page.load) {
       play.dispose();
@@ -110,7 +116,7 @@ async function start(options, view = null, step = undefined, chosen = null) {
     if (mine !== page.load) return;
     page.key = "";
     if (error.file) options.broken?.(error.file);
-    say(error.said || SHELL.failed, () => start(options, view, step, chosen), FILE_TROUBLE.includes(error.code));
+    say(said(error, SHELL.retry), () => start(options, view, step, chosen), error.way);
     if (!error.said) console.error(error);
   }
 }
@@ -145,25 +151,6 @@ function redraw() {
   again(step, chosen);
 }
 
-async function api(method, path, body) {
-  let response;
-  try {
-    response = await fetch(path, {
-      method,
-      cache: "no-store",
-      ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
-    });
-  } catch (error) {
-    throw Object.assign(new Error("offline"), { said: SHELL.offline(SHELL.retry), offline: true });
-  }
-  const data = await response.json().catch(() => null);
-  if (!response.ok || data === null) {
-    const { message, code, file } = data?.error ?? {};
-    throw Object.assign(new Error("refused"), { said: message ? glued(message) : SHELL.failed, code, file });
-  }
-  return data;
-}
-
 /* ---------- the panel ---------- */
 
 function build(root) {
@@ -176,7 +163,6 @@ function build(root) {
   parts.scenes.setAttribute("aria-label", SHELL.scenesLabel);
   parts.scenes.append(...SHELL.scenes.map(({ id, name, note }) => {
     const link = element("a", "");
-    link.href = `#/sim/${id}`;
     link.dataset.scene = id;
     link.append(element("strong", "", name), element("small", "", note));
     return link;
@@ -230,6 +216,8 @@ function build(root) {
   });
   page.stage = page.makeStage(picture);
 
+  page.listening = new AbortController();
+  const { signal } = page.listening;
   document.addEventListener("keydown", (event) => {
     if (root.hidden || !page.play || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target.closest?.("input, textarea, select, dialog")) return;
@@ -237,24 +225,25 @@ function build(root) {
     else if (event.key === "ArrowLeft") go(page.step - 1);
     else return;
     event.preventDefault();
-  });
+  }, { signal });
   document.addEventListener("visibilitychange", () => {
     if (root.hidden) return;
     if (document.hidden) page.stage.stop();
     else page.stage.start();
-  });
+  }, { signal });
 }
 
-function say(text, retry = null, files = false) {
+/** `way`: { text, href } of where to go, if trying again is not enough. */
+function say(text, retry = null, way = null) {
   const { loading } = page.parts;
   loading.hidden = false;
   loading.replaceChildren(element("p", retry ? "sim-problem-line" : "sim-wait", text));
   if (!retry) return;
   const ways = element("div", "sim-ways");
-  if (files) {
-    const way = element("a", "button primary", SHELL.toFiles);
-    way.href = "#/source";
-    ways.append(way);
+  if (way) {
+    const link = element("a", "button primary", way.text);
+    link.href = way.href;
+    ways.append(link);
   }
   ways.append(pressable("button secondary", SHELL.retry, retry));
   loading.append(ways);

@@ -1,5 +1,10 @@
 // Pieces of the panel that several stories use.
-import { element } from "/assets/sim/kit.js";
+import { element } from "./kit.js";
+import { SHELL } from "./text.js";
+
+/** What went wrong, in the words of the page around the simulation. Some of these name the button
+ * that tries it again: `press`. */
+export const said = (error, press) => (typeof error.said === "function" ? error.said(press) : error.said) || SHELL.failed;
 
 /** Rows of a name, a bar (`part` of the whole, 0 to 1) and a value. */
 export function bars(rows, className = "sim-bars") {
@@ -14,8 +19,8 @@ export function bars(rows, className = "sim-bars") {
 }
 
 export function bar(part) {
-  const track = element("span", "track");
-  const fill = element("span", "fill");
+  const track = element("span", "sim-track");
+  const fill = element("span", "sim-fill");
   fill.style.width = `${Math.min(Math.max(part, 0), 1) * 100}%`;
   track.append(fill);
   return track;

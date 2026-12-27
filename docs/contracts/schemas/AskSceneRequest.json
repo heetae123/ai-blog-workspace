@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskSceneRequest.json",
+  "title": "AskSceneRequest",
+  "type": "object",
+  "description": "A question of which the finding of the pieces is to be shown.",
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Without it: only what happens before a question is asked."
+    }
+  },
+  "additionalProperties": false
+}

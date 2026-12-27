@@ -33,7 +33,7 @@ import time
 import unicodedata
 import uuid
 from collections import OrderedDict
-from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,6 +66,7 @@ from .pipeline import (
 from .sim.compare import SETTINGS, SIZES, settings_view
 from .sim.learn import learning_view
 from .sim.search import search_view
+from .stages.generate import shown_answer
 from .stages.parse import SUPPORTED_SUFFIXES
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -155,30 +156,8 @@ _STEP_LABELS = {
 
 _SIMULATE_WAIT = 60.0  # seconds a simulation waits for a run, or a run for a simulation
 _LOOK_AGAIN = 0.02  # seconds between two looks whether it is over
-_MAX_MISSING_WORDS = 5
-_MAX_MISSING_WORD_CHARS = 20
 
 _log = logging.getLogger(__name__)
-
-
-def _shown_answer(answer: Mapping[str, Any]) -> dict[str, Any]:
-    """What the screen shows of an answer: the quoted passage as plain text, the number of the
-    evidence it comes from, and the words of the question that the material does not have."""
-    info = answer["generator"]
-    sentences = info.get("sentences") or []
-    text = ""
-    for sentence in sentences:  # lines of a list stay lines
-        text += ("\n" if sentence.get("new_line") else " ") + sentence["text"].strip()
-    words = [
-        word if len(word) <= _MAX_MISSING_WORD_CHARS else word[:_MAX_MISSING_WORD_CHARS] + "…"
-        for word in list(info.get("missing_words") or [])[:_MAX_MISSING_WORDS]
-    ]
-    return {
-        "text": text.strip() or answer["text"],
-        "abstained": answer["abstained"],
-        "from": sentences[0]["marker"] if sentences else None,
-        "missing_words": words,
-    }
 
 
 _NO_ANSWER = {"text": "", "abstained": True, "from": None, "missing_words": []}
@@ -768,7 +747,7 @@ class _Studio:
         answer = trace["answer"]
         cited = set() if answer is None else {c["chunk_id"] for c in answer["citations"]}
         return {
-            "answer": None if answer is None else _shown_answer(answer),
+            "answer": None if answer is None else shown_answer(answer),
             "evidence": [
                 {
                     "rank": hit["rank"],
@@ -809,7 +788,7 @@ class _Studio:
                 409, "SIMULATE_FAILED", "장면을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요."
             ) from exc
         answer = trace["answer"]
-        shown = _NO_ANSWER if answer is None else _shown_answer(answer)
+        shown = _NO_ANSWER if answer is None else shown_answer(answer)
         # What is chosen, for the page to say so when the scene shows something else: it always
         # uses the keyword method, and the example texts while there are none of one's own.
         return {"source": source, "chosen": chosen, "method": method, "answer": shown, **view}
@@ -1021,6 +1000,11 @@ def _web_file(name: str, content_type: str) -> Response:
     except OSError:
         return _error(404, "NOT_FOUND", "화면 파일을 찾을 수 없습니다. 다시 설치해 주세요.")
     return Response(content, media_type=content_type, headers=_PAGE_HEADERS)
+
+
+def compare_settings(data_dir: Path, examples_dir: Path) -> dict[str, Any]:
+    """What ``GET /studio/simulate/settings`` answers, without the lab around it."""
+    return _Studio(Lab(data_dir), threading.Lock(), examples_dir).simulate_settings()
 
 
 def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path | None) -> None:

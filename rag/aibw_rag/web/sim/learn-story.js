@@ -1,11 +1,11 @@
 // What stands beside the stage while the network learns: the text of each step and its numbers.
-import { element, HUES } from "/assets/sim/kit.js";
-import { bar, bars, legend, pressable, table } from "/assets/sim/panel.js";
-import { EXAGGERATED, likenesses, mostAlike, ranked, STEP, think } from "/assets/sim/learn.js";
-import { count, LEARN, percent } from "/assets/sim/text.js";
+import { element, HUES } from "./kit.js";
+import { bar, bars, legend, pressable, table } from "./panel.js";
+import { EXAGGERATED, likenesses, mostAlike, ranked, STEP, think } from "./learn.js";
+import { count, LEARN, percent } from "./text.js";
 
 export class LearnStory {
-  constructor(view, scene, picture) {
+  constructor(view, scene, picture, lab = true) {
     this.view = view;
     this.scene = scene;
     this.picture = picture;
@@ -23,6 +23,7 @@ export class LearnStory {
     const sameKind = (pairs) => pairs.filter(([word, other]) => word.group === other.group).length;
     const wrong = after.find(([word, other]) => word.group !== other.group);
     this.facts = {
+      lab,
       picture,
       words: words.length,
       cells,

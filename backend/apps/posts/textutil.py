@@ -123,6 +123,57 @@ def body_text(document: Mapping[str, Any]) -> str:
     return unicodedata.normalize("NFKC", "\n".join(b for b in blocks if b))
 
 
+def _lines(node: Mapping[str, Any]) -> list[str]:
+    """The lines of a block as a reader sees them: a list has one per item, a table one per row."""
+    kind = node.get("type")
+    children = node.get("content") or []
+    if kind in ("bulletList", "orderedList", "taskList"):
+        first = int((node.get("attrs") or {}).get("start") or 1)
+        lines: list[str] = []
+        for number, item in enumerate(children, first):
+            sign = "- "
+            if kind == "orderedList":
+                sign = f"{number}. "
+            elif kind == "taskList":
+                sign = "☑ " if (item.get("attrs") or {}).get("checked") else "☐ "
+            inside = [line for block in item.get("content") or [] for line in _lines(block)]
+            lines += [sign + line if i == 0 else f"  {line}" for i, line in enumerate(inside)]
+        return lines
+    if kind == "table":
+        return [
+            " | ".join(
+                " ".join(" ".join(_lines(cell)).split()) for cell in row.get("content") or []
+            )
+            for row in children
+        ]
+    if kind in ("blockquote", "callout", "tableHeader", "tableCell"):
+        return [line for block in children for line in _lines(block)]
+    texts: list[str] = []
+    _collect(node, texts)
+    return "\n".join(texts).split("\n")
+
+
+def text_blocks(document: Mapping[str, Any]) -> list[tuple[int, str]]:
+    """The body in reading order (13.10, A13): ``(1 to 6, text)`` for a heading, ``(0, text)`` for
+    any other block with text in it. Unlike :func:`body_text` it keeps what belongs together, and
+    what an item is (its number, whether a task is done)."""
+    blocks: list[tuple[int, str]] = []
+
+    def walk(node: Mapping[str, Any], quoted: bool) -> None:
+        for block in node.get("content") or []:
+            kind = block.get("type")
+            if kind in ("blockquote", "callout"):
+                walk(block, True)  # a heading in there is not one of the post
+                continue
+            level = 0 if quoted or kind != "heading" else (block.get("attrs") or {}).get("level", 1)
+            text = "\n".join(_lines(block))
+            if text.strip():
+                blocks.append((int(level), text))
+
+    walk(document.get("doc") or {}, False)
+    return blocks
+
+
 def heading_text(document: Mapping[str, Any], level: int = 1) -> str | None:
     """Text of the first heading of `level` (used for the import title)."""
     stack: list[Mapping[str, Any]] = [document.get("doc") or {}]

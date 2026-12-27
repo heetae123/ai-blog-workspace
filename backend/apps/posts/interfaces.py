@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any, Literal
 
-from apps.posts import core, drafts, imports, listing, sync, taxonomy
+from apps.posts import core, drafts, imports, listing, sync, taxonomy, texts
 from apps.posts import posts as post_ops
 from apps.posts.dto import (
     DocumentSnapshotData,
@@ -21,6 +21,7 @@ from apps.posts.dto import (
     OriginalFile,
     PostMetaData,
     PostSummary,
+    PostTextData,
     SyncOverview,
 )
 from apps.posts.errors import post_trashed
@@ -103,6 +104,18 @@ def read_post_meta(owner_id: uuid.UUID, post_id: uuid.UUID) -> PostMetaData:
 
 def category_scope(owner_id: uuid.UUID, category_id: uuid.UUID) -> tuple[uuid.UUID, ...]:
     return taxonomy.category_scope(owner_id, category_id)
+
+
+def post_versions(owner_id: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
+    """Every post outside the trash, the latest first, with a mark that is another one whenever
+    its title or body has changed (A13)."""
+    return texts.versions(owner_id)
+
+
+def read_post_texts(owner_id: uuid.UUID, post_ids: Sequence[uuid.UUID]) -> list[PostTextData]:
+    """Title and body of these posts as they are now, as plain text (A13). Without those that are
+    in the trash, gone or foreign. Never asks Drive."""
+    return texts.read(owner_id, post_ids)
 
 
 # --- changes ---------------------------------------------------------------------------------
@@ -231,6 +244,7 @@ __all__ = [
     "OriginalStore",
     "PostMetaData",
     "PostSummary",
+    "PostTextData",
     "SyncOverview",
     "UsageOrigin",
     "apply_external_document",
@@ -246,10 +260,12 @@ __all__ = [
     "pin_snapshot",
     "post_asset_ids",
     "post_purge_state",
+    "post_versions",
     "prepare_sync",
     "purge_post",
     "read_document",
     "read_post_meta",
+    "read_post_texts",
     "read_snapshot",
     "reconcile_verified",
     "register_asset_usage_sink",

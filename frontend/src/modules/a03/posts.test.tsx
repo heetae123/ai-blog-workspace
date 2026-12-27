@@ -140,6 +140,21 @@ describe('A03 post list', () => {
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument()
   })
 
+  it('a search offers to ask once, also when the next page does not come', async () => {
+    const user = userEvent.setup()
+    installFakeApi(
+      loggedInApi({
+        ...lookups(),
+        'GET /posts': ({ url }) =>
+          url.includes('cursor=c2') ? { status: 500, body: errorBody('INTERNAL_ERROR', '서버 오류') } : page([post({ title: '첫째 쪽 글' })], 'c2'),
+      }),
+    )
+    renderApp({ path: `/posts?q=${encodeURIComponent('쪽')}` })
+    await user.click(await screen.findByRole('button', { name: '더 보기' }))
+    expect(await screen.findAllByRole('button', { name: '다시 시도' })).not.toHaveLength(0)
+    expect(screen.getByRole('link', { name: '내 글에 물어보기: ‘쪽’' })).toBeInTheDocument()
+  })
+
   it('A03-R02 empty state offers a way out; filtered empty offers a reset', async () => {
     const user = userEvent.setup()
     installFakeApi(

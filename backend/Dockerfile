@@ -23,6 +23,15 @@ WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# The RAG service (A13, docs/planning/B01) runs from this image as well: Compose service `rag`. It has
+# an environment of its own and nothing in common with the backend but the image, so that a release
+# is still two images.
+COPY rag/requirements-service.txt /opt/rag/
+RUN python -m venv /opt/rag/venv \
+    && /opt/rag/venv/bin/pip install --no-cache-dir -r /opt/rag/requirements-service.txt
+COPY rag/aibw_rag/ /opt/rag/aibw_rag/
+COPY rag/examples/ /opt/rag/examples/
+
 COPY --chown=app:app backend/ .
 USER app
 

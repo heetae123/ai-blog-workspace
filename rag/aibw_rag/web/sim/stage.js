@@ -1,5 +1,5 @@
 // The dark room every simulation plays in: renderer, light, camera and the drawing loop.
-import * as THREE from "/assets/vendor/three/three.module.js";
+import * as THREE from "../vendor/three/three.module.js";
 
 const FIELD_OF_VIEW = 34;
 const HALF = Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2));
@@ -57,9 +57,12 @@ export class Stage {
   close() {
     this.stop();
     this.observer?.disconnect();
-    this.renderer?.domElement.remove();
-    this.renderer?.dispose();
+    const { renderer } = this;
     this.renderer = null;
+    if (!renderer) return;
+    renderer.domElement.remove();
+    renderer.dispose();
+    renderer.forceContextLoss(); // a browser keeps only a few pictures at a time
   }
 
   #prepare() {
@@ -75,7 +78,9 @@ export class Stage {
     this.scene.background = backdrop();
     this.scene.environment = softboxes(renderer);
     this.scene.environmentIntensity = 0.5;
-    renderer.domElement.addEventListener("webglcontextlost", () => this.onLost(true));
+    renderer.domElement.addEventListener("webglcontextlost", () => {
+      if (this.renderer) this.onLost(true);
+    });
     renderer.domElement.addEventListener("webglcontextrestored", () => {
       if (!this.renderer) return; // too late, another stage was made
       this.scene.environment = softboxes(renderer); // the only picture that three.js cannot send again

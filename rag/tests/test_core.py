@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 import pytest
@@ -427,6 +428,23 @@ def test_from_coo_sums_duplicates_and_drops_zeros() -> None:
         CSRMatrix.from_coo(np.array([3]), np.array([0]), np.array([1.0]), (3, 4))
 
 
+def test_from_coo_is_the_same_for_triples_in_order() -> None:
+    dense = _random_sparse(seed=11)
+    rows, cols = np.nonzero(dense)
+    values = dense[rows, cols].astype(np.float64)
+    values[[0, 7]] = 0.0  # these are dropped
+    mixed = np.random.default_rng(0).permutation(rows.size)
+    in_order = CSRMatrix.from_coo(rows, cols, values, dense.shape)
+    shuffled = CSRMatrix.from_coo(rows[mixed], cols[mixed], values[mixed], dense.shape)
+    assert in_order.nnz == rows.size - 2
+    for a, b in [
+        (in_order.data, shuffled.data),
+        (in_order.indices, shuffled.indices),
+        (in_order.indptr, shuffled.indptr),
+    ]:
+        np.testing.assert_array_equal(a, b)
+
+
 def test_sparse_vector_dot_and_file_round_trip(tmp_path: Path) -> None:
     a = SparseVector.from_pairs({0: 1.0, 3: 2.0}, 5)
     b = SparseVector.from_pairs({3: 4.0, 4: 1.0}, 5)
@@ -462,6 +480,11 @@ def test_split_sentences() -> None:
     assert all(a < b and not text[a].isspace() and not text[b - 1].isspace() for a, b in spans)
     assert all(spans[i][1] <= spans[i + 1][0] for i in range(len(spans) - 1))
     assert split_sentences("  \n\n ") == []
+    # A table of contents has long rows of dots. Without a space behind them this took a minute.
+    dots = "가" + "." * 100_000 + "나"
+    began = perf_counter()
+    assert split_sentences(dots) == [(0, len(dots))]
+    assert perf_counter() - began < 5
 
 
 def test_collapse_whitespace_maps_back_to_original_offsets() -> None:

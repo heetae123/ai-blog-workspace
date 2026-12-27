@@ -1,6 +1,6 @@
 // The things the scenes are made of: bulbs, wires, name tags, and values that glide to a goal.
-import * as THREE from "/assets/vendor/three/three.module.js";
-import { ease, stillness } from "/assets/sim/stage.js";
+import * as THREE from "../vendor/three/three.module.js";
+import { ease, stillness } from "./stage.js";
 
 export const FONT = '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 export const LAMP = "#ffb648";
@@ -499,7 +499,8 @@ function breakLines(ink, text, width) {
         line.wide += space + wide;
         line.to = at + word.length;
       } else if (word && wide <= width) {
-        line = { from: at, to: at + word.length, wide };
+        const lead = raw.slice(0, at).trim() || at * space + wide > width ? 0 : at; // code is indented
+        line = { from: at - lead, to: at + word.length, wide: lead * space + wide };
       } else if (word) {
         for (let from = at; from < at + word.length; ) { // one word that is wider than the paper
           let to = from + 1;

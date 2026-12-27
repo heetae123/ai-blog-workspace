@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskSource.json",
+  "title": "AskSource",
+  "type": "object",
+  "description": "A piece of a post that the answer was looked for in.",
+  "properties": {
+    "n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "description": "The number that stands in the answer as [n]."
+    },
+    "cited": {
+      "type": "boolean",
+      "description": "Whether the finished answer names it."
+    },
+    "post_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string",
+      "description": "Title of the post, or a name for one without a title."
+    },
+    "section": {
+      "type": "string",
+      "description": "Headings above the piece, joined by ' › '. Empty at the beginning of a post."
+    },
+    "text": {
+      "type": "string",
+      "description": "The piece of the post, plain text with line breaks."
+    },
+    "headings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The lines of text that are headings in the post."
+    }
+  },
+  "required": [
+    "n",
+    "cited",
+    "post_id",
+    "title",
+    "section",
+    "text",
+    "headings"
+  ],
+  "additionalProperties": false
+}

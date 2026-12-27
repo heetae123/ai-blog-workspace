@@ -1,10 +1,9 @@
 // What stands beside the stage while an answer is looked for.
-import { element, OTHERS, tint } from "/assets/sim/kit.js";
-import { pressable } from "/assets/sim/panel.js";
-import { SEARCH } from "/assets/sim/text.js";
-import { STEP } from "/assets/sim/search.js";
+import { element, OTHERS, tint } from "./kit.js";
+import { pressable } from "./panel.js";
+import { SEARCH } from "./text.js";
+import { nameOf, STEP } from "./search.js";
 
-const plain = (name) => name.replace(/\.[^.]+$/, "");
 const brief = (name) => ([...name].length > 24 ? `${[...name].slice(0, 23).join("").trim()}…` : name); // inside a sentence
 const LETTER = /[\p{L}\p{N}]/u;
 const HANGUL = /^[가-힣]+$/;
@@ -12,9 +11,10 @@ const HANGUL = /^[가-힣]+$/;
 const ENDING = /^(은|는|이|가|을|를|에|의|도|만|과|와|로|으로|에서|에게|한테|까지|부터|처럼|보다|마다|나|이나|랑|이랑|하고|야|이야|요|이요)$/;
 
 export class SearchStory {
-  constructor(view, source, scene, picture) {
+  constructor(view, source, scene, picture, lab = true) {
     this.view = view;
     this.scene = scene;
+    this.lab = lab;
     this.picture = picture; // false: this computer draws nothing, so the texts stand here
     this.renew = () => {};
     const { words, pieces, answer } = view;
@@ -22,6 +22,7 @@ export class SearchStory {
     const matched = pieces.filter(({ score }) => score > 0).length;
     const plainWords = scene.colors.filter((color) => color === OTHERS).length;
     this.facts = {
+      lab,
       picture,
       waiting: !view.query,
       mine: source === "mine",
@@ -52,12 +53,12 @@ export class SearchStory {
   }
 
   name(i) {
-    return plain(this.view.texts[this.view.pieces[i].text].name);
+    return nameOf(this.view.texts[this.view.pieces[i].text].name, this.lab);
   }
 
   describe(step) {
     const { best } = this.facts;
-    const { title, lines } = SEARCH.steps[step]({ ...this.facts, best: best.map((one) => ({ ...one, name: brief(one.name) })) });
+    const { title, lines } = SEARCH.steps[step]({ ...this.facts, ai: this.scene.writing, best: best.map((one) => ({ ...one, name: brief(one.name) })) });
     return { title, lines: lines.filter(Boolean) };
   }
 
@@ -170,7 +171,7 @@ export class SearchStory {
     const list = element("ul", "sim-names");
     list.append(...texts.map(({ name }) => {
       const row = element("li");
-      row.append(element("span", "", plain(name)));
+      row.append(element("span", "", nameOf(name, this.lab)));
       return row;
     }));
     if (all > texts.length) list.append(element("li", "", SEARCH.more(all - texts.length)));
@@ -237,7 +238,7 @@ export class SearchStory {
           text.replaceChildren(...this.#marked(i));
         }
       });
-      const bar = element("span", "stack");
+      const bar = element("span", "sim-stack");
       view.pieces[i].parts.forEach((part, w) => {
         if (part <= 0) return;
         const piece = element("span");
@@ -289,11 +290,57 @@ export class SearchStory {
     return [...parts, body.slice(at)];
   }
 
+  /** The answer, which grows as long as an AI writes it. */
   #answer() {
+    const { scene } = this;
+    const box = element("div");
+    let drawn;
+    let buttons = [];
+    this.renew = () => {
+      if (drawn !== scene.writing) {
+        drawn = scene.writing;
+        buttons = [];
+        box.replaceChildren(...(drawn ? this.#written(drawn, buttons) : [this.#quoted()]));
+        box.setAttribute("aria-busy", String(Boolean(drawn) && drawn.state !== "done")); // read out once, not letter by letter
+      }
+      for (const [one, i] of buttons) one.setAttribute("aria-pressed", String(scene.held === i));
+    };
+    this.renew();
+    return box;
+  }
+
+  #quoted() {
     const { answer, quote } = this.view;
     const box = element("div", answer.abstained ? "sim-answer refused" : "sim-answer");
     box.append(element("strong", "", answer.abstained ? SEARCH.notFound : SEARCH.answerTitle), element("p", "", answer.abstained ? SEARCH.refusal : answer.text));
     if (quote) box.append(element("small", "", SEARCH.part(brief(this.name(quote.piece)), this.view.pieces[quote.piece].number)));
     return box;
+  }
+
+  /** What the AI has written, and the pieces it names, to be looked at closely. */
+  #written({ state, text, refused, used }, buttons) {
+    const { scene, view, picture } = this;
+    const waits = { reading: SEARCH.aiReads, searching: SEARCH.aiSearches }[state];
+    const box = element("div", refused ? "sim-answer refused" : "sim-answer");
+    box.append(element("strong", "", refused ? SEARCH.notFound : SEARCH.aiTitle), element("p", "", waits ?? (refused ? SEARCH.refusal : text)));
+    if (!used.length) return [box];
+    const list = element("ul", "sim-results");
+    const reading = element("div", "sim-reading");
+    reading.hidden = true;
+    list.append(...used.map((i) => {
+      const row = element("li");
+      const one = pressable("", SEARCH.usedPiece(scene.best.indexOf(i) + 1, brief(this.name(i)), view.pieces[i].number), () => {
+        if (picture) {
+          scene.hold(i);
+        } else {
+          reading.hidden = false;
+          reading.replaceChildren(...this.#marked(i, false));
+        }
+      });
+      buttons.push([one, i]);
+      row.append(one);
+      return row;
+    }));
+    return [box, list, element("p", "sim-note", SEARCH.pressRow), reading];
   }
 }

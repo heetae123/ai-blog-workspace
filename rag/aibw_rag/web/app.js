@@ -214,6 +214,7 @@ const ui = {
   lastQuery: null,
   answeredQuery: null,
   sim: null,
+  simHost: null,
   simSeq: 0,
   simTry: 0,
   simNote: null,
@@ -588,7 +589,10 @@ async function openSim() {
       simStatus(TEXT.simLoading);
       // A browser may remember a failed import, so another try needs another address. That
       // holds even when the simulation was left before the failure arrived.
-      ui.sim = await import(`/assets/sim/sim.js${ui.simTry ? `?r=${ui.simTry}` : ""}`).catch(async (error) => {
+      const again = ui.simTry ? `?r=${ui.simTry}` : "";
+      [ui.sim, { host: ui.simHost }] = await Promise.all([
+        import(`/assets/sim/sim.js${again}`), import(`/assets/sim/lab.js${again}`),
+      ]).catch(async (error) => {
         ui.simTry += 1;
         await api("GET", "/studio/state"); // if the program is off, this says so
         throw error;
@@ -604,7 +608,7 @@ async function openSim() {
       ui.broken = file;
       recheck(); // the file may have come from another window: then this one does not list it yet
     };
-    await ui.sim.open($("sim"), { scene: ui.scene, query: ui.lastQuery, source, revision, asked, broken });
+    await ui.sim.open($("sim"), { host: ui.simHost, scene: ui.scene, query: ui.lastQuery, source, revision, asked, broken });
   } catch (error) {
     if (seq !== ui.simSeq) return;
     if (!error.offline) console.error(error);

@@ -169,6 +169,41 @@
   opacity: 1;
 }
 
+/* Under the field while it is typed in: ask instead of search. */
+.ws-search {
+  position: relative;
+}
+
+.ws-ask {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: -1px;
+  left: -1px;
+  z-index: 40;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--next-border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(20 32 46 / 18%);
+  color: var(--info-text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-search:focus-within .ws-ask {
+  display: flex;
+}
+
+.ws-ask:hover {
+  background: var(--info-bg);
+}
+
 .ws-kbd {
   flex: none;
   padding: 2px 6px;

@@ -63,6 +63,8 @@ describe('api client', () => {
     expect(postHeaders.get('X-CSRFToken')).toBe('tok123')
     expect(postHeaders.get('Content-Type')).toBe('application/json')
     expect(post.credentials).toBe('same-origin')
+    // What somebody asks or looks for stands in the address of the page, which must not reach the server's logs.
+    expect(fetchMock.mock.calls.map((c) => (c[1] as RequestInit).referrerPolicy)).toEqual(['no-referrer', 'no-referrer'])
     expect((get.headers as Headers).has('X-CSRFToken')).toBe(false)
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/x')
   })

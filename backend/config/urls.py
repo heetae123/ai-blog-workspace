@@ -18,4 +18,5 @@ urlpatterns = [
     path("api/v1/", include("apps.graph.urls")),  # A08
     path("api/v1/", include("apps.jobs.urls")),  # A09
     path("api/v1/", include("apps.adminops.urls")),  # A11
+    path("api/v1/", include("apps.ask.urls")),  # A13
 ]

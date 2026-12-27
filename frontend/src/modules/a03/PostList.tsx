@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { ASK_ROUTE_ID, askPath, useAskAnew } from '../../shared/ask'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Glyph } from '../../shared/ui/Glyph'
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
@@ -35,6 +36,8 @@ export function PostList({ mode }: { mode: ListMode }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const hasPurge = useHasRoute('a09.post-delete')
+  const canAsk = useHasRoute(ASK_ROUTE_ID) && mode === 'all'
+  const askAnew = useAskAnew()
   const categories = useCategories()
   const tags = useTags()
   // The header search (A01) opens this list with ?q=; a new header search replaces the current one.
@@ -78,6 +81,13 @@ export function PostList({ mode }: { mode: ListMode }) {
   const filtering = appliedQ !== '' || JSON.stringify(ui) !== JSON.stringify(NO_FILTERS)
 
   const chosen = Object.values(ui).filter(Boolean).length
+  // The search only finds these very words. A question is answered from what the posts say.
+  const ask = canAsk && appliedQ !== '' && (
+    <Link className="btn btn-quiet a03-ask" to={askPath(appliedQ)} onClick={() => askAnew(appliedQ)}>
+      <Glyph name="ask" size={20} />
+      <span>내 글에 물어보기: ‘{appliedQ}’</span>
+    </Link>
+  )
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: a03Keys.root })
 
@@ -212,9 +222,13 @@ export function PostList({ mode }: { mode: ListMode }) {
           onRetry={() => void list.refetch()}
           action={
             filtering ? (
-              <button type="button" className="btn btn-quiet" onClick={resetAll}>
-                검색·필터 초기화
-              </button>
+              <>
+                <button type="button" className="btn btn-quiet" onClick={resetAll}>
+                  검색·필터 초기화
+                </button>
+                {/* What was typed may be a question that is too long for a search. */}
+                {items.length === 0 && ask}
+              </>
             ) : (
               <Link className="btn btn-quiet" to="/">
                 홈으로 이동
@@ -236,9 +250,12 @@ export function PostList({ mode }: { mode: ListMode }) {
           }
           action={
             filtering ? (
-              <button type="button" className="btn" onClick={resetAll}>
-                검색·필터 초기화
-              </button>
+              <>
+                <button type="button" className="btn" onClick={resetAll}>
+                  검색·필터 초기화
+                </button>
+                {ask}
+              </>
             ) : mode === 'trash' ? (
               <Link className="btn" to="/posts">
                 게시글 목록으로
@@ -252,6 +269,12 @@ export function PostList({ mode }: { mode: ListMode }) {
         >
           {filtering ? '검색어나 필터를 바꿔 보세요.' : mode === 'all' ? '새 글을 쓰거나 Markdown 파일을 가져와 시작하세요.' : undefined}
         </EmptyState>
+      )}
+      {items.length > 0 && ask && (
+        <p className="a03-ask-row">
+          <span>찾는 내용이 안 보이면</span>
+          {ask}
+        </p>
       )}
       {items.length > 0 && (
         <div className="a03-table">
