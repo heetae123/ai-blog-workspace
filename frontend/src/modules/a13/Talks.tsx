@@ -32,48 +32,51 @@ export function Talks({ current }: { current: string | undefined }) {
     })
 
   return (
-    <aside className="a13-talks" id="talks" aria-labelledby="a13-talks-title">
-      <div className="a13-talks-head">
-        <h2 id="a13-talks-title" className="section-title">
-          {ASK.talks}
-        </h2>
-        {current && (
-          <Link className="btn btn-quiet" to={askPath('')}>
-            <Glyph name="plus" />
-            {ASK.newTalk}
-          </Link>
-        )}
-      </div>
-      {list.isError && !list.data ? (
-        <div role="alert">
-          <p className="text">{errorMessage(list.error)}</p>
-          <button type="button" className="btn btn-quiet" onClick={() => void list.refetch()}>
-            다시 시도
-          </button>
+    <>
+      <aside className="a13-talks" id="talks" aria-labelledby="a13-talks-title">
+        <div className="a13-talks-head">
+          <h2 id="a13-talks-title" className="section-title">
+            {ASK.talks}
+          </h2>
+          {current && (
+            <Link className="btn btn-quiet" to={askPath('')}>
+              <Glyph name="plus" />
+              {ASK.newTalk}
+            </Link>
+          )}
         </div>
-      ) : (
-        list.data && talks.length === 0 && <p className="hint">{ASK.noTalks}</p>
-      )}
-      {talks.length > 0 && (
-        <ul>
-          {talks.map((talk) => (
-            <li key={talk.id} className={talk.id === current ? 'is-current' : undefined}>
-              <Link to={talkPath(talk.id)} aria-current={talk.id === current ? 'page' : undefined}>
-                <span className="a13-talk-title">{talk.title}</span>
-                <span className="hint">{formatShortDate(talk.updated_at)}</span>
-              </Link>
-              <button type="button" aria-label={ASK.deleteTalk(talk.title)} title={ASK.deleteYes} onClick={() => setLeaving(talk)}>
-                <Glyph name="trash" size={20} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {list.hasNextPage && (
-        <button type="button" className="btn btn-quiet" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-          {ASK.moreTalks}
-        </button>
-      )}
+        {list.isError && !list.data ? (
+          <div role="alert">
+            <p className="text">{errorMessage(list.error)}</p>
+            <button type="button" className="btn btn-quiet" onClick={() => void list.refetch()}>
+              다시 시도
+            </button>
+          </div>
+        ) : (
+          list.data && talks.length === 0 && <p className="hint">{ASK.noTalks}</p>
+        )}
+        {talks.length > 0 && (
+          <ul>
+            {talks.map((talk) => (
+              <li key={talk.id} className={talk.id === current ? 'is-current' : undefined}>
+                <Link to={talkPath(talk.id)} aria-current={talk.id === current ? 'page' : undefined}>
+                  <span className="a13-talk-title">{talk.title}</span>
+                  <span className="hint">{formatShortDate(talk.updated_at)}</span>
+                </Link>
+                <button type="button" aria-label={ASK.deleteTalk(talk.title)} title={ASK.deleteYes} onClick={() => setLeaving(talk)}>
+                  <Glyph name="trash" size={20} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {list.hasNextPage && (
+          <button type="button" className="btn btn-quiet" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+            {ASK.moreTalks}
+          </button>
+        )}
+      </aside>
+      {/* Beside the list, not in it: the list is a layer of its own, and the box for questions would lie over the dialog. */}
       {leaving && (
         <ConfirmDialog
           title={ASK.deleteTitle}
@@ -91,6 +94,6 @@ export function Talks({ current }: { current: string | undefined }) {
           )}
         </ConfirmDialog>
       )}
-    </aside>
+    </>
   )
 }

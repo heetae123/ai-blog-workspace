@@ -211,7 +211,7 @@
   bottom: var(--ws-tabs-h, 0px);
   padding-top: 8px;
   padding-bottom: 12px;
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .a13-composer {
@@ -487,6 +487,10 @@
 
 .a13-chips li {
   max-width: 100%;
+}
+
+.a13-chips li:first-child > .btn-link {
+  padding-left: 1px; /* alone in its row, it stands in line with the text */
 }
 
 .a13-chip {

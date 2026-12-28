@@ -36,7 +36,8 @@
 | C09-JOB | A09 → A02/A03/A05/A06/A07/A11 | A09-Core(AUD-10): enqueue(JobRequest) → Job; read/retry/cancel; lease and checkpoint state; register_handler(kind, handler). Core는 A00 외 모듈에 의존하지 않는다. 실제 워크플로 결합은 A09-Orchestration. 함수 모양·상태 전이·확인 입력은 10절 |
 | C10-AUTH | A10 → all | principal/role/owner scope; scoped credentials server-only; no raw token in response/log. get_access_token·report_connection_result·update_user는 12.4절 |
 | C11-OBS | A11 → A01/A12 | health/logs/backup/notifications; read-only system metrics |
-| C13-ASK | A03 → A13 | post_versions(owner) → 휴지통에 없는 글의 (ID, 판); read_post_texts(owner, ids) → 제목과 본문의 글자. 읽기만 한다. 다른 모듈은 A13을 부르지 않는다(22절) |
+| C13-ASK | A03 → A13 | post_versions(owner) → 휴지통에 없는 글의 (ID, 판); read_post_texts(owner, ids) → 제목과 본문의 글자; list_post_summaries(owner, post_ids, include_trashed) → 아직 있는 글인지. 읽기만 한다(22절) |
+| C13-FORGET | A13 → A09 | forget_post(owner, post_id) → 바뀐 답의 수. 글을 영구 삭제하는 작업이 `purge_post` 바로 앞에서 부른다. 되풀이해도 된다. 다른 모듈이 A13을 부르는 곳은 여기뿐이다(22.10) |
 
 ## 4. 중요한 상태·필드 조건
 - DraftWrite: base_revision가 현재 값과 다르면 409; 동일 키+동일 요청의 재전송만 이전 결과 반환. 메타 변경과 본문 변경이 revision을 올리는 규칙을 A03가 일원화. 저장 중 후속 버전 유지. Snapshot source는 DB/DRIVE 실제 조회 출처.
@@ -475,8 +476,8 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | `/jobs/:jobId` | `a09.job` | A09 | S1 또는 S5 | 로그인 | 없음 | 알림의 `target` |
 | `/admin/logs` | `a11.logs` | A11 | S5 | ADMIN | system/30/logs | 그 밖의 `/admin/*`는 S5에서 추가 |
 | `/settings` | `a01.settings` | A01 | S1 | 로그인 | system/40/settings | 화면 설정(테마·글자 크기·알림). 저장은 A10 API |
-| `/ask` | `a13.ask` | A13 | 2차 | 로그인 | 없음(B-10) | `?q=`가 있으면 그 질문에 답한다. 22.6 |
-| `/ask/how/:scene` | `a13.scene` | A13 | 2차 | 로그인 | 없음 | `search`·`learn`·`settings`. `ownBar` |
+| `/ask` | `a13.ask` | A13 | 2차 | 로그인 | 없음(B-10) | `?c=`는 이어지는 대화, `?q=`는 그 질문으로 새 대화를 시작하고 `?c=`로 바뀐다. 22.6 |
+| `/ask/how/:scene` | `a13.scene` | A13 | 2차 | 로그인 | 없음 | `search`·`learn`·`settings`. `?q=`는 질문, `&a=`는 이미 받은 답. `ownBar` |
 | `*` | `a01.not-found` | A01 | S1 | 모두 | 없음 | 404 |
 
 ### 11.2 메뉴·홈·헤더가 쓰는 조회
@@ -1749,7 +1750,7 @@ A08이 쓰는 A03 함수: `authorized_post`, `list_post_summaries`, `category_sc
 | 2 | `precheck` | 활성 `GITHUB_PUBLISH`가 생겼는지 다시 본다(있으면 `A09_DELETE_BLOCKED`로 FAILED). `ctx.check_cancelled()`는 이 단계 끝에서만 부른다 | 다시 실행 |
 | 3 | `commit_point` | 체크포인트만 기록한다(`{"at": …}`). **확정 지점**: 이 뒤로는 취소 요청을 보지 않고, 표시를 되돌리지 않는다 | 건너뜀 |
 | 4 | `drive_trash` | A05 `trash_post_files(owner, post)`: 글 폴더(`document.json`, `versions/`)를 Drive 휴지통으로 보내고 A05의 대응 행(`DrivePostFile`, `DriveVersion`, 그 글의 `DriveJobIntent`)을 지운다. 대응 행이 없으면(한 번도 동기화하지 않음) 아무것도 하지 않는다. Drive의 404·이미 휴지통은 성공이다. 결과 `{"drive": "TRASHED"｜"NONE"｜"LEFT_IN_DRIVE", "versions": n}` | 건너뜀(끝나지 않았으면 다시 실행해도 같은 결과) |
-| 5 | `purge_local` | **한 DB 트랜잭션**에서 순서대로: A07 `purge_post_previews`(저장된 미리보기 Markdown 삭제. `Publication`·`PublishEvent`는 남김) → A06 `release_post_usage`(사용 기록·자료 연결 삭제. 자산과 참고 자료는 남김) → A08 `delete_post_relations` → A03 `purge_post`(글 행, snapshot, 읽기 캐시, 검색 평문, 태그 연결). 결과는 지운 수 | 건너뜀. 글이 이미 없으면 각 함수는 0을 돌려준다 |
+| 5 | `purge_local` | **한 DB 트랜잭션**에서 순서대로: A07 `purge_post_previews`(저장된 미리보기 Markdown 삭제. `Publication`·`PublishEvent`는 남김) → A06 `release_post_usage`(사용 기록·자료 연결 삭제. 자산과 참고 자료는 남김) → A08 `delete_post_relations` → A13 `forget_post`(지난 대화에서 이 글로 쓴 답, 22.10) → A03 `purge_post`(글 행, snapshot, 읽기 캐시, 검색 평문, 태그 연결). 결과는 지운 수 | 건너뜀. 글이 이미 없으면 각 함수는 0을 돌려준다 |
 | 6 | `finalize` | 그 글의 `PostDeletionConfirm` 행 삭제 | 건너뜀 |
 | 7 | (끝) | `Done({"post_id", "drive", "versions_trashed", "previews_deleted", "asset_usages_released", "reference_links_released", "relations_deleted", "publications_kept"})` | |
 
@@ -2141,36 +2142,40 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 사용자 결정이 필요한 것: 백업 매체와 암호화 도구(`age` 제안), 백업 실행 주체(작업 스케줄러 제안), Drive 원본의 별도 복사본 여부, 운영 격리의 엔진 분리 방법, STAGING 시험 계정·폴더·저장소.
 
-## 22. A13 내 글에 물어보기 계약 (사용자 결정 B-10~14, 세부는 작성자 제안)
+## 22. A13 내 글에 물어보기 계약 (사용자 결정 B-10~16, 세부는 작성자 제안)
 
-2026-12-26, OpenAPI 0.8.0. 자기가 쓴 글에 대해 물으면, 글에서 찾아 AI가 답하고 근거가 된 글을 함께 보인다. 기획과 고른 까닭은 [`../planning/B01_WORKSPACE_LINK.md`](../planning/B01_WORKSPACE_LINK.md)에 있다. 스키마는 `AskWrite`·`AskAnswer`·`AskSource`·`AskReady`·`AskSceneRequest`·`AskScene`·`AskFixedScene`이다. 폴더는 `backend/apps/ask/`, `frontend/src/modules/a13/`, `rag/aibw_rag/workspace/`이고, 다른 화면이 쓰는 들어가는 길은 `frontend/src/shared/ask.ts`·`shared/ui/AskBox.tsx`에 둔다.
+2026-12-26, OpenAPI 0.8.0. 2026-12-28, 0.9.0: 이어서 묻기와 대화 보관(22.10). 자기가 쓴 글에 대해 물으면, 글에서 찾아 AI가 답하고 근거가 된 글을 함께 보인다. 기획과 고른 까닭은 [`../planning/B01_WORKSPACE_LINK.md`](../planning/B01_WORKSPACE_LINK.md)에 있다. 스키마는 `AskWrite`·`AskAnswer`·`AskSource`·`AskReady`·`AskSceneRequest`·`AskScene`·`AskFixedScene`·`AskConversation`·`AskConversationPage`·`AskConversationDetail`·`AskTurn`이다. 폴더는 `backend/apps/ask/`, `frontend/src/modules/a13/`, `rag/aibw_rag/workspace/`이고, 다른 화면이 쓰는 들어가는 길은 `frontend/src/shared/ask.ts`·`shared/ui/AskBox.tsx`에 둔다.
 
 ### 22.1 소유 데이터와 의존 방향
 
-- A13은 **테이블이 없다.** 질문·답·글의 사본을 DB·파일·로그에 남기지 않는다. 글이나 설정을 바꾸는 기능도 없다.
-- 의존 방향은 `A13 → A03·A10`이다. 글은 `posts.interfaces`의 `post_versions`·`read_post_texts`(13.10)로만 읽는다. 다른 모듈은 A13을 import하지 않으며, 다른 화면의 들어가는 길은 경로 `a13.ask`가 등록돼 있을 때만 보인다.
+- A13은 물어본 대화를 테이블 둘(`Conversation`·`Turn`, 22.10)에 남긴다. 답에는 근거가 된 글의 부분(다섯 곳까지)이 함께 들어 있다. 파일과 로그에는 질문·답·글을 남기지 않는다. 글이나 설정을 바꾸는 기능은 없다.
+- 의존 방향은 `A13 → A03·A10`이다. 글은 `posts.interfaces`의 `post_versions`·`read_post_texts`(13.10)로만 읽고, 답을 남길 때 근거 글이 아직 있는지만 `list_post_summaries`로 본다. A13을 import하는 다른 모듈은 A09의 영구 삭제 작업 하나뿐이다(`ask.interfaces.forget_post`, 22.10). 다른 화면의 들어가는 길은 경로 `a13.ask`가 등록돼 있을 때만 보인다.
 - 답은 별도 프로세스인 `rag` 서비스가 만든다. `backend`는 HTTP로만 부르고 `rag/`의 코드를 import하지 않는다. Compose에도 `depends_on`을 두지 않는다.
-- **글을 쓰고 저장하고 발행하는 길은 A13을 부르지 않는다**(PRODUCT 7절 독립성). 글은 저장할 때가 아니라 물어볼 때 보낸다.
+- **글을 쓰고 저장하고 발행하는 길은 A13을 부르지 않는다**(PRODUCT 7절 독립성). 영구 삭제가 부르는 `forget_post`는 DB만 보므로 `rag`가 꺼져 있어도 된다. 글은 저장할 때가 아니라 물어볼 때 보낸다.
 
 ### 22.2 API
 
 | operation | 응답 | 하는 일 |
 |---|---|---|
 | `POST /ask/ready` | 200 `AskReady` | 바뀐 글을 미리 보내고 AI를 깨운다. 질문 칸을 누르거나 `/ask`를 열 때 부른다. 부르지 않아도 답은 나온다 |
-| `POST /ask` (`AskWrite`) | 202 `AskAnswer` | 질문을 받는다. 찾은 부분 5곳이 바로 들어 있고, 답은 그 뒤에 쓰인다 |
-| `GET /ask/answers/{id}` | 200 `AskAnswer` | 답이 어디까지 됐는지. `state=DONE`이면 더 바뀌지 않는다 |
+| `POST /ask` (`AskWrite`) | 202 `AskAnswer` | 질문을 받는다. `conversation_id`가 없으면 새 대화가 시작된다. 첫 질문이면 찾은 부분 5곳이 바로 들어 있고, 이어서 묻는 질문이면 알아들은 뒤에 들어온다. 답은 그 뒤에 쓰인다 |
+| `GET /ask/answers/{id}` | 200 `AskAnswer` | 답이 어디까지 됐는지. `state=DONE`이면 더 바뀌지 않으며, 그때 대화에 남는다. 남은 답은 30분 뒤에도 읽을 수 있다 |
+| `GET /ask/conversations` | 200 `AskConversationPage` | 지난 대화. 마지막에 쓴 것부터 |
+| `GET /ask/conversations/{id}` | 200 `AskConversationDetail` | 한 대화의 마지막 30번. 더 앞은 `?before=<맨 앞 질문의 ID>` |
+| `DELETE /ask/conversations/{id}` | 204 | 대화를 질문·답과 함께 지운다. 되돌릴 수 없다 |
 | `POST /ask/scene` (`AskSceneRequest`) | 200 `AskScene` | 입체 장면 "답을 찾는 과정"의 숫자. 질문이 없으면 묻기 전의 세 장면만 |
 | `GET /ask/scenes/{name}` | 200 `AskFixedScene` | 실험실의 두 장면 `learning`·`settings`. 다른 이름은 404 |
 
 - 모두 로그인이 필요하고 `POST`는 CSRF 헤더가 필요하다. 질문은 앞뒤 공백을 뺀 1~200자이며 요청 **본문**으로만 받는다(주소는 접근 기록에 남는다. nginx 접근 기록은 화면 주소의 `?` 뒤를 적지 않는다). 질문은 화면 주소(`/ask?q=`)에도 있으므로, 화면은 API를 부를 때 자기 주소를 알리지 않는다(`referrerPolicy: 'no-referrer'`, `shared/api/client.ts`). 알리면 nginx가 오류 기록에 적는다.
-- 상태: `WAITING` → (`WAKING`) → `READING` → `WRITING` → `DONE`. 첫 번째에 답을 못 찾으면 `SEARCHING`을 거쳐 한 번 더 읽는다.
+- 상태: `WAITING` → (`WAKING`) → (이어서 묻는 질문이면 `UNDERSTANDING`) → `READING` → `WRITING` → `DONE`. 첫 번째에 답을 못 찾으면 `SEARCHING`을 거쳐 한 번 더 읽는다.
 - 결과: `ANSWERED`(AI가 씀) · `NOT_IN_POSTS`(글에 없음. `text`는 비고 `missing_words`에 글에 없는 낱말) · `QUOTED`(AI를 쓸 수 없어 글의 문장을 그대로 옮김). AI를 쓰지 못한 까닭은 `trouble`이다.
 - **근거 번호**: AI가 쓴 `text`(`ANSWERED`와 쓰는 중)에서 `[n]`은 `sources`의 번호다. 글에 원래 있는 대괄호(`items[0]`)는 `\[0]`으로 보내므로 화면이 `\`를 떼고 보인다(둘은 찾은 부분에 그대로 있는지와 문장의 어디에 있는지로 가린다. 드물게 틀릴 수 있다). AI가 문장 끝에 붙인 번호가 `sources`에 없으면 빼고 보낸다(찾은 부분이 하나뿐이면 그 번호로 본다). AI가 붙인 굵게(`**`)·코드(`` ` ``) 표시도 떼고 보낸다(찾은 부분에 원래 있는 것은 둔다). `QUOTED`의 `text`는 글자 그대로이고 번호가 없다(근거는 `cited`). AI가 번호를 하나도 붙이지 않았으면 `cited`가 모두 거짓이고, 화면은 읽은 부분을 모두 펼친다.
 - `unsupported_numbers`: 답에 나온 숫자 가운데 찾은 부분에도 질문에도 없는 것. 화면은 이것을 짚어 알린다. 있는지만 보고 바르게 쓰였는지는 보지 않으며, 1·2·3처럼 작은 수는 글에 "한 번"·"두 개" 같은 말이 흔해서 자주 놓친다(B01 6.5절). 비어 있다고 해서 숫자가 맞다는 뜻이 아니다.
 - `other_words`: 질문의 낱말로는 답이 없어서 AI가 떠올린 다른 낱말로 찾은 부분인지. 입체 화면은 질문의 낱말로 찾은 과정을 그리므로, 그림에 없는 근거가 있는 까닭을 이것으로 말한다. `AskSource.headings`: `text`의 줄 가운데 원래 글의 제목인 것(굵게 보인다).
 - 브라우저는 `DONE`까지 0.4초마다 읽는다. 흘려보내기(streaming)를 쓰지 않는 까닭은 gunicorn sync worker 2개의 자리를 답이 끝날 때까지 차지하지 않기 위해서다.
-- `instead_of`: 같은 사람이 더 기다리지 않는 답의 ID. 그 답은 그만 쓴다. 이 값이 없으면 앞의 답도 끝까지 쓴다(탭 두 개에서 물은 경우).
-- 남의 답은 404 `A13_ANSWER_GONE`이다(있는지 알리지 않는다).
+- `instead_of`: 같은 사람이 더 기다리지 않는 답의 ID. 그 답은 그만 쓴다. 같은 대화의 **같은 질문**이면 새 답이 그 자리를 대신한다(다시 물어보기). 다른 질문이면 앞의 질문은 답 없이 남는다. 이 값이 없으면 앞의 답도 끝까지 쓴다(탭 두 개에서 물은 경우).
+- `understood_as`: 이어서 물은 짧은 질문을 AI가 앞의 대화와 이어 다시 쓴 것. 찾기와 답은 이것으로 한다. 적은 그대로면 `null`이다. 화면은 이것을 항상 보여 준다. 잘못 알아들은 것을 사용자가 알 수 있어야 하기 때문이다.
+- 남의 답은 404 `A13_ANSWER_GONE`, 남의 대화는 404 `NOT_FOUND`다(있는지 알리지 않는다).
 
 ### 22.3 글을 맞추는 순서
 
@@ -2182,7 +2187,7 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 ### 22.4 `rag` 서비스 (Compose 안에서만)
 
-`GET /health`, `POST /v1/{owner}/ready|ask|scene|posts`, `GET /v1/{owner}/answers/{id}`, `GET /v1/scenes/{learning|settings}`. 로그인이 없으므로 밖으로 여는 포트를 두지 않고, 모르는 `Host`는 거부한다. 오류에는 받은 글자를 하나도 담지 않는다(`{"error": {"code", "message"}}`).
+`GET /health`, `POST /v1/{owner}/ready|ask|scene|posts`, `GET /v1/{owner}/answers/{id}`, `GET /v1/scenes/{learning|settings}`. `ask`의 `before`는 같은 대화의 앞 질문과 답이다(다섯까지 받으며, A13은 셋을 보낸다). 로그인이 없으므로 밖으로 여는 포트를 두지 않고, 모르는 `Host`는 거부한다. 오류에는 받은 글자를 하나도 담지 않는다(`{"error": {"code", "message"}}`).
 
 - 메모리에만 두며 사람마다 나눈다: 8명, 한 사람에 답 30개. 30분 동안 아무 요청이 없으면 그 사람의 글과 답을 모두 잊는다(AI를 기다리는 화면의 `ready`도 요청이다). 답은 계속 묻고 있어도 하나씩 30분 뒤에 잊는다. 답을 다 쓰면 그 답이 들고 있던 글과 색인은 바로 놓는다(찾은 부분 5곳만 남는다).
 - 한 번에 답 하나만 쓴다. 한 사람이 기다리는 답이 넷을 넘으면 자기 것 가운데 가장 오래 기다린 것을 그만둔다(남의 것은 건드리지 않는다).
@@ -2191,14 +2196,14 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 ### 22.5 AI
 
 - 이 PC의 Ollama를 쓴다. 주소는 `AIBW_OLLAMA_URL`(기본 `http://host.docker.internal:11434`), 모델은 `AIBW_AI_MODELS`(쉼표로 구분, 기본은 `gemma4:e4b-it-qat`, `gemma4:e2b-it-qat`)에서 설치된 첫 번째다. **둘 다 정하지 않아도 된다.** `backend`가 `rag`를 찾는 주소 `AIBW_RAG_URL`은 기본값(`http://rag:8591`)이 Compose와 맞으므로 Compose가 넘기지 않는다. A13만 끄려면 `rag` 서비스를 멈춘다(22.4의 503이 되고 나머지는 그대로 동작한다).
-- AI에는 질문과 찾은 부분 5곳만 준다. 글은 이 PC 밖으로 나가지 않는다.
+- AI에는 질문과 찾은 부분 5곳만 준다. 이어서 묻는 질문이면 그 앞에 한 번, 앞의 질문·답 셋과 새 질문을 주어 혼자서도 알아들을 수 있는 질문으로 고치게 한다(답을 쓸 때는 앞의 대화를 주지 않는다. 앞의 답이 근거로 쓰이면 안 되기 때문이다). 글은 이 PC 밖으로 나가지 않는다.
 - 꺼짐(`AI_OFF`)·모델 없음(`AI_NO_MODEL`)·실패(`AI_FAILED`)·180초 넘음(`AI_TOO_SLOW`)이면 글의 문장을 옮긴다(`QUOTED`). 옮길 문장이 없으면 `NOT_IN_POSTS`에 `trouble`을 함께 준다.
 - `AskReady.ai`가 `READY`가 아니면 화면은 5초마다 `POST /ask/ready`를 다시 불러, 켜지거나 설치된 것을 스스로 안다(글이 하나도 없으면 부르지 않는다). 모델을 메모리에 올리다 실패하면 `rag`는 1분 동안 다시 올리지 않는다.
 
 ### 22.6 화면
 
 - 들어가는 길: 홈의 질문 칸(홈의 `글 0개` 상태에서는 보이지 않는다), 왼쪽 메뉴의 글 검색 칸에 글자를 적으면 나오는 `내 글에 물어보기`(Enter는 그대로 글 검색), 글 목록의 검색 결과. 메뉴 항목은 없다(B-10).
-- `/ask`: 묻기 전에는 읽어 둔 글의 수와 예시 질문, 물은 뒤에는 답과 답을 찾은 글. 상태마다 할 일을 적는다(B01 3절의 표). 화면의 말은 `modules/a13/text.ts` 한 곳에 둔다. 사람이 손으로 물으면 같은 질문이라도 지금의 글로 새로 답하고(`shared/ask.ts`의 `useAskAnew`), 뒤로·앞으로 가기로 돌아온 것이면 앞의 답을 보인다. 이 PC 안에서만 돌므로 인터넷이 끊겨도 요청을 미루지 않는다(`networkMode: 'always'`).
+- `/ask`: 새 글 쓰기와 같은 모양의 채팅이다. 묻기 전에는 가운데에 질문 칸, 읽어 둔 글의 수, 예시 질문. 물으면 질문은 오른쪽, 답은 왼쪽에 이어지고 질문 칸은 아래에 머문다. `지난 대화`는 1360px부터 오른쪽 칸에, 그보다 좁으면 `/ask`의 질문 칸 아래에 있다. 답의 근거 글은 이름만 보이고, 누르면(또는 글 속의 번호를 누르면) 그 자리에서 펼쳐진다. 상태마다 할 일을 적는다(B01 3절의 표). 화면의 말은 `modules/a13/text.ts` 한 곳에 둔다. 질문은 언제나 손으로 할 때 한 번만 보낸다. 다시 열기·새로 고침·뒤로 가기는 남은 답을 보일 뿐 다시 묻지 않는다. 답을 쓰는 동안 화면을 떠나면, 탭이 열려 있는 한 뒤에서 끝까지 읽어 대화에 남긴다. 이 PC 안에서만 돌므로 인터넷이 끊겨도 요청을 미루지 않는다(`networkMode: 'always'`).
 - `/ask/how/:scene`: 실험실의 입체 장면과 **같은 코드**(`rag/aibw_rag/web/sim`, 별칭 `@aibw/sim`)다. 다른 것은 장면에 넘기는 `host`(`modules/a13/simHost.ts`)뿐이다. 그래서 frontend 이미지의 build에는 `rag/aibw_rag/web/sim`과 `web/vendor/three`가 필요하다. 이 코드는 이 화면을 열 때만 내려받는다.
 - 근거 글에서 답과 비슷한 문장에 색을 칠한다. 두 글자 묶음이 절반 넘게 겹치는 문장이며, 답에서 그 근거 번호가 붙은 문장하고만 견준다.
 
@@ -2206,7 +2211,7 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 - `rag`는 `backend`와 **같은 이미지**를 쓰고 명령만 다르다(이미지 안의 `/opt/rag`, 전용 가상 환경). 비밀·볼륨·DB 접속 정보·공개 포트가 없다. 세 환경 모두 1.0 CPU·512M이고, `memswap_limit`도 512M이라 메모리가 차면 느려지지 않고 바로 다시 시작한다.
 - 이 서비스가 없던 버전(0.2.2까지)의 이미지에는 `/opt/rag`가 없다. 그때 컨테이너는 아무 일도 하지 않고 기다리며 상태 확인도 통과한다. 그래서 `rollback.sh`를 고칠 것이 없다.
-- `deploy.sh`·`rollback.sh`·`restore.sh`는 `rag`도 함께 멈추고 켠다(손으로 꺼 두었어도 다시 켜진다). 백업할 것은 없다.
+- `deploy.sh`·`rollback.sh`·`restore.sh`는 `rag`도 함께 멈추고 켠다(손으로 꺼 두었어도 다시 켜진다). `rag`에는 백업할 것이 없다. 대화는 DB에 있으므로 다른 글과 함께 백업되고 되돌려진다.
 
 ### 22.8 실측과 한도 (2026-12-26, 개발 PC, 컨테이너 1.0 CPU·512M)
 
@@ -2222,4 +2227,16 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 ### 22.9 시험 추적
 
-L-01~L-08(B01 5절). backend `tests/a13`(실제 PostgreSQL, 실제 저장 API로 쓴 글, RAG 서비스처럼 말하는 시험용 서버), RAG `tests/test_workspace.py`·`tests/test_screen_workspace.py`(실제 서비스의 응답을 이 절의 스키마로 검사), frontend `src/modules/a13`, E2E `ask.spec`(묻기 → 답 → 입체 화면 → 되돌아오기, 고침·휴지통 반영, 남의 글·답, 서비스가 꺼진 동안의 글쓰기).
+L-01~L-11(B01 5절). backend `tests/a13`(실제 PostgreSQL, 실제 저장 API로 쓴 글, RAG 서비스처럼 말하는 시험용 서버), RAG `tests/test_workspace.py`·`tests/test_workspace_talk.py`·`tests/test_screen_workspace.py`(실제 서비스의 응답을 이 절의 스키마로 검사), frontend `src/modules/a13`, E2E `ask.spec`(묻기 → 답 → 입체 화면 → 되돌아오기 → 이어서 묻기 → 다시 열기 → 지우기, 고침·휴지통 반영, 남의 글·답, 서비스가 꺼진 동안의 글쓰기).
+
+### 22.10 대화
+
+2026-12-28 사용자 결정 B-15(채팅 모양, 앞의 말을 이어서 알아듣기)·B-16(계속 저장).
+
+- `Conversation`(주인, 제목 = 첫 질문, 만든 때, 마지막에 물은 때)과 `Turn`(ID = 답의 ID, 질문, 물은 때, 답, `forgotten`). 답은 `DONE`일 때의 `AskAnswer`를 그대로 둔다. 그래서 다시 열었을 때 그때 읽은 글의 부분까지 같다. 글을 고쳐도 지난 답은 바뀌지 않는다.
+- 답은 `DONE`인 것을 처음 읽는 요청이 남긴다(`rag`는 DB에 닿지 않는다). 답을 끝까지 읽는 화면이 하나도 없으면 남지 않으며, 그 질문은 `answer: null`이다. 화면은 답을 남기지 못했다고 말하고 `다시 물어보기`를 보인다.
+- 같은 대화의 앞 질문·답 셋(답은 1,000자까지, 근거 번호는 떼고)을 `rag`에 함께 보낸다. 답을 못 받은 질문은 세지 않는다.
+- **글의 영구 삭제**: A09가 `forget_post`를 부른다. 그 글을 근거로 쓴 답은 통째로 지우고(`answer: null, forgotten: true`), 찾기만 하고 근거로 쓰지 않은 답에서는 그 글의 부분만 뺀다. 근거 번호가 없는 답은 찾은 글 모두를 근거로 본다. 질문은 사용자가 적은 것이라 남는다. 답을 남기는 일과 영구 삭제는 사람마다 한 번에 하나만 하므로(advisory lock 1301), 삭제하는 사이에 끝난 답이 그 글을 다시 남기는 일이 없다.
+- **휴지통은 지난 대화를 바꾸지 않는다.** 되돌릴 수 있는 일이기 때문이다. 새 질문에서는 바로 빠진다(22.3).
+- 한계: 지우기 전에 받은 백업에는 대화와 답이 남아 있다(글과 같다). 사용자가 질문에 옮겨 적은 글의 내용은 지우지 않는다.
+- 대화 수와 한 대화의 길이에는 한도가 없다. 목록은 나눠서 준다.

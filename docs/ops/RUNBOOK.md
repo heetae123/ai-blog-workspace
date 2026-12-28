@@ -90,7 +90,7 @@ scripts/ops/rollback.sh --env PROD --to 0.0.9 --restore-backup <backup_id> --bac
 
 ## 9. 내 글에 물어보기 (`rag` 서비스와 AI)
 
-계약 22절, 기획 [B01](../planning/B01_WORKSPACE_LINK.md). `rag`는 다른 서비스와 함께 켜지고 꺼지며 따로 할 일이 없다. 백업할 것도 없다(글을 메모리에만 두고, 비면 다음 질문에서 저절로 채운다).
+계약 22절, 기획 [B01](../planning/B01_WORKSPACE_LINK.md). `rag`는 다른 서비스와 함께 켜지고 꺼지며 따로 할 일이 없다. `rag`에는 백업할 것도 없다(글을 메모리에만 두고, 비면 다음 질문에서 저절로 채운다). 물어본 대화는 DB에 있어서 글과 함께 백업되고 되돌려진다.
 
 아래의 `<compose>`는 그 환경의 `docker compose -p <프로젝트> --env-file <env> -f compose.yaml -f compose.<env>.yaml`이다. PROD에서는 운영자만 실행한다.
 
@@ -104,5 +104,6 @@ scripts/ops/rollback.sh --env PROD --to 0.0.9 --restore-backup <backup_id> --bac
 
 - **끄고 싶으면**: `<compose> stop rag`. 물어보기만 안 되고 나머지는 그대로 동작한다. 다음 배포·되돌리기·복원 때는 다른 서비스와 함께 다시 켜진다(스크립트가 `up -d`를 부른다). 그 뒤에 다시 끈다.
 - **다른 주소·모델을 쓰려면**(보통은 필요 없음): env 파일에 `AIBW_OLLAMA_URL`(기본 `http://host.docker.internal:11434`), `AIBW_AI_MODELS`(쉼표로 이은 이름, 앞의 것부터 설치된 것을 씀)를 적고 `<compose> up -d rag`. 모델을 바꾸기 전에 시험을 본다: `cd rag && .venv/Scripts/python -m aibw_rag.workspace.exam --model <이름>`.
-- **되돌리기**: 이 서비스가 없던 버전(0.2.2까지)의 이미지로 되돌리면 `rag` 컨테이너는 아무 일도 하지 않고 기다린다. 따로 지울 것은 없다.
+- **되돌리기**: 대화를 저장하지 않던 버전(0.3.0)으로 되돌려도 대화 테이블은 DB에 그대로 남아 있고, 다시 올리면 보인다. 다만 그동안 0.3.0에서 영구 삭제한 글은 대화에서 지워지지 않는다. 그런 글이 있으면 다시 올린 뒤 그 대화를 지운다.
+- 이 서비스가 없던 버전(0.2.2까지)의 이미지로 되돌리면 `rag` 컨테이너는 아무 일도 하지 않고 기다린다. 따로 지울 것은 없다.
 - Ollama는 이 PC 안에서만 듣는다(기본 `127.0.0.1:11434`). `OLLAMA_HOST=0.0.0.0`으로 바꾸지 않는다 — 다른 기기에서 열리게 되며, 컨테이너가 닿는 데에도 필요 없다(Docker Desktop의 `host.docker.internal`로 닿는 것을 확인함).
