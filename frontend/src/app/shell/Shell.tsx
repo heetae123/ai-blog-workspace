@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Outlet, useBlocker, useLocation, useMatches, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { fetchCsrf, postLogout } from '../../shared/api/auth'
+import { askKeys } from '../../shared/ask'
 import { ApiError } from '../../shared/api/client'
 import { errorMessage } from '../../shared/api/messages'
 import { useBadgeCounts, usePreferences } from '../../shared/api/queries'
@@ -143,6 +144,7 @@ export function Shell() {
         setTimeout(() => {
           // Everything of the old account goes; /auth/me is reset (not removed) so the login gate refetches it.
           queryClient.removeQueries({ predicate: (q) => !(q.queryKey[0] === 'auth' && q.queryKey[1] === 'me') })
+          for (const asked of queryClient.getMutationCache().findAll({ mutationKey: askKeys.askOn })) queryClient.getMutationCache().remove(asked)
           void queryClient.resetQueries({ queryKey: ['auth', 'me'] })
         }, 0)
       }

@@ -337,8 +337,12 @@ def test_a_login_and_the_csrf_token_are_needed(api: Api) -> None:
     for path in (ASK, f"{ASK}/ready", f"{ASK}/scene"):
         assert_error_body(stranger.post(path, {"question": "떡은?"}), "AUTH_REQUIRED", 401)
         assert_error_body(api.post(path, {}, csrf=False), "CSRF_FAILED", 403)
-    for path in (f"{ASK}/answers/{uuid.uuid4()}", f"{ASK}/scenes/learning"):
+    talk = f"{ASK}/conversations/{uuid.uuid4()}"
+    answer = f"{ASK}/answers/{uuid.uuid4()}"
+    for path in (answer, f"{ASK}/scenes/learning", f"{ASK}/conversations", talk):
         assert_error_body(stranger.get(path), "AUTH_REQUIRED", 401)
+    assert_error_body(stranger.delete(talk), "AUTH_REQUIRED", 401)
+    assert_error_body(api.delete(talk, csrf=False), "CSRF_FAILED", 403)
 
 
 # -- L-03: without the RAG service -----------------------------------------------------------------
@@ -423,8 +427,10 @@ def test_a_service_that_hangs_holds_nobody_up(
     """It takes the call and never answers. Two workers that wait for it cannot save a post."""
     monkeypatch.setattr(client, "CONNECT_SECONDS", 0.3)
     monkeypatch.setattr(client, "LOOK_SECONDS", 0.3)
+    write(api, "떡볶이", "떡은 10분 담근다.")
+    rag.writes = True
+    look = f"{ASK}/answers/{ask(api, '떡은?')['id']}"
     rag.hangs = True
-    look = f"{ASK}/answers/{uuid.uuid4()}"
     for first in (lambda: api.post(f"{ASK}/ready"), lambda: api.get(look)):
         client.pause.end()
         began = time.monotonic()
@@ -482,6 +488,7 @@ def test_getting_ready(api: Api, rag: FakeRag, user: Any) -> None:
 
 def test_an_answer_that_nobody_waits_for_is_named(api: Api, rag: FakeRag) -> None:
     write(api, "떡볶이", "떡은 10분 담근다.")
+    rag.writes = True
     old = ask(api, "떡은?")["id"]
     ask(api, "떡은 몇 분?", instead_of=old)
     assert rag.requests[-1][2]["instead_of"] == old
@@ -511,6 +518,8 @@ def test_the_scenes(api: Api, rag: FakeRag) -> None:
         ({"question": "\ud83d"}, "question"),
         ({"question": ["떡은?"]}, "question"),
         ({"question": "떡은?", "instead_of": "../posts"}, "instead_of"),
+        ({"question": "떡은?", "conversation_id": "1"}, "conversation_id"),
+        ({"question": "떡은?", "before": []}, "before"),
         ({"question": "떡은?", "model": "other"}, "model"),
     ],
 )
@@ -526,7 +535,7 @@ def test_a_question_may_be_long(api: Api) -> None:
     assert ask(api, f" {'가' * 200} ")["question"] == "가" * 200
 
 
-# -- L-05: nothing is kept -------------------------------------------------------------------------
+# -- L-05: nothing of it goes to the log -----------------------------------------------------------
 
 
 def test_no_question_or_text_goes_to_the_log(
@@ -535,7 +544,9 @@ def test_no_question_or_text_goes_to_the_log(
     """Not even when something goes wrong with it. "zebra" is found in any way of writing bytes."""
     caplog.set_level(logging.DEBUG)
     write(api, "zebra 제목", "zebra 본문")
-    ask(api, "zebra 질문")
+    talk = ask(api, "zebra 질문")["conversation_id"]
+    ask(api, "zebra 그럼?", conversation_id=talk)
+    assert api.get(f"{ASK}/conversations/{talk}").json()["title"] == "zebra 질문"
     api.post(ASK, {"question": "zebra" * 101})
     for reply in [(500, b'{"error": {"message": "zebra"}}'), (200, b"zebra"), (200, b'["zebra"]')]:
         rag.reply = reply

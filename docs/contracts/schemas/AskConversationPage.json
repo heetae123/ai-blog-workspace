@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskConversationPage.json",
+  "title": "AskConversationPage",
+  "type": "object",
+  "description": "The conversations of the caller; the one that was used last comes first.",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "AskConversation.json"
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "items",
+    "next_cursor"
+  ],
+  "additionalProperties": false
+}

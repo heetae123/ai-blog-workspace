@@ -1,63 +1,94 @@
-/* A13: questions about one's own posts. The box itself is .ask-box in app.css. */
+/* A13: questions about one's own posts, as a conversation. It looks like the box a post is written with (a02.css,
+   .a02-composer). The small box of other pages is .ask-box in app.css. */
 
-.a13-page {
-  container-type: inline-size;
+.page.a13-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  max-width: none;
+  min-height: calc(100dvh - var(--ws-header-h, 0px) - var(--ws-tabs-h, 0px));
+  margin: calc(-1 * var(--ws-main-pad-y, 24px)) calc(-1 * var(--ws-main-pad-x, 24px));
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
-.a13-page > .ask-box {
-  margin-top: 16px;
+.a13-main {
+  --col: 860px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: calc(100dvh - var(--ws-header-h, 0px) - var(--ws-tabs-h, 0px));
 }
 
-.a13-page > .ask-box + * {
-  margin-top: 32px;
+/* Everything in it stands in one column in the middle. */
+.a13-main > :not(.a13-chatbar, .sr-only) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--col) + 48px);
+  margin-inline: auto;
+  padding-inline: 24px;
 }
 
-/* A status for screen readers only stands between the box and what follows. */
-.a13-page > .sr-only {
-  margin: 0;
-}
-
-.a13-page > .sr-only + * {
-  margin-top: 32px;
+/* What has an edge of its own is as wide as the box for the question. */
+.a13-start > :is(.a13-help, .state) {
+  width: calc(100% - 48px);
+  max-width: var(--col);
+  padding-inline: 20px;
 }
 
 /* ---- before a question ---- */
 
-.a13-before {
-  display: grid;
-  gap: 32px;
+.a13-start {
+  gap: 24px;
+  padding-bottom: 40px;
+}
+
+.a13-hello {
+  margin-top: clamp(32px, 14vh, 220px) !important;
+  text-align: center;
+}
+
+.a13-name {
+  margin: 0 0 6px;
+  color: var(--info-text);
+  font-weight: 700;
+}
+
+.a13-hello h1 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+  line-height: 1.35;
 }
 
 .a13-lead {
-  font-size: 1.125rem;
-}
-
-.a13-before > .hint {
-  margin-top: -20px;
+  margin-inline: auto;
+  color: var(--text-muted);
 }
 
 .a13-examples,
 .a13-steps,
-.a13-sources,
-.a13-found {
+.a13-chips,
+.a13-talks ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .a13-examples {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
 }
 
 .a13-examples a {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 18px;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 18px 6px 14px;
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--surface);
   color: var(--text);
   text-decoration: none;
@@ -71,6 +102,36 @@
 .a13-examples a:hover {
   border-color: var(--next-border);
   background: var(--info-bg);
+}
+
+.a13-works > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.a13-works > summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.a13-works[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.a13-works > summary::-webkit-details-marker {
+  display: none;
+}
+
+.a13-works > .btn {
+  margin-top: 14px;
 }
 
 .a13-steps {
@@ -94,10 +155,6 @@
 
 .a13-steps .text {
   color: var(--text-muted);
-}
-
-.a13-see {
-  margin-top: 14px;
 }
 
 .a13-num {
@@ -150,70 +207,164 @@
   user-select: all;
 }
 
-/* ---- the answer, and the posts it comes from beside it ---- */
+/* ---- the box ---- */
 
-.a13-result {
+.a13-composer-wrap {
+  z-index: 5;
+}
+
+.is-chat .a13-composer-wrap {
+  position: sticky;
+  bottom: var(--ws-tabs-h, 0px);
+  padding-top: 8px;
+  padding-bottom: 12px;
+  background: var(--surface);
+}
+
+.a13-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 9px 9px 9px 20px;
+  border: 1.5px solid var(--control-border);
+  border-radius: 30px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(20 32 46 / 9%);
+}
+
+.a13-composer:focus-within {
+  border-color: var(--primary);
+}
+
+.a13-composer:has(textarea:focus) {
+  box-shadow: 0 0 0 3px var(--info-ring);
+}
+
+.a13-composer textarea {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 30vh;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.0625rem;
+  line-height: 28px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.a13-composer textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.a13-page .a13-send {
+  flex: none;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 20px 0 16px;
+  border-radius: 22px;
+}
+
+.a13-send[aria-disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.a13-composer-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding: 6px 20px 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.a13-composer-note p {
+  margin: 0;
+}
+
+.a13-composer-note .field-error {
+  font-size: inherit;
+}
+
+/* ---- the conversation ---- */
+
+.a13-chatbar {
+  display: none;
+}
+
+.a13-stream {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 36px;
+  padding-block: 32px 28px;
+}
+
+.a13-earlier {
+  align-self: center;
+}
+
+.a13-turn {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 28px 40px;
+  gap: 18px;
+  outline: none;
+  scroll-margin-top: calc(var(--ws-header-h, 0px) + 72px);
+}
+
+.a13-said {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.a13-question {
+  max-width: min(85%, 640px);
+  margin: 0;
+  padding: 11px 20px;
+  border-radius: 22px 22px 6px;
+  background: var(--info-bg);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.a13-said .hint {
+  margin: 0 6px 0 0;
+  text-align: right;
 }
 
 .a13-answer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  min-width: 0;
-  padding: 26px 30px 28px;
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--border-soft);
 }
 
-/* The whole question, where the box is too narrow for it. In rem, because the letters can be made larger. */
-.a13-question {
-  display: none;
+.a13-answer > .actions {
   margin: 0;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-soft);
-  font-weight: 700;
-}
-
-.a13-question.is-over-46 {
-  display: block;
-}
-
-@container (max-width: 55rem) {
-  .a13-question.is-over-18 {
-    display: block;
-  }
-}
-
-@container (max-width: 30rem) {
-  .a13-question.is-over-12 {
-    display: block;
-  }
-}
-
-@container (max-width: 20rem) {
-  .a13-question.is-over-9 {
-    display: block;
-  }
 }
 
 .a13-answer-title {
   margin: 0;
   color: var(--text-muted);
-  font-size: 1rem;
-}
-
-.a13-answer-title.is-main {
-  color: var(--text);
-  font-size: 1.25rem;
+  font-size: 0.95rem;
+  font-weight: 700;
 }
 
 .a13-text {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   line-height: 1.8;
   white-space: pre-wrap; /* as code is indented */
 }
@@ -294,9 +445,9 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 60px;
+  min-height: 44px;
   margin: 0;
-  font-size: 1.125rem;
+  color: var(--text-muted);
 }
 
 .a13-pulse {
@@ -323,61 +474,93 @@
   margin-top: 3px;
 }
 
-.a13-actions {
-  margin-top: 4px;
+.a13-actions .btn-link {
+  margin-left: -8px;
 }
 
+/* ---- the posts it comes from ---- */
+
 .a13-from {
+  display: grid;
+  gap: 8px;
   min-width: 0;
 }
 
-.a13-found li {
-  border-top: 1px solid var(--border-soft);
+.a13-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.a13-found a {
-  display: block;
-  padding: 10px 6px;
-  text-decoration: none;
+.a13-chips li {
+  max-width: 100%;
 }
 
-.a13-found a:hover {
+.a13-chips li:first-child > .btn-link {
+  padding-left: 1px; /* alone in its row, it stands in line with the text */
+}
+
+.a13-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px 12px 4px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.a13-chip:hover {
   background: var(--muted-bg);
 }
 
-.a13-found li:last-child,
-.a13-sources li:last-child {
-  border-bottom: 1px solid var(--border-soft);
+.a13-chip[aria-expanded='true'] {
+  border-color: var(--primary);
 }
 
-.a13-source {
-  display: flex;
-  gap: 14px;
-  padding: 18px 12px 10px;
-  border-top: 1px solid var(--border-soft);
-  scroll-margin: 24px;
+.a13-chip .a13-ref {
+  flex: none;
+  margin: 0;
 }
 
-.a13-source.is-picked {
-  background: var(--info-bg);
+.a13-chip .icon {
+  flex: none;
+  color: var(--text-muted);
 }
 
-.a13-source.is-picked .a13-num {
-  background: var(--surface);
+.a13-chip[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
 }
 
-.a13-source-text {
-  flex: 1;
+.a13-chip-title {
   min-width: 0;
 }
 
+.a13-chip-section {
+  color: var(--text-muted);
+}
+
+.a13-source {
+  padding: 16px 20px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--surface);
+  scroll-margin: 88px 0 calc(var(--ws-tabs-h, 0px) + 140px); /* the box lies over the page */
+}
+
 .a13-source h3 {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 1.0625rem;
 }
 
-.a13-marked {
-  margin: -4px 0 8px;
+.a13-source > .hint {
+  margin: 0;
 }
 
 .a13-piece {
@@ -406,43 +589,181 @@
   margin-left: -8px;
 }
 
-.a13-others {
-  margin-top: 10px;
+/* ---- the conversations that are kept ---- */
+
+.a13-talks {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 908px;
+  margin-inline: auto;
+  padding: 0 24px 40px;
+  scroll-margin-top: calc(var(--ws-header-h, 0px) + 16px);
 }
 
-.a13-others summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--primary);
-  cursor: pointer;
-}
-
-.a13-others summary::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: rotate(-45deg);
-}
-
-.a13-others[open] summary::before {
-  transform: rotate(45deg);
-}
-
-.a13-others summary::-webkit-details-marker {
+/* Beside a question on a narrow page there is no room for them: the bar leads there. */
+.is-chat .a13-talks {
   display: none;
 }
 
-@media (min-width: 1101px) {
-  .a13-result:has(.a13-from):not(.is-single) {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+.a13-talks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+
+.a13-talks-head .section-title {
+  margin: 0;
+}
+
+.a13-talks li {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
+
+.a13-talks li:hover {
+  background: var(--muted-bg);
+}
+
+.a13-talks li.is-current {
+  background: var(--info-bg);
+}
+
+.a13-talks li a {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px 8px 12px;
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.a13-talk-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.is-current .a13-talk-title {
+  font-weight: 700;
+}
+
+.a13-talks li .hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.a13-talks li button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.a13-talks li button:hover {
+  color: var(--danger);
+}
+
+/* The menu on the left side and 1100 pixels beside it. */
+@media (min-width: 1360px) {
+  .page.a13-page {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .a13-talks,
+  .is-chat .a13-talks {
+    display: block;
+    position: sticky;
+    top: var(--ws-header-h, 0px);
+    overflow-y: auto;
+    height: calc(100dvh - var(--ws-header-h, 0px));
+    padding: 20px 16px 24px;
+    border-left: 1px solid var(--border-soft);
+    background: var(--surface);
+  }
+}
+
+@media (max-width: 1359.98px) {
+  .a13-start {
+    min-height: 0;
+  }
+
+  .a13-hello {
+    margin-top: clamp(20px, 8vh, 96px) !important;
+  }
+
+  .a13-chatbar {
+    display: flex;
+    position: sticky;
+    top: var(--ws-header-h, 0px);
+    z-index: 6;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 56px;
+    padding: 0 16px 0 10px;
+    border-bottom: 1px solid var(--border-soft);
+    background: var(--surface);
+  }
+
+  .a13-chatbar .a13-bar-title {
+    padding: 0;
+    border: 0;
+    font-size: 1rem;
   }
 }
 
 @media (max-width: 768px) {
+  .a13-main > :not(.a13-chatbar, .sr-only),
+  .a13-talks {
+    padding-inline: 16px;
+  }
+
+  .a13-start > :is(.a13-help, .state) {
+    width: calc(100% - 32px);
+  }
+
+  .a13-hello h1 {
+    font-size: 1.6rem;
+  }
+
+  .a13-examples {
+    display: grid;
+  }
+
+  .a13-composer {
+    padding-left: 16px;
+  }
+
+  .a13-page .a13-send {
+    padding: 0 14px 0 12px;
+  }
+
+  .a13-composer-note {
+    padding-inline: 12px;
+    font-size: 0.8125rem;
+  }
+
+  .a13-keys {
+    display: none;
+  }
+
+  .a13-stream {
+    padding-block: 20px;
+  }
+
   .a13-steps {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -463,17 +784,8 @@
     margin: 2px 0;
   }
 
-  .a13-answer {
-    padding: 18px 18px 20px;
-  }
-
-  .a13-text {
-    font-size: 1.125rem;
-  }
-
   .a13-source {
-    padding-inline: 4px;
-    scroll-margin-bottom: calc(var(--ws-tabs-h) + 24px); /* the bar lies over the page */
+    padding-inline: 16px;
   }
 }
 

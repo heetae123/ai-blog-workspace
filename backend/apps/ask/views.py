@@ -9,8 +9,13 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.ask import service
-from apps.ask.serializers import AskSerializer, SceneSerializer
+from apps.ask import conversations, service
+from apps.ask.serializers import (
+    AskSerializer,
+    ConversationListSerializer,
+    ConversationSerializer,
+    SceneSerializer,
+)
 
 
 def _uid(request: Request) -> uuid.UUID:
@@ -18,7 +23,8 @@ def _uid(request: Request) -> uuid.UUID:
 
 
 def _valid(serializer_class: Any, request: Request) -> dict[str, Any]:
-    serializer = serializer_class(data=request.data)
+    sent = request.query_params.dict() if request.method == "GET" else request.data
+    serializer = serializer_class(data=sent)
     serializer.is_valid(raise_exception=True)
     return dict(serializer.validated_data)
 
@@ -31,13 +37,34 @@ class ReadyView(APIView):
 class AskView(APIView):
     def post(self, request: Request) -> Response:
         data = _valid(AskSerializer, request)
-        answer = service.ask(_uid(request), data["question"], data.get("instead_of"))
+        answer = service.ask(
+            _uid(request),
+            data["question"],
+            instead_of=data.get("instead_of"),
+            conversation_id=data.get("conversation_id"),
+        )
         return Response(answer, status=202)
 
 
 class AnswerView(APIView):
     def get(self, request: Request, id: uuid.UUID) -> Response:  # noqa: A002
         return Response(service.answer(_uid(request), id))
+
+
+class ConversationsView(APIView):
+    def get(self, request: Request) -> Response:
+        data = _valid(ConversationListSerializer, request)
+        return Response(conversations.page(_uid(request), data["limit"], data.get("cursor")))
+
+
+class ConversationView(APIView):
+    def get(self, request: Request, id: uuid.UUID) -> Response:  # noqa: A002
+        data = _valid(ConversationSerializer, request)
+        return Response(conversations.view(_uid(request), id, data.get("before")))
+
+    def delete(self, request: Request, id: uuid.UUID) -> Response:  # noqa: A002
+        conversations.delete(_uid(request), id)
+        return Response(status=204)
 
 
 class SceneView(APIView):

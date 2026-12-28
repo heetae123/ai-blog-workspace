@@ -4,7 +4,9 @@
 2. The model reads them and answers, or says that they do not hold the answer.
 3. Then it names other words for what was asked, and both steps are done once more with these: the
    search only knows letters, so "이상치" does not lead to a text that says "튀는 값".
-4. What it wrote is looked over: the numbers of pieces are told from brackets that belong to the
+4. In the middle of a talk ("그럼 일요일은?") it first writes the question so that it can be
+   understood alone; everything else is done with that one.
+5. What it wrote is looked over: the numbers of pieces are told from brackets that belong to the
    text, and figures that stand in none of the pieces are pointed at. (Whether a figure is there,
    not whether it is used rightly; and a small one is easily there by chance.)
 
@@ -51,6 +53,30 @@ _OTHER_WORDS = """당신은 글 찾기를 돕습니다. 글쓴이의 글에서 �
 질문에 쓴 말이 글에 적힌 말과 다를 수 있습니다.
 글에 적혀 있을 만한 다른 낱말(비슷한 말, 전문 용어, 영어 이름)을 여덟 개까지 쓰세요.
 낱말만 쉼표로 이어서 한 줄로 쓰고, 설명은 쓰지 마세요."""
+_ALONE = """당신은 대화를 읽고 [새 질문]을 앞의 대화 없이도 알아들을 수 있는 \
+질문 하나로 고쳐 씁니다.
+
+지킬 것:
+1. "그럼", "거기", "그거", "걔"처럼 앞을 가리키는 말이나 빠진 말은 \
+[바로 앞의 대화]에 나온 이름으로 바꿉니다. 거기에 맞는 것이 없을 때만 [그 전의 대화]를 봅니다. \
+"거기"는 장소, "걔"는 사람이나 동물입니다.
+2. 새 질문이 앞의 대화와 다른 것을 물으면 그대로 옮겨 적습니다.
+3. 새 질문에 답하지 않습니다. 앞의 대화에 없는 것을 덧붙이지 않습니다.
+4. 고친 질문 한 줄만 씁니다.
+
+보기:
+질문: 김치찌개에 물은 얼마나 넣어?
+답: 물은 세 컵 넣습니다.
+새 질문: 두부는?
+고친 질문: 김치찌개에 두부는 얼마나 넣어?
+
+보기:
+질문: 김치찌개에 물은 얼마나 넣어?
+답: 물은 세 컵 넣습니다.
+새 질문: 우리 집 와이파이 비밀번호가 뭐야?
+고친 질문: 우리 집 와이파이 비밀번호가 뭐야?"""
+LONGEST_QUESTION = 200
+_ITS_NAME = re.compile(r"^(?:고친|새)?\s*질문\s*:\s*")
 
 _TROUBLES: dict[type[Exception], str] = {
     NotRunning: "AI_OFF",
@@ -141,6 +167,27 @@ def _given(question: str, pieces: Sequence[Chunk], titles: Mapping[str, str]) ->
     """The same without the numbers of the pieces: they are in no post."""
     texts = [text for piece in pieces for text in (_headline(piece, titles), piece.text)]
     return "\n".join([question, *texts])
+
+
+def _talk(before: Sequence[tuple[str, str | None]], question: str) -> str:
+    """What was said last stands apart: "거기" is the dentist of the last question, not the library
+    that was spoken of before."""
+    said = [
+        f"질문: {asked}" if answer is None else f"질문: {asked}\n답: {answer or REFUSAL}"
+        for asked, answer in before
+    ]
+    parts = [("그 전의 대화", said[:-1]), ("바로 앞의 대화", said[-1:]), ("새 질문", [question])]
+    return "\n\n".join("\n".join([f"[{name}]", *lines]) for name, lines in parts if lines)
+
+
+def alone(text: str, question: str) -> str:
+    """The question as the model wrote it to be understood alone; the one that was typed when
+    there is nothing usable or it means the same."""
+    lines = [_ITS_NAME.sub("", line.strip()) for line in text.splitlines()]
+    written = next((line for line in lines if line), "")
+    written = written.strip("\"'“”‘’ ")
+    usable = _plain(written) and len(written) <= LONGEST_QUESTION
+    return written if usable and _plain(written) != _plain(question) else question
 
 
 def _plain(text: str) -> str:
@@ -402,22 +449,30 @@ class Answer:
         titles: Mapping[str, str],
         who: str = "",
         headings: Mapping[str, Collection[str]] | None = None,
+        before: Sequence[tuple[str, str | None]] = (),
+        typed: Sequence[str] | None = None,
     ) -> None:
         self.id = str(uuid.uuid4())
         self.question = question
+        self.meant = question  # what is looked for, once the talk before it has been read
+        self.before = before  # questions and answers of the same talk, the oldest first
+        # The same questions as somebody has written them, without what a model has made of them.
+        self.typed = tuple(asked for asked, _ in before) if typed is None else tuple(typed)
         self.session = session
         self.titles = titles
         self.headings = headings or {}  # the lines of each post that are one
         self.who = who
         self.given_up = False
         self.began = monotonic()
+        self.counted_from = self.began  # for the limit, see Writer._write
         self.pieces: Sequence[Chunk] = ()
         self._lock = threading.Lock()
         self._sources: Sequence[dict[str, Any]] = ()
         self._now: dict[str, Any] = {
-            "state": "WAITING",  # WAKING, READING, WRITING, SEARCHING, DONE
+            "state": "WAITING",  # WAKING, UNDERSTANDING, READING, WRITING, SEARCHING, DONE
             "result": None,  # ANSWERED, NOT_IN_POSTS, QUOTED
             "text": "",
+            "understood_as": None,  # the question as it was looked for, if that is another one
             "trouble": None,  # AI_OFF, AI_NO_MODEL, AI_FAILED, AI_TOO_SLOW
             "missing_words": [],
             "unsupported_numbers": [],
@@ -440,6 +495,7 @@ class Answer:
         """Of the posts as they were when it was asked. It is kept for much longer than it takes
         to write it, and each time a post is changed there is another whole search."""
         self.session, self.titles, self.headings = None, {}, {}
+        self.before = self.typed = ()
 
     @property
     def is_done(self) -> bool:
@@ -513,11 +569,17 @@ class Writer:
         question: str,
         who: str = "",
         headings: Mapping[str, Collection[str]] | None = None,
+        before: Sequence[tuple[str, str | None]] = (),
+        typed: Sequence[str] | None = None,
     ) -> Answer:
-        """The answer, to be read while it is written. The pieces found are in it already. Who
+        """The answer, to be read while it is written. The pieces found are in it already, but
+        for a question in the middle of a talk (``before``), which has to be understood first. Who
         asks too much loses the oldest of the own questions, never one of somebody else."""
-        answer = Answer(question, session, titles, who, headings)
-        answer.change(look(session, question))
+        if session is None:
+            before = ()
+        answer = Answer(question, session, titles, who, headings, before, typed)
+        if not answer.before:
+            answer.change(look(session, question))
         with self._change:
             if self._loading:
                 answer.change(state="WAKING")
@@ -529,8 +591,10 @@ class Writer:
         return answer
 
     def give_up(self, answer: Answer) -> None:
-        """Nobody waits for this answer any more."""
+        """Nobody waits for this answer any more. One that is finished already stays."""
         with self._change:
+            if answer.is_done:
+                return
             answer.given_up = True
             if answer in self._waiting:
                 self._waiting.remove(answer)
@@ -611,27 +675,47 @@ class Writer:
             if not answer.is_done:
                 answer.given_up = True  # it will not come: whoever waits can ask again
             answer.let_go()
+            # Who asks on before the answer is finished waits for nobody else: only from now on it
+            # is the time of the next one.
+            with self._change:
+                for one in self._waiting:
+                    if one is not None and one.who == answer.who:
+                        one.counted_from = monotonic()
 
     def _answer(self, answer: Answer) -> dict[str, Any]:
         """What is left to be told when the model has written it."""
         model = self._model()
         answer.change(model=model)
+        if answer.before:
+            self._understand(answer, model)
+        question = answer.meant
         found = pieces = answer.pieces
-        given = _given(answer.question, pieces, answer.titles)
+        given = _given(question, pieces, answer.titles)
         text = self._read(answer, model, pieces, given) if pieces else REFUSAL
-        if refuses(text, given, answer.question) and answer.session is not None:
+        if refuses(text, given, question) and answer.session is not None:
             answer.change(state="SEARCHING", text="")
-            words = " ".join(self._say(answer, model, _OTHER_WORDS, answer.question, 80).split())
-            pieces = look(answer.session, f"{answer.question} {words}")
+            words = " ".join(self._say(answer, model, _OTHER_WORDS, question, 80).split())
+            pieces = look(answer.session, f"{question} {words}")
             if {p.chunk_id for p in pieces} != {p.chunk_id for p in found}:
-                given = _given(answer.question, pieces, answer.titles)
+                given = _given(question, pieces, answer.titles)
                 text = self._read(answer, model, pieces, given, other_words=True)
-        if refuses(text, given, answer.question):
+        if refuses(text, given, question):
             nothing = {"result": "NOT_IN_POSTS", "text": "", "missing_words": self._missing(answer)}
             return {**nothing, "pieces": found, "other_words": False}
         text = tidy(text, len(pieces), given)
-        strange = strange_numbers(text, given)
+        # What a model has made of a question may have a number of an earlier answer in it, and that
+        # one may have been wrong.
+        asked = " ".join([*answer.typed, answer.question])
+        strange = strange_numbers(text, _given(asked, pieces, answer.titles))
         return {"result": "ANSWERED", "text": text, "unsupported_numbers": strange}
+
+    def _understand(self, answer: Answer, model: str) -> None:
+        """Read the talk before the question, and look for what is meant."""
+        answer.change(state="UNDERSTANDING" if model in self._ai.loaded() else "WAKING")
+        talk = _talk(answer.before, answer.question)
+        answer.meant = alone(self._say(answer, model, _ALONE, talk, 120), answer.question)
+        other = answer.meant if answer.meant != answer.question else None
+        answer.change(look(answer.session, answer.meant), understood_as=other)
 
     def _read(
         self,
@@ -648,11 +732,11 @@ class Writer:
 
         def show(text: str) -> None:
             shown = tidy(text, len(pieces), given, done=False)
-            is_refusal = refuses(_HALF_A_MARK.sub("", text), given, answer.question)
+            is_refusal = refuses(_HALF_A_MARK.sub("", text), given, answer.meant)
             if not is_refusal and not _plain(REFUSAL).startswith(_plain(shown)):
                 answer.change(state="WRITING", text=shown)
 
-        prompt = _prompt(answer.question, pieces, answer.titles)
+        prompt = _prompt(answer.meant, pieces, answer.titles)
         text = self._say(answer, model, _ANSWER, prompt, 400, show)
         if not text.strip():
             raise ValueError("the model wrote nothing")
@@ -667,7 +751,7 @@ class Writer:
         most: int,
         show: Callable[[str], None] = lambda text: None,
     ) -> str:
-        left = self._limit_s - (monotonic() - answer.began)
+        left = self._limit_s - (monotonic() - answer.counted_from)
         if left <= 0:
             raise TooSlow("no time left")
         reply = self._ai.write(
@@ -693,15 +777,17 @@ class Writer:
     def _quote(self, answer: Answer) -> dict[str, Any]:
         """The best sentence as it is written, without the model."""
         shown = self._quoted(answer)
+        pieces = look(answer.session, answer.meant)
         if shown is None or shown["abstained"]:
             missing = shown["missing_words"] if shown else []
-            return {"result": "NOT_IN_POSTS", "text": "", "missing_words": missing}
+            nothing = {"result": "NOT_IN_POSTS", "text": "", "missing_words": missing}
+            return {**nothing, "pieces": answer.pieces or pieces}
         return {
             "result": "QUOTED",
             "text": shown["text"],
             "quoted": shown["from"],
             "missing_words": shown["missing_words"],
-            "pieces": look(answer.session, answer.question),
+            "pieces": pieces,
             "other_words": False,
         }
 
@@ -714,5 +800,5 @@ class Writer:
     def _quoted(answer: Answer) -> dict[str, Any] | None:
         if answer.session is None:
             return None
-        found = answer.session.ask(answer.question)["answer"]
+        found = answer.session.ask(answer.meant)["answer"]
         return None if found is None else shown_answer(found)

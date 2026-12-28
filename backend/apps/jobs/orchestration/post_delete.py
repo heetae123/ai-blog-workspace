@@ -10,6 +10,7 @@ from typing import Any
 from django.db import transaction
 
 from apps.accounts.interfaces import connection_status
+from apps.ask import interfaces as ask
 from apps.assets import interfaces as assets
 from apps.drive import interfaces as drive
 from apps.graph import interfaces as graph
@@ -161,6 +162,7 @@ def _step_purge_local(ctx: JobContext, post_id: uuid.UUID) -> dict[str, Any]:
         previews = publish.purge_post_previews(owner_id, post_id)
         assets.release_post_usage(owner_id, post_id)
         relations = graph.delete_post_relations(owner_id, post_id)
+        ask.forget_post(owner_id, post_id)
         posts.purge_post(owner_id, post_id, job_id=ctx.job_id)
         result: dict[str, Any] = {
             "previews_deleted": previews,

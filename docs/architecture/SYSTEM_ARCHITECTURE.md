@@ -32,6 +32,7 @@ flowchart TD
 | 작업·시도·체크포인트 | A09 | PostgreSQL |
 | 계정·환경 설정·외부 인증 | A10 | PostgreSQL, 별도 보호 암호화 키 |
 | 로그·감사/백업 상태 | A11 | 제한된 로그 저장 및 PostgreSQL |
+| 물어본 대화와 답 | A13 | PostgreSQL(찾으려고 읽은 글은 `rag`의 메모리에만) |
 | 기기별 UI 상태 | A01 | LocalStorage(계정·환경 구분) |
 
 ## 저장 시퀀스

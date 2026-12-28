@@ -32,12 +32,12 @@
 | 기획 | [`planning/A12_INTEGRATION_DEPLOY.md`](./planning/A12_INTEGRATION_DEPLOY.md) 통합 검증·로컬 배포 | 1.1 | 🟡 핵심 확정 · 세부 검토 | 2026-12-11 |
 | 설계 | [`architecture/SYSTEM_ARCHITECTURE.md`](./architecture/SYSTEM_ARCHITECTURE.md) 시스템 아키텍처 | — | 📝 제안 (A13의 `rag` 서비스 반영) | 2026-12-26 |
 | 설계 | [`architecture/MODULE_DEPENDENCIES.md`](./architecture/MODULE_DEPENDENCIES.md) 모듈 의존성·구현 순서 | — | 📝 제안 (A13 반영) | 2026-12-26 |
-| 계약 | [`contracts/`](./contracts/) OpenAPI 3.1 (v0.8.0) · JSON Schema 98개 · 모듈 계약(A00~A13)과 공통 오류 코드·Stub 규약 · registry 타입 | — | 📝 초안 (승인 필요) | 2026-12-26 |
+| 계약 | [`contracts/`](./contracts/) OpenAPI 3.1 (v0.9.0) · JSON Schema 102개 · 모듈 계약(A00~A13)과 공통 오류 코드·Stub 규약 · registry 타입 | — | 📝 초안 (승인 필요) | 2026-12-26 |
 | 테스트 | [`testing/MASTER_TEST_PLAN.md`](./testing/MASTER_TEST_PLAN.md) 통합 테스트 계획 | — | 📝 향후 수행용 | 2026-12-11 |
 | 테스트 | [`testing/DOCUMENT_CHECK.md`](./testing/DOCUMENT_CHECK.md) 문서 정적 확인 결과 | — | ✅ 정적 검사만 | 2026-12-11 |
 | 기획 | [`planning/B00_RAG_LAB.md`](./planning/B00_RAG_LAB.md) 하위 기획서 B: RAG 실험실 (같은 저장소의 `rag/`) | 1.3 | 🟡 핵심 확정 · 1차 구현 | 2026-12-26 |
-| 기획 | [`planning/B01_WORKSPACE_LINK.md`](./planning/B01_WORKSPACE_LINK.md) 내 글에 물어보기 (RAG와 작업 공간 연동, 모듈 A13) | 1.0 | 🟡 핵심 확정 · 구현 | 2026-12-26 |
-| 안내 | [`ASK_GUIDE.md`](./ASK_GUIDE.md) 내 글에 물어보기 쉬운 안내서 (처음 쓰는 사람용) | 1.0 | ✅ 최신 | 2026-12-26 |
+| 기획 | [`planning/B01_WORKSPACE_LINK.md`](./planning/B01_WORKSPACE_LINK.md) 내 글에 물어보기 (RAG와 작업 공간 연동, 모듈 A13) | 1.1 | 🟡 핵심 확정 · 구현 | 2026-12-28 |
+| 안내 | [`ASK_GUIDE.md`](./ASK_GUIDE.md) 내 글에 물어보기 쉬운 안내서 (처음 쓰는 사람용) | 1.1 | ✅ 최신 | 2026-12-28 |
 
 > 새 문서를 추가하거나 기존 문서를 개정하면 이 표의 **버전·상태·최종 수정**을 함께 갱신합니다. 상세 기획 문서는 `docs/planning/`에 `<문서 ID>_<이름>.md` 형식으로 둡니다.
 

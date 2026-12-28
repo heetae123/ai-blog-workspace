@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskConversation.json",
+  "title": "AskConversation",
+  "type": "object",
+  "description": "A conversation of the caller, as it stands in the list.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The first question."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When something was asked last."
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

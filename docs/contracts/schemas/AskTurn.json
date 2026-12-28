@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskTurn.json",
+  "title": "AskTurn",
+  "type": "object",
+  "description": "A question of a conversation and its answer.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The id of the answer (GET /ask/answers/{id})."
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "asked_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "answer": {
+      "anyOf": [
+        {
+          "$ref": "AskAnswer.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The finished answer. null: not finished, given up or lost (GET /ask/answers/{id} tells), or forgotten."
+    },
+    "forgotten": {
+      "type": "boolean",
+      "description": "The answer was taken away because a post it came from has been deleted for good."
+    }
+  },
+  "required": [
+    "id",
+    "question",
+    "asked_at",
+    "answer",
+    "forgotten"
+  ],
+  "additionalProperties": false
+}

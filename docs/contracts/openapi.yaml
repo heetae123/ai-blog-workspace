@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.8.0
+  version: 0.9.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
     verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
@@ -3135,7 +3135,7 @@ paths:
       tags:
       - A13
       summary: POST /ask
-      description: "Asks a question about all posts of the caller outside the trash. Accepted, not finished: the sources are there at once, the answer grows and is read with GET /ask/answers/{id} until state is DONE. 503 A13_UNAVAILABLE when the RAG service does not answer; an AI that does not answer is no error but result QUOTED."
+      description: "Asks a question about all posts of the caller outside the trash. Accepted, not finished: the sources are there at once, the answer grows and is read with GET /ask/answers/{id} until state is DONE. The question is kept in a conversation: the one of conversation_id (404 for one that is not the caller's), or a new one. 503 A13_UNAVAILABLE when the RAG service does not answer, and then nothing is kept; an AI that does not answer is no error but result QUOTED."
       responses:
         '202':
           description: Accepted; not finished
@@ -3164,7 +3164,7 @@ paths:
       tags:
       - A13
       summary: GET /ask/answers/{id}
-      description: "The answer as far as it is. 404 A13_ANSWER_GONE for one that was given up, forgotten (30 minutes, restart) or belongs to somebody else."
+      description: "The answer as far as it is. A finished one is kept with its conversation. 404 A13_ANSWER_GONE for one that was given up or lost before it was finished, whose post or conversation was deleted, or that belongs to somebody else."
       responses:
         '200':
           description: Success; actual state only
@@ -3185,6 +3185,99 @@ paths:
         schema:
           type: string
           format: uuid
+  /ask/conversations:
+    get:
+      operationId: A13_get_ask_conversations
+      tags:
+      - A13
+      summary: GET /ask/conversations
+      description: "The conversations of the caller, the one that was used last first. Works without the RAG service."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskConversationPage'
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+  /ask/conversations/{id}:
+    get:
+      operationId: A13_get_ask_conversations_id
+      tags:
+      - A13
+      summary: GET /ask/conversations/{id}
+      description: "A conversation with its last 30 questions and answers, or with the last 30 before the question of the parameter before. Works without the RAG service."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskConversationDetail'
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: The id of a question of this conversation; the ones before it are given.
+    delete:
+      operationId: A13_delete_ask_conversations_id
+      tags:
+      - A13
+      summary: DELETE /ask/conversations/{id}
+      description: "Deletes the conversation with all its questions and answers for good. The posts stay as they are."
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - sessionCookie: []
+        csrfHeader: []
   /ask/scene:
     post:
       operationId: A13_post_ask_scene
@@ -3444,6 +3537,14 @@ components:
       $ref: ./schemas/PostDeletionPlan.json
     AskAnswer:
       $ref: ./schemas/AskAnswer.json
+    AskConversation:
+      $ref: ./schemas/AskConversation.json
+    AskConversationDetail:
+      $ref: ./schemas/AskConversationDetail.json
+    AskConversationPage:
+      $ref: ./schemas/AskConversationPage.json
+    AskTurn:
+      $ref: ./schemas/AskTurn.json
     AskFixedScene:
       $ref: ./schemas/AskFixedScene.json
     AskReady:

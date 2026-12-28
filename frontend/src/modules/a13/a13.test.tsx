@@ -1,12 +1,13 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { onlineManager } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { errorBody, installFakeApi, loggedInApi, renderApp, SIDEBAR_RECENT_KEY, type Handler } from '../../test/harness'
-import type { AskAnswer, AskSource } from './api'
+import { onlineManager, type QueryClient } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { errorBody, installFakeApi, loggedInApi, renderApp as render, SIDEBAR_RECENT_KEY, type Handler, type RenderOptions } from '../../test/harness'
+import type { AskAnswer, AskConversationDetail, AskSource, AskTurn } from './api'
 import { ASK } from './text'
 
 const POST = '7a1b0c2d-1111-4111-8111-000000000101'
+const TALK = '7a1b0c2d-1111-4111-8111-0000000000c1'
 const id = (n: number) => `7a1b0c2d-1111-4111-8111-00000000000${n}`
 
 const source = (n: number, more: Partial<AskSource> = {}): AskSource => ({
@@ -22,6 +23,8 @@ const source = (n: number, more: Partial<AskSource> = {}): AskSource => ({
 
 const answer = (more: Partial<AskAnswer> = {}): AskAnswer => ({
   id: id(1),
+  conversation_id: TALK,
+  understood_as: null,
   question: '도서관은 몇 시에 닫아?',
   state: 'DONE',
   result: 'ANSWERED',
@@ -38,18 +41,46 @@ const answer = (more: Partial<AskAnswer> = {}): AskAnswer => ({
 
 const ready = { posts: 8, ai: 'READY', model: 'gemma4:e4b-it-qat' }
 const api = (extra: Record<string, Handler> = {}) =>
-  installFakeApi(loggedInApi({ 'POST /ask/ready': { body: ready }, 'POST /ask': { status: 202, body: answer() }, ...extra }))
+  installFakeApi(
+    loggedInApi({
+      'POST /ask/ready': { body: ready },
+      'POST /ask': { status: 202, body: answer() },
+      'GET /ask/conversations': { body: { items: [], next_cursor: null } },
+      ...extra,
+    }),
+  )
+
+const turn = (more: Partial<AskAnswer> = {}): AskTurn => {
+  const made = answer(more)
+  return { id: made.id, question: made.question, asked_at: '2026-12-28T01:00:00Z', answer: made, forgotten: false }
+}
+const talk = (turns: AskTurn[], more: Partial<AskConversationDetail> = {}): AskConversationDetail => ({ id: TALK, title: turns[0]?.question ?? Q, updated_at: '2026-12-28T01:00:00Z', turns, has_earlier: false, ...more })
+const TALK_KEY = `GET /ask/conversations/${TALK}`
+const THERE = `/ask?c=${TALK}`
 
 const ask = (question: string) => `/ask?q=${encodeURIComponent(question)}`
 const Q = '도서관은 몇 시에 닫아?'
-const box = () => screen.findByRole('textbox', { name: '내 글에 물어볼 질문' })
-/** The answer on the page. The same words are also read out, so looking for them on the whole page finds them twice. */
-const seeAnswer = (text: string) => waitFor(() => expect(screen.getByRole('region', { name: ASK.answerTitle })).toHaveTextContent(text))
+const box = () => screen.findByRole('textbox', { name: ASK.box })
+const answers = () => screen.queryAllByRole('group', { name: ASK.answerTitle })
+/** The last answer on the page. The same words are also read out, so looking for them on the whole page finds them twice. */
+const seeAnswer = (text: string) => waitFor(() => expect(answers().at(-1)).toHaveTextContent(text))
 const spokenNow = () => screen.getAllByRole('status').map((s) => s.textContent)
+const finished = () => screen.findByRole('link', { name: ASK.how })
+const chip = (name: string | RegExp) => screen.getByRole('button', { name })
 /** A few seconds later: only what is done again and again (setInterval) does not wait for the real clock. */
 const later = () => act(() => vi.advanceTimersByTime(5_100))
+const address = (router: { state: { location: { pathname: string; search: string } } }) => router.state.location.pathname + router.state.location.search
+
+/** An answer is read to its end wherever somebody goes: after a test there is nobody left who waits for one. */
+const clients: QueryClient[] = []
+const renderApp = (options: RenderOptions) => {
+  const app = render(options)
+  clients.push(app.queryClient)
+  return app
+}
 
 afterEach(() => {
+  clients.splice(0).forEach((client) => client.clear())
   vi.unstubAllGlobals()
   vi.useRealTimers()
   onlineManager.setOnline(true)
@@ -64,11 +95,12 @@ describe('A13 before a question', () => {
     })
     renderApp({ path: '/ask' })
     expect(await screen.findByText(ASK.lead(8))).toBeInTheDocument()
-    expect(screen.getAllByRole('listitem').filter((li) => ASK.steps.some((s) => within(li).queryByText(s.title)))).toHaveLength(3)
+    expect(screen.getByRole('heading', { level: 1, name: ASK.hello })).toBeInTheDocument()
+    for (const { title } of ASK.steps) expect(screen.getByText(title)).toBeInTheDocument()
     // Only a title that reads well inside of a question becomes an example.
     const examples = within(screen.getByRole('region', { name: ASK.examplesTitle })).getAllByRole('link')
     expect(examples.map((a) => a.getAttribute('href'))).toEqual([ask('‘제주도 가족 여행’ 글에는 무슨 내용이 있어?')])
-    expect(screen.getByRole('link', { name: ASK.see })).toHaveAttribute('href', '/ask/how/search')
+    expect(screen.getByText(ASK.see)).toHaveAttribute('href', '/ask/how/search')
     const main = screen.getByRole('main')
     for (const role of ['combobox', 'checkbox', 'radio', 'slider', 'switch'] as const) expect(within(main).queryByRole(role)).toBeNull()
   })
@@ -78,6 +110,7 @@ describe('A13 before a question', () => {
     renderApp({ path: '/ask' })
     expect(await screen.findByText(ASK.noPostsTitle)).toBeInTheDocument()
     expect(within(screen.getByRole('main')).getByRole('link', { name: ASK.write })).toHaveAttribute('href', '/posts/new')
+    expect(screen.queryByRole('textbox', { name: ASK.box })).toBeNull()
   })
 
   it('L-03 tells what helps when the AI is off or not installed yet', async () => {
@@ -152,6 +185,7 @@ describe('A13 before a question', () => {
     api()
     renderApp({ path: '/ask' })
     const input = await box()
+    expect(input).not.toHaveAccessibleDescription()
     await userEvent.click(input)
     await userEvent.paste('가'.repeat(199))
     expect(input).not.toHaveAccessibleDescription()
@@ -174,7 +208,7 @@ describe('A13 before a question', () => {
 })
 
 describe('A13 an answer', () => {
-  it('L-04 shows the posts that were found at once, lets the answer grow, and ends with its sources', async () => {
+  it('L-04 says what happens, lets the answer grow, and ends with its sources', async () => {
     const views = [
       answer({ state: 'READING', result: null, text: '', seconds: null, sources: answer().sources.map((s) => ({ ...s, cited: false })) }),
       answer({ state: 'WRITING', result: null, text: '도서관은 저녁', seconds: null, sources: answer().sources.map((s) => ({ ...s, cited: false })) }),
@@ -197,10 +231,9 @@ describe('A13 an answer', () => {
       act(() => answerNow?.())
     }
     renderApp({ path: ask(Q) })
-    const found = await screen.findByRole('region', { name: ASK.foundTitle })
-    expect(within(found).getAllByRole('link').map((a) => a.textContent)).toEqual(['마을 도서관 안내', '집안일 나누기 › 용돈'])
-    expect(spokenNow()).toContain(ASK.waits.WAITING)
+    await waitFor(() => expect(spokenNow()).toContain(ASK.waits.WAITING))
     expect(fake.last('POST /ask')?.body).toEqual({ question: Q })
+    expect(screen.getByRole('heading', { name: /도서관은 몇 시에 닫아\?$/ })).toBeInTheDocument()
 
     await next()
     await waitFor(() => expect(spokenNow()).toContain(ASK.waits.READING))
@@ -208,40 +241,32 @@ describe('A13 an answer', () => {
     // It grows on the screen; a screen reader is not told every letter of it.
     expect(await screen.findByText('도서관은 저녁')).toBeInTheDocument()
     expect(spokenNow()).toContain(ASK.waits.WRITING)
-    expect(screen.getByRole('region', { name: ASK.answerTitle })).toHaveAttribute('aria-busy', 'true')
+    expect(answers()[0]).toHaveAttribute('aria-busy', 'true')
     await next()
     await waitFor(() => expect(spokenNow()).toContain(ASK.finished('도서관은 저녁 8시에 닫습니다.')))
-    expect(screen.getByText(ASK.care)).toBeInTheDocument()
+    expect(answers()[0]).toHaveAttribute('aria-busy', 'false')
 
-    const from = screen.getByRole('region', { name: ASK.sourcesTitle })
-    expect(within(from).getByRole('link', { name: ASK.openPostNamed('마을 도서관 안내') })).toHaveAttribute('href', `/posts/${POST}`)
+    // The posts are named; what stands in them is opened by a press on the name, or on the number in the text.
+    expect(screen.queryByRole('link', { name: ASK.openPostNamed('마을 도서관 안내') })).toBeNull()
+    expect(screen.queryByRole('button', { name: /집안일 나누기/ })).toBeNull()
+    await userEvent.click(chip(/마을 도서관 안내/))
+    const card = screen.getByRole('group', { name: ASK.source(1, '마을 도서관 안내') })
+    expect(chip(/마을 도서관 안내/)).toHaveAttribute('aria-expanded', 'true')
+    expect(within(card).getByRole('link', { name: ASK.openPostNamed('마을 도서관 안내') })).toHaveAttribute('href', `/posts/${POST}`)
     // The sentence it comes from is marked, the others are not.
-    expect([...from.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['도서관은 아침 9시에 열고 저녁 8시에 닫습니다.'])
-    expect(within(from).getByText(ASK.others(1))).toBeInTheDocument()
-    // What is a heading in the post looks like one. The number is read out with the title.
-    expect([...from.querySelectorAll('.is-heading')].map((p) => p.textContent)).toEqual(['책 빌리기'])
-    expect(within(from).getByRole('heading', { name: '1번 마을 도서관 안내' })).toBeInTheDocument()
-
+    expect([...card.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['도서관은 아침 9시에 열고 저녁 8시에 닫습니다.'])
+    // What is a heading in the post looks like one.
+    expect([...card.querySelectorAll('.is-heading')].map((p) => p.textContent)).toEqual(['책 빌리기'])
+    await userEvent.click(chip(/마을 도서관 안내/))
+    expect(card).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: ASK.goSource(1) }))
-    expect(from.querySelector('.is-picked')).toHaveFocus()
+    expect(screen.getByRole('group', { name: ASK.source(1, '마을 도서관 안내') })).toHaveFocus()
+    await userEvent.click(chip(ASK.others(1)))
+    expect(chip(/집안일 나누기 › 용돈/)).toBeInTheDocument()
     // Finished is finished: nobody asks for it any more.
     const times = fake.count(`GET /ask/answers/${id(1)}`)
     await new Promise((resolve) => setTimeout(resolve, 900))
     expect(fake.count(`GET /ask/answers/${id(1)}`)).toBe(times)
-  })
-
-  it('a question that is too long for the box stands above its answer, by its length and the width of the page', async () => {
-    api({ 'POST /ask': ({ body }) => ({ status: 202, body: answer({ question: (body as { question: string }).question }) }) })
-    const { router } = renderApp({ path: '/ask' })
-    // The widths belong to these numbers in a13.css; both were measured in a browser.
-    for (const [letters, name] of [[9, null], [10, 'is-over-9'], [13, 'is-over-12'], [19, 'is-over-18'], [47, 'is-over-46']] as const) {
-      const question = '가'.repeat(letters - 1) + '?'
-      await act(() => router.navigate(ask(question)))
-      await seeAnswer('도서관은 저녁 8시에 닫습니다.')
-      const whole = document.querySelector('.a13-question')
-      if (name) expect(whole).toHaveTextContent(question)
-      expect(whole?.classList.item(1) ?? null).toBe(name)
-    }
   })
 
   it('points at figures that no source has', async () => {
@@ -258,7 +283,7 @@ describe('A13 an answer', () => {
       [`GET /ask/answers/${id(1)}`]: () => ((lost += 1) === 1 ? { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) } : { body: answer() }),
     })
     renderApp({ path: ask(Q) })
-    expect(await screen.findByText(ASK.care, {}, { timeout: 4_000 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: ASK.how }, { timeout: 4_000 })).toBeInTheDocument()
     expect(fake.count('POST /ask')).toBe(1)
   })
 
@@ -266,10 +291,9 @@ describe('A13 an answer', () => {
     const parts = [source(1), source(2, { section: '책 빌리기' }), source(3, { post_id: id(9), title: '집안일 나누기' })]
     api({ 'POST /ask': { status: 202, body: answer({ text: '저녁 8시에 닫습니다.', sources: parts }) } })
     renderApp({ path: ask(Q) })
-    const from = await screen.findByRole('region', { name: ASK.readTitle })
-    expect(from.querySelector('details')).toBeNull()
-    // The second part of the same post says that it is one.
-    expect(within(from).getAllByRole('listitem').map((li) => li.querySelector('h3 + .hint')?.textContent)).toEqual([undefined, `${ASK.samePost} › 책 빌리기`, undefined])
+    expect(await screen.findByText(ASK.readTitle)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { expanded: false }).filter((b) => b.classList.contains('a13-chip'))).toHaveLength(3)
+    expect(chip(/마을 도서관 안내 › 책 빌리기/)).toBeInTheDocument()
   })
 
   it('brackets that belong to the text stay in it and are no sources', async () => {
@@ -289,11 +313,13 @@ describe('A13 an answer', () => {
   it('L-04 says that nothing was found instead of making something up', async () => {
     api({ 'POST /ask': { status: 202, body: answer({ result: 'NOT_IN_POSTS', text: '', missing_words: ['주차장은'], sources: [source(1), source(2)] }) } })
     renderApp({ path: ask('도서관 주차장은 어디야?') })
-    expect(await screen.findByRole('heading', { name: ASK.notFoundTitle })).toBeInTheDocument()
+    await seeAnswer(ASK.notFoundTitle)
     expect(screen.getByText(ASK.missing(['주차장은']))).toBeInTheDocument()
     expect(within(screen.getByRole('main')).getByRole('link', { name: ASK.search })).toHaveAttribute('href', '/posts')
-    const closest = screen.getByText(ASK.closest(2)).closest('details')
-    expect(closest).not.toHaveAttribute('open')
+    expect(screen.queryByRole('button', { name: /마을 도서관 안내/ })).toBeNull()
+    await userEvent.click(chip(ASK.closest(2)))
+    expect(screen.getByText(ASK.closestTitle)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /마을 도서관 안내/ })).toHaveLength(2)
   })
 
   it.each([
@@ -307,15 +333,18 @@ describe('A13 an answer', () => {
       'POST /ask/ready': { body: { ...ready, ai } },
     })
     renderApp({ path: ask(Q) })
-    expect(await screen.findByRole('heading', { name: ASK.quoteTitle })).toBeInTheDocument()
+    expect(await screen.findByText(ASK.quoteTitle)).toBeInTheDocument()
     expect(screen.getByText(ASK.troubles[trouble])).toBeInTheDocument()
     expect(await screen.findByText(help)).toBeInTheDocument()
+    await userEvent.click(chip(/마을 도서관 안내/))
     expect(document.querySelectorAll('mark')).toHaveLength(1)
-    expect(screen.queryByText(ASK.care)).toBeNull() // the AI has written nothing
     fake.set('POST /ask', { status: 202, body: answer({ id: id(2) }) })
     await userEvent.click(screen.getByRole('button', { name: ASK.again }))
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
-    expect(fake.count('POST /ask')).toBe(2)
+    await seeAnswer('도서관은 저녁 8시에 닫습니다.1')
+    // It took the place of the other one.
+    expect(answers()).toHaveLength(1)
+    expect(screen.queryByText(ASK.troubles[trouble])).toBeNull()
+    expect(fake.last('POST /ask')?.body).toEqual({ question: Q, conversation_id: TALK, instead_of: id(1) })
   })
 
   it('L-03 says what is next, and when the AI is there again, after a sentence was quoted', async () => {
@@ -373,119 +402,214 @@ describe('A13 an answer', () => {
       [`GET /ask/answers/${id(1)}`]: { status: 404, body: errorBody('A13_ANSWER_GONE', 'x') },
     })
     renderApp({ path: ask(Q) })
-    expect(await screen.findByText('이 답은 더 이상 없습니다. 다시 물어봐 주세요.')).toBeInTheDocument()
+    await waitFor(() => expect(answers()[0]).toHaveTextContent(ASK.lost))
     fake.set('POST /ask', { status: 202, body: answer({ id: id(2) }) })
     await userEvent.click(screen.getByRole('button', { name: ASK.again }))
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
+    expect(await finished()).toBeInTheDocument()
+    expect(screen.queryByText(ASK.lost)).toBeNull()
   })
 })
 
-describe('A13 several questions', () => {
-  beforeEach(() => {
-    // Every question gets a number of its own; the first one never ends.
+describe('A13 a conversation', () => {
+  /** Every question gets a number of its own; the first `open` of them never end. */
+  const many = (open = 0, extra: Record<string, Handler> = {}) => {
     let n = 0
-    fake = api({
+    return api({
       'POST /ask': ({ body }) => {
         n += 1
         const { question } = body as { question: string }
-        return { status: 202, body: answer({ id: id(n), question, text: `${question} 답 ${n}[1]`, ...(n === 1 ? { state: 'READING', result: null, text: '' } : {}) }) }
+        const unfinished = n <= open ? ({ state: 'READING', result: null, text: '' } as const) : {}
+        return { status: 202, body: answer({ id: id(n), question, text: `${question} 답 ${n}[1]`, ...unfinished }) }
       },
-      [`GET /ask/answers/${id(1)}`]: { body: answer({ state: 'READING', result: null, text: '' }) },
+      ...Object.fromEntries([1, 2].map((k) => [`GET /ask/answers/${id(k)}`, { body: answer({ id: id(k), state: 'READING', result: null, text: '' }) }])),
+      ...extra,
     })
-  })
-  let fake: ReturnType<typeof installFakeApi>
+  }
 
-  it('the answer that nobody waits for any more is given up, and asked anew when somebody goes back to it', async () => {
-    const { router } = renderApp({ path: ask('첫째 질문?') })
-    await screen.findByRole('region', { name: ASK.foundTitle })
-    const input = await box()
-    expect(input).toHaveValue('첫째 질문?')
-    await userEvent.clear(input)
-    await userEvent.type(input, '둘째 질문?{Enter}')
-    await seeAnswer('둘째 질문? 답 2')
-    expect(fake.last('POST /ask')?.body).toEqual({ question: '둘째 질문?', instead_of: id(1) })
-
-    await act(() => router.navigate(-1))
-    await seeAnswer('첫째 질문? 답 3')
-    expect(await box()).toHaveValue('첫째 질문?')
-    expect(fake.last('POST /ask')?.body).toEqual({ question: '첫째 질문?' })
-
-    // A finished answer is still there after the way back and forth.
-    await act(() => router.navigate(1))
-    await seeAnswer('둘째 질문? 답 2')
-    expect(fake.count('POST /ask')).toBe(3)
-  })
-
-  it('the same question asked by hand once more is answered from the posts as they are now', async () => {
+  it('L-09 begins with a question, goes on in the same place, and shows how a short one was understood', async () => {
+    const fake = many()
     const { router } = renderApp({ path: '/ask' })
-    const askIt = async () => {
-      const input = await box()
-      await userEvent.clear(input)
-      await userEvent.type(input, '같은 질문?{Enter}')
-    }
-    await askIt()
-    await screen.findByRole('region', { name: ASK.foundTitle })
-    // Not while the answer is on its way: it would only take longer.
-    await askIt()
-    await userEvent.click(screen.getByRole('button', { name: '물어보기' }))
-    expect(fake.count('POST /ask')).toBe(1)
-    fake.set(`GET /ask/answers/${id(1)}`, { body: answer({ text: '같은 질문? 답 1[1]' }) })
-    for (const n of [1, 2, 3]) {
-      if (n > 1) await askIt()
-      await seeAnswer(`같은 질문? 답 ${n}`)
-      // The post somebody went to was that of the answer before: number 1 of this one may be another.
-      expect(document.querySelector('.is-picked')).toBeNull()
-      await userEvent.click(screen.getByRole('button', { name: ASK.goSource(1) }))
-    }
-    expect(fake.calls.filter((c) => c.path === '/ask').map((c) => c.body)).toEqual(Array(3).fill({ question: '같은 질문?' }))
-    // One step back leaves the question: asking it again added no pages.
+    await userEvent.type(await box(), `${Q}{Enter}`)
+    await seeAnswer(`${Q} 답 1`)
+    expect(address(router)).toBe(THERE)
+    expect(fake.last('POST /ask')?.body).toEqual({ question: Q })
+    expect(await box()).toHaveValue('')
+
+    fake.set('POST /ask', { status: 202, body: answer({ id: id(2), question: '그럼 주말에는?', understood_as: '도서관은 주말에 몇 시에 닫아?', text: '주말에는 5시입니다.[1]' }) })
+    await userEvent.type(await box(), '그럼 주말에는?{Enter}')
+    await seeAnswer('주말에는 5시입니다.')
+    expect(fake.last('POST /ask')?.body).toEqual({ question: '그럼 주말에는?', conversation_id: TALK })
+    expect(answers()).toHaveLength(2)
+    expect(screen.getByText(ASK.understood('도서관은 주말에 몇 시에 닫아?'))).toBeInTheDocument()
+    // The picture is about what was meant, and knows which answer it leads back to.
+    const hows = screen.getAllByRole('link', { name: ASK.how }).map((a) => decodeURIComponent(a.getAttribute('href') ?? ''))
+    expect(hows).toEqual([`/ask/how/search?q=${Q}&a=${id(1)}`, `/ask/how/search?q=도서관은 주말에 몇 시에 닫아?&a=${id(2)}`])
+    // One step back leaves the conversation, whatever has been asked in it.
     await act(() => router.navigate(-1))
     expect(await screen.findByText(ASK.lead(8))).toBeInTheDocument()
   })
 
-  it('an answer that cannot be read any more, or that was left alone, is asked anew', async () => {
-    const { router } = renderApp({ path: ask('첫째 질문?') })
-    await screen.findByRole('region', { name: ASK.foundTitle })
-    // Left for another page while it is written, and asked again there: nobody has looked on since.
-    await act(() => router.navigate('/ask'))
-    await userEvent.type(await box(), '첫째 질문?{Enter}')
-    await seeAnswer('첫째 질문? 답 2')
-    expect(fake.last('POST /ask')?.body).toEqual({ question: '첫째 질문?', instead_of: id(1) })
-    fake.set('POST /ask', { status: 202, body: answer({ id: id(5), state: 'READING', result: null, text: '' }) })
-    fake.set(`GET /ask/answers/${id(5)}`, { status: 404, body: errorBody('A13_ANSWER_GONE', 'x') })
-    await userEvent.type(await box(), '{Enter}')
-    expect(await screen.findByText('이 답은 더 이상 없습니다. 다시 물어봐 주세요.')).toBeInTheDocument()
-    fake.set('POST /ask', { status: 202, body: answer({ id: id(6) }) })
-    await userEvent.type(await box(), '{Enter}')
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
+  it('L-10 opens one that is kept, also when nothing can be asked, and asks nothing by itself', async () => {
+    const off = { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) }
+    const turns = [turn(), turn({ id: id(2), question: '둘째?', text: '둘째 답입니다.' })]
+    const fake = api({ [TALK_KEY]: () => ({ body: talk([...turns]) }), 'POST /ask/ready': off, 'POST /ask': off })
+    renderApp({ path: THERE })
+    await seeAnswer('둘째 답입니다.')
+    expect(answers()).toHaveLength(2)
+    expect(spokenNow().join('')).toBe('') // nothing has happened
+    expect(fake.count('POST /ask')).toBe(0)
+    expect(fake.calls.filter((c) => c.path.startsWith('/ask/answers/'))).toEqual([])
+    // A question that could not be sent stays there, and is sent again by hand.
+    await userEvent.type(await box(), '셋째?{Enter}')
+    expect(await screen.findByText('지금은 물어볼 수 없습니다. 글쓰기와 저장, 발행은 그대로 됩니다.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /셋째\?$/ })).toBeInTheDocument()
+    const third = turn({ id: id(3), question: '셋째?', text: '셋째 답입니다.' })
+    fake.set('POST /ask', () => {
+      turns.push(third)
+      return { status: 202, body: third.answer }
+    })
+    await userEvent.click(screen.getByRole('button', { name: ASK.again }))
+    await seeAnswer('셋째 답입니다.')
+    expect(answers()).toHaveLength(3)
   })
 
-  it('an example, the sidebar and the post list ask anew, too', async () => {
-    fake.set(SIDEBAR_RECENT_KEY, { body: { items: [{ id: POST, title: '여행', trashed: false }], next_cursor: null } })
-    fake.set('GET /posts', { body: { items: [], next_cursor: null } })
-    fake.set('GET /categories', { body: { items: [], next_cursor: null } })
-    fake.set('GET /tags', { body: { items: [], next_cursor: null } })
-    const { router } = renderApp({ path: ask('첫째 질문?') })
-    await waitFor(() => expect(fake.count('POST /ask')).toBe(1))
-    for (const n of [2, 3]) {
-      await act(() => router.navigate('/ask'))
-      await userEvent.click(await screen.findByRole('link', { name: ASK.examples[0]('여행') }))
-      await seeAnswer(`답 ${n}`)
-    }
-    const field = screen.getByRole('searchbox', { name: '글 검색' })
-    await userEvent.type(field, '떡볶이')
-    for (const n of [4, 5]) {
-      await userEvent.click(field)
-      await userEvent.click(within(field.closest('form') as HTMLElement).getByRole('button', { name: ASK.title }))
-      await seeAnswer(`떡볶이 답 ${n}`)
-    }
-    await act(() => router.navigate(`/posts?q=${encodeURIComponent('떡볶이')}`))
-    await userEvent.click(await screen.findByRole('link', { name: `${ASK.title}: ‘떡볶이’` }))
-    await seeAnswer('떡볶이 답 6')
+  it('L-10 an answer that was still being written when the page was left', async () => {
+    const left: AskTurn = { ...turn(), answer: null }
+    const fake = api({ [TALK_KEY]: { body: talk([left]) }, [`GET /ask/answers/${id(1)}`]: { body: answer() } })
+    const { unmount } = renderApp({ path: THERE })
+    await seeAnswer('도서관은 저녁 8시에 닫습니다.')
+    unmount()
+    // Too late: it was not read in time.
+    fake.set(`GET /ask/answers/${id(1)}`, { status: 404, body: errorBody('A13_ANSWER_GONE', 'x') })
+    renderApp({ path: THERE })
+    await waitFor(() => expect(answers()[0]).toHaveTextContent(ASK.lost))
+    expect(spokenNow()).toContain(ASK.lost)
+    expect(await box()).toBeEnabled()
   })
 
-  it('a second Enter while the question is being sent does not ask twice', async () => {
+  it('L-11 says why there is no answer to a question about a post that was deleted for good', async () => {
+    const fake = api({ [TALK_KEY]: { body: talk([{ ...turn(), answer: null, forgotten: true }]) } })
+    renderApp({ path: THERE })
+    expect(await screen.findByText(ASK.forgotten)).toBeInTheDocument()
+    expect(fake.calls.filter((c) => c.path.startsWith('/ask/answers/'))).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: ASK.again }))
+    await waitFor(() => expect(fake.last('POST /ask')?.body).toEqual({ question: Q, conversation_id: TALK, instead_of: id(1) }))
+  })
+
+  it('L-09 a new question does not take the answer away that is still being written', async () => {
+    const fake = many(1)
+    renderApp({ path: ask('첫째 질문?') })
+    await waitFor(() => expect(spokenNow()).toContain(ASK.waits.READING))
+    await userEvent.type(await box(), '둘째 질문?{Enter}')
+    await seeAnswer('둘째 질문? 답 2')
+    expect(fake.last('POST /ask')?.body).toEqual({ question: '둘째 질문?', conversation_id: TALK })
+    fake.set(`GET /ask/answers/${id(1)}`, { body: answer({ question: '첫째 질문?', text: '첫째 답입니다.' }) })
+    await waitFor(() => expect(answers()[0]).toHaveTextContent('첫째 답입니다.'), { timeout: 3_000 })
+    expect(answers()).toHaveLength(2)
+  })
+
+  const asked = () => screen.getAllByRole('heading', { level: 2 }).filter((h) => h.classList.contains('a13-question')).map((h) => h.lastChild?.textContent)
+
+  it('L-09 an older question that is asked once more stays where it was', async () => {
+    const lost: AskTurn = { ...turn({ id: id(2), question: '그럼 주말에는?' }), answer: null, forgotten: true }
+    let turns = [turn(), lost, turn({ id: id(3), question: '셋째?', text: '셋째 답입니다.' })]
     let send: (() => void) | undefined
+    const fake = api({ [TALK_KEY]: () => ({ body: talk(turns) }) })
+    fake.set('POST /ask', async () => {
+      await new Promise<void>((resolve) => (send = resolve))
+      const now = answer({ id: id(4), question: '그럼 주말에는?', text: '주말에는 5시입니다.' })
+      turns = [turns[0], { ...lost, id: id(4), answer: now, forgotten: false }, turns[2]]
+      return { status: 202, body: now }
+    })
+    renderApp({ path: THERE })
+    await userEvent.click(await screen.findByRole('button', { name: ASK.again }))
+    await waitFor(() => expect(send).toBeDefined())
+    expect(asked()).toEqual([Q, '그럼 주말에는?', '셋째?'])
+    expect(answers()[1]).toHaveAttribute('aria-busy', 'true')
+    act(() => send?.())
+    await waitFor(() => expect(answers()[1]).toHaveTextContent('주말에는 5시입니다.'))
+    expect(asked()).toEqual([Q, '그럼 주말에는?', '셋째?'])
+    expect(fake.last('POST /ask')?.body).toEqual({ question: '그럼 주말에는?', conversation_id: TALK, instead_of: id(2) })
+  })
+
+  it('L-10 an answer stays on the page when no new one can be had', async () => {
+    const quoted = turn({ result: 'QUOTED', trouble: 'AI_OFF', text: '도서관은 저녁 8시에 닫습니다.' })
+    api({ [TALK_KEY]: { body: talk([quoted]) }, 'POST /ask': { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) } })
+    renderApp({ path: THERE })
+    await userEvent.click(await screen.findByRole('button', { name: ASK.again }))
+    expect(await screen.findByText('지금은 물어볼 수 없습니다. 글쓰기와 저장, 발행은 그대로 됩니다.')).toBeInTheDocument()
+    expect(answers()).toHaveLength(1)
+    expect(answers()[0]).toHaveTextContent('도서관은 저녁 8시에 닫습니다.')
+  })
+
+  it('L-10 what was asked in another window comes in with the next question', async () => {
+    let turns = [turn()]
+    const fake = api({ [TALK_KEY]: () => ({ body: talk(turns) }) })
+    renderApp({ path: THERE })
+    await finished()
+    fake.set('POST /ask', () => {
+      const mine = turn({ id: id(3), question: '셋째?' })
+      turns = [turns[0], turn({ id: id(2), question: '둘째?' }), mine]
+      return { status: 202, body: mine.answer }
+    })
+    await userEvent.type(await box(), '셋째?{Enter}')
+    await waitFor(() => expect(asked()).toEqual([Q, '둘째?', '셋째?']))
+  })
+
+  it('L-10 a question that could not be sent waits in its own conversation', async () => {
+    const OTHER = '7a1b0c2d-1111-4111-8111-0000000000c2'
+    let refuse: (() => void) | undefined
+    const other = turn({ id: id(5), conversation_id: OTHER, question: '다른 이야기?' })
+    let turns = [other]
+    const fake = api({ [TALK_KEY]: { body: talk([turn()]) }, [`GET /ask/conversations/${OTHER}`]: () => ({ body: talk(turns, { id: OTHER }) }) })
+    fake.set('POST /ask', async ({ body }) => {
+      if ((body as { conversation_id: string }).conversation_id === TALK) {
+        await new Promise<void>((resolve) => (refuse = resolve))
+        return { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) }
+      }
+      const mine = turn({ id: id(6), conversation_id: OTHER, question: '그쪽 질문?' })
+      turns = [other, mine]
+      return { status: 202, body: mine.answer }
+    })
+    const { router } = renderApp({ path: THERE })
+    await userEvent.type(await box(), '늦은 질문?{Enter}')
+    await waitFor(() => expect(refuse).toBeDefined())
+    await act(() => router.navigate(`/ask?c=${OTHER}`))
+    await waitFor(() => expect(asked()).toEqual(['다른 이야기?']))
+    await userEvent.type(await box(), '그쪽 질문?{Enter}')
+    await waitFor(() => expect(asked()).toEqual(['다른 이야기?', '그쪽 질문?']))
+    act(() => refuse?.())
+    await act(() => router.navigate(THERE))
+    await waitFor(() => expect(asked()).toEqual([Q, '늦은 질문?']))
+    expect(await screen.findByRole('button', { name: ASK.again })).toBeInTheDocument()
+  })
+
+  it('L-10 a question for one that was deleted in another window', async () => {
+    const fake = api({ [TALK_KEY]: { body: talk([turn()]) }, 'POST /ask': { status: 404, body: errorBody('NOT_FOUND', 'x') } })
+    renderApp({ path: THERE })
+    await userEvent.type(await box(), '그럼?{Enter}')
+    expect(await screen.findByText(ASK.talkGone)).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getAllByRole('link', { name: ASK.newTalk }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: ASK.again })).toBeNull()
+    expect(fake.count('POST /ask')).toBe(1)
+  })
+
+  it('L-10 an answer that nobody looks at any more is still read to its end, because it is kept only then', async () => {
+    const fake = many(1)
+    const { router } = renderApp({ path: ask('첫째 질문?') })
+    await waitFor(() => expect(spokenNow()).toContain(ASK.waits.READING))
+    await act(() => router.navigate('/ask'))
+    await screen.findByText(ASK.lead(8))
+    let read = 0
+    fake.set(`GET /ask/answers/${id(1)}`, () => ((read += 1), { body: answer() }))
+    await waitFor(() => expect(read).toBe(1), { timeout: 4_000 })
+    await new Promise((resolve) => setTimeout(resolve, 2_200))
+    expect(read).toBe(1)
+  })
+
+  it('what is typed while a question is being sent is not sent, and not lost', async () => {
+    let send: (() => void) | undefined
+    const fake = many()
     fake.set('POST /ask', async () => {
       await new Promise<void>((resolve) => (send = resolve))
       return { status: 202, body: answer() }
@@ -493,14 +617,29 @@ describe('A13 several questions', () => {
     renderApp({ path: '/ask' })
     await userEvent.type(await box(), `${Q}{Enter}`)
     await waitFor(() => expect(send).toBeDefined())
-    await userEvent.type(await box(), '{Enter}{Enter}')
+    expect(spokenNow()).toContain(ASK.asking)
+    await userEvent.type(await box(), '다음 질문{Enter}{Enter}')
     act(() => send?.())
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
+    expect(await finished()).toBeInTheDocument()
     expect(fake.count('POST /ask')).toBe(1)
+    expect(await box()).toHaveValue('다음 질문')
+  })
+
+  it('Shift Enter begins a new line, and the Enter that ends a syllable sends nothing', async () => {
+    const fake = many()
+    renderApp({ path: '/ask' })
+    const input = await box()
+    await userEvent.type(input, '첫 줄{Shift>}{Enter}{/Shift}둘째 줄')
+    expect(input).toHaveValue('첫 줄\n둘째 줄')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(input).toHaveValue('첫 줄\n둘째 줄')
+    expect(fake.count('POST /ask')).toBe(0)
   })
 
   it('waits for the posts that are just being read instead of having them read twice', async () => {
     let done: (() => void) | undefined
+    const fake = many()
     fake.set('POST /ask/ready', async () => {
       await new Promise<void>((resolve) => (done = resolve))
       return { body: ready }
@@ -514,34 +653,136 @@ describe('A13 several questions', () => {
     expect(fake.count('POST /ask/ready')).toBe(1)
   })
 
-  it('what was opened under one answer is closed under the next', async () => {
-    const { router } = renderApp({ path: ask('첫째 질문?') })
-    await screen.findByRole('region', { name: ASK.foundTitle })
-    await act(() => router.navigate(ask('둘째 질문?')))
-    const open = async () => (await screen.findByText(ASK.others(1))).closest('details') as HTMLDetailsElement
-    await act(() => router.navigate(ask('셋째 질문?')))
-    ;(await open()).open = true
-    await act(() => router.navigate(-1))
-    await seeAnswer('둘째 질문?')
-    expect((await open()).open).toBe(false)
+  it('a long one shows its last questions, and earlier ones by hand', async () => {
+    const fake = api({
+      [TALK_KEY]: ({ url }) => ({
+        body: url.includes(`before=${id(2)}`) ? talk([turn({ question: '첫째?' })]) : talk([turn({ id: id(2), question: '둘째?' })], { has_earlier: true }),
+      }),
+    })
+    renderApp({ path: THERE })
+    await userEvent.click(await screen.findByRole('button', { name: ASK.earlier }))
+    await waitFor(() => expect(answers()).toHaveLength(2))
+    expect(screen.getAllByRole('heading', { level: 2 }).filter((h) => h.classList.contains('a13-question')).map((h) => h.lastChild?.textContent)).toEqual(['첫째?', '둘째?'])
+    expect(screen.queryByRole('button', { name: ASK.earlier })).toBeNull()
+    expect(fake.count(TALK_KEY)).toBe(2)
+  })
+
+  it('one that is gone, and an address that is none', async () => {
+    const fake = api({ [TALK_KEY]: { status: 404, body: errorBody('NOT_FOUND', 'x') } })
+    const { router } = renderApp({ path: THERE })
+    expect(await screen.findByText(ASK.talkGone)).toBeInTheDocument()
+    await act(() => router.navigate('/ask?c=../../posts'))
+    expect(await screen.findByText(ASK.lead(8))).toBeInTheDocument()
+    expect(fake.calls.filter((c) => c.url.includes('..'))).toEqual([])
+  })
+
+  it('an example, the sidebar and the post list begin a new one every time', async () => {
+    const lists = Object.fromEntries(['posts', 'categories', 'tags'].map((name) => [`GET /${name}`, { body: { items: [], next_cursor: null } }]))
+    const fake = many(0, { ...lists, [SIDEBAR_RECENT_KEY]: { body: { items: [{ id: POST, title: '여행', trashed: false }], next_cursor: null } } })
+    const { router } = renderApp({ path: '/ask' })
+    for (const n of [1, 2]) {
+      await act(() => router.navigate('/ask'))
+      await userEvent.click(await screen.findByRole('link', { name: ASK.examples[0]('여행') }))
+      await seeAnswer(`답 ${n}`)
+    }
+    const field = screen.getByRole('searchbox', { name: '글 검색' })
+    await userEvent.type(field, '떡볶이')
+    for (const n of [3, 4]) {
+      await userEvent.click(field)
+      await userEvent.click(within(field.closest('form') as HTMLElement).getByRole('button', { name: ASK.title }))
+      await seeAnswer(`떡볶이 답 ${n}`)
+    }
+    await act(() => router.navigate(`/posts?q=${encodeURIComponent('떡볶이')}`))
+    await userEvent.click(await screen.findByRole('link', { name: `${ASK.title}: ‘떡볶이’` }))
+    await seeAnswer('떡볶이 답 5')
+    expect(fake.calls.filter((c) => c.path === '/ask').every((c) => !('conversation_id' in (c.body as object)))).toBe(true)
   })
 
   it('nothing of the questions is left for the next user of this tab', async () => {
-    fake.set('POST /auth/logout', { status: 204 })
+    const fake = many(1, { 'POST /auth/logout': { status: 204 } })
     const { queryClient } = renderApp({ path: ask('첫째 질문?') })
-    await screen.findByRole('region', { name: ASK.foundTitle })
+    await waitFor(() => expect(spokenNow()).toContain(ASK.waits.READING))
     const kept = () => queryClient.getQueryCache().findAll({ queryKey: ['a13'] })
     expect(kept()).not.toHaveLength(0)
     await userEvent.click(screen.getByRole('button', { name: '로그아웃' }))
     await waitFor(() => expect(kept()).toHaveLength(0))
+    const looked = fake.count(`GET /ask/answers/${id(1)}`)
+    await new Promise((resolve) => setTimeout(resolve, 2_300))
+    expect(kept()).toHaveLength(0)
+    expect(fake.count(`GET /ask/answers/${id(1)}`)).toBe(looked)
   })
 
   it('a question from the address is cut to what the server accepts', async () => {
+    const fake = many()
     renderApp({ path: ask('😀'.repeat(150) + ' ' + '가'.repeat(150)) })
     await waitFor(() => expect(fake.count('POST /ask')).toBe(1))
     const { question } = fake.last('POST /ask')!.body as { question: string }
     expect([...question]).toHaveLength(200)
     expect(question.endsWith('가')).toBe(true)
+  })
+})
+
+describe('A13 the list of the conversations', () => {
+  const OTHER = '7a1b0c2d-1111-4111-8111-0000000000c2'
+  const items = [
+    { id: TALK, title: Q, updated_at: '2025-12-28T01:00:00Z' },
+    { id: OTHER, title: '떡볶이는 몇 분 끓여?', updated_at: '2025-12-27T01:00:00Z' },
+  ]
+  const list = () => screen.findByRole('complementary', { name: ASK.talks })
+
+  it('L-10 leads to each of them, and to more', async () => {
+    const fake = api({
+      'GET /ask/conversations': ({ url }) => ({ body: url.includes('cursor=next') ? { items: [items[1]], next_cursor: null } : { items: [items[0]], next_cursor: 'next' } }),
+      [TALK_KEY]: { body: talk([turn()]) },
+    })
+    renderApp({ path: '/ask' })
+    const link = await within(await list()).findByRole('link', { name: new RegExp(Q.replace('?', '\\?')) })
+    expect(link).toHaveAttribute('href', THERE)
+    await userEvent.click(await screen.findByRole('button', { name: ASK.moreTalks }))
+    expect(await within(await list()).findByText(items[1].title)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: ASK.moreTalks })).toBeNull()
+    expect(fake.count('GET /ask/conversations')).toBe(2)
+    await userEvent.click(link)
+    await seeAnswer('도서관은 저녁 8시에 닫습니다.')
+    expect(within(await list()).getByRole('link', { current: 'page' })).toHaveTextContent(Q)
+    expect(within(await list()).getByRole('link', { name: ASK.newTalk })).toHaveAttribute('href', '/ask')
+  })
+
+  it('L-10 one is deleted after a question, and the page of the deleted one is left', async () => {
+    let there = items
+    const fake = api({ 'GET /ask/conversations': () => ({ body: { items: there, next_cursor: null } }), [TALK_KEY]: { body: talk([turn()]) } })
+    const { router } = renderApp({ path: THERE })
+    const bin = async (title: string) => userEvent.click(await screen.findByRole('button', { name: ASK.deleteTalk(title) }))
+    await bin(Q)
+    expect(screen.getByRole('dialog', { name: ASK.deleteTitle })).toHaveTextContent(ASK.deleteText(Q))
+    await userEvent.click(screen.getByRole('button', { name: ASK.deleteNo }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fake.set(`DELETE /ask/conversations/${OTHER}`, { status: 503, body: errorBody('X', '잠시 뒤에 다시 해 주세요.') })
+    await bin(items[1].title)
+    await userEvent.click(screen.getByRole('button', { name: ASK.deleteYes }))
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument()
+    fake.set(`DELETE /ask/conversations/${OTHER}`, () => ((there = [items[0]]), { status: 204 }))
+    await userEvent.click(screen.getByRole('button', { name: ASK.deleteYes }))
+    await waitFor(() => expect(screen.queryByText(items[1].title)).toBeNull())
+    expect(address(router)).toBe(THERE)
+    expect(screen.getByRole('heading', { name: ASK.talks })).toHaveFocus()
+
+    fake.set(`DELETE /ask/conversations/${TALK}`, () => ((there = []), { status: 404, body: errorBody('NOT_FOUND', 'x') })) // in another window
+    await bin(Q)
+    await userEvent.click(screen.getByRole('button', { name: ASK.deleteYes }))
+    expect(await screen.findByText(ASK.noTalks)).toBeInTheDocument()
+    expect(address(router)).toBe('/ask')
+    expect(document.body).not.toHaveFocus()
+  })
+
+  it('says when it cannot be read; asking still works', async () => {
+    const fake = api({ 'GET /ask/conversations': { status: 503, body: errorBody('X', 'x') } })
+    renderApp({ path: '/ask' })
+    const retry = await within(await list()).findByRole('button', { name: '다시 시도' }, { timeout: 4_000 })
+    fake.set('GET /ask/conversations', { body: { items, next_cursor: null } })
+    await userEvent.click(retry)
+    expect(await screen.findByText(items[1].title)).toBeInTheDocument()
   })
 })
 
@@ -562,8 +803,8 @@ describe('A13 the ways there', () => {
     await userEvent.click(input)
     await waitFor(() => expect(fake.count('POST /ask/ready')).toBe(1))
     await userEvent.type(input, `${Q}{Enter}`)
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
-    expect(router.state.location.pathname + router.state.location.search).toBe(ask(Q))
+    expect(await finished()).toBeInTheDocument()
+    expect(address(router)).toBe(THERE)
   })
 
   it('home: an empty box leads to the page that explains it', async () => {
@@ -586,7 +827,7 @@ describe('A13 the ways there', () => {
     await user.pointer({ keys: '[MouseLeft>]', target: button })
     expect(field).toHaveFocus()
     await user.pointer({ keys: '[/MouseLeft]', target: button })
-    await waitFor(() => expect(router.state.location.search).toBe(`?q=${encodeURIComponent('떡볶이')}`))
+    await waitFor(() => expect(address(router)).toBe(THERE))
     expect(router.state.location.pathname).toBe('/ask')
     expect(search).not.toContainElement(document.activeElement as HTMLElement) // it does not lie over the menu any more
     await userEvent.type(field, '{Enter}')

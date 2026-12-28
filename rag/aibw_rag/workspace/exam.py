@@ -4,6 +4,9 @@ It asks 60 questions about the example texts of the lab, in the way the workspac
 the right answers and how often the model admits that the texts do not have one. To be taken
 before another model or another wording of the instructions is used. The marking is rough (it
 compares pairs of letters), so everything that was not marked as right is printed to be read.
+
+``--talks`` gives it questions in the middle of a talk instead ("그럼 몇 시에 닫아?"): were they
+understood, and answered?
 """
 
 from __future__ import annotations
@@ -17,8 +20,9 @@ from typing import Any
 
 from ..adapters.ollama import DEFAULT_BASE_URL, OllamaClient
 from ..core.models import Document, EvalItem, load_eval_items
+from ..pipeline import Session
 from ..stages import parse
-from .answers import MODELS, Writer, _plain
+from .answers import MODELS, Answer, Writer, _plain
 from .library import make_session
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
@@ -51,25 +55,63 @@ def is_right(item: EvalItem, view: dict[str, Any]) -> bool:
     )
 
 
+def _has(text: str, wanted: list[str]) -> bool:
+    """Every one of them; "a|b" is one or the other."""
+    return all(any(word in text for word in one.split("|")) for one in wanted)
+
+
+def talks(writer: Writer, session: Session, titles: dict[str, str]) -> None:
+    rows = [
+        json.loads(line)
+        for line in (EXAMPLES / "eval" / "talks.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    understood = answered = asked = 0
+    for row in rows:
+        answer = writer.ask(session, titles, row["question"], before=[*map(tuple, row["before"])])
+        view = _finished(answer)
+        meant = view["understood_as"] or view["question"]
+        clear = _has(meant, row["understood"]) and not any(word in meant for word in row["not"])
+        wanted = row.get("answer")
+        right = wanted is None or (
+            _has(view["text"], wanted) if wanted else view["result"] == "NOT_IN_POSTS"
+        )
+        understood += clear
+        if "answer" in row:  # the others ask for something that the example texts do not have
+            asked += 1
+            answered += right
+        mark = "  " if clear and right else "? "
+        print(f"{mark}{row['id']} {row['question']} -> {meant}\n     {view['text'] or '-'}")
+    print(f"{understood} of {len(rows)} understood, {answered} of {asked} answered rightly")
+
+
+def _finished(answer: Answer) -> dict[str, Any]:
+    while (view := answer.view())["state"] != "DONE":
+        sleep(0.02)
+    if view["trouble"]:
+        raise SystemExit(f"the model does not answer: {view['trouble']}")
+    return view
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m aibw_rag.workspace.exam", description=__doc__)
     parser.add_argument("--model", default=MODELS[0])
     parser.add_argument("--url", default=DEFAULT_BASE_URL)
     parser.add_argument("--sets", default=",".join(SETS))
+    parser.add_argument("--talks", action="store_true", help="questions in the middle of a talk")
     parser.add_argument("--out", type=Path, help="write every answer to this file")
     given = parser.parse_args()
     documents = list(example_documents())
     session, titles = make_session(documents), {d.doc_id: d.title for d in documents}
+    assert session is not None
     writer = Writer(OllamaClient(given.url, timeout_s=5.0), [given.model])
+    if given.talks:
+        talks(writer, session, titles)
+        return
     counts = {True: [0, 0], False: [0, 0]}  # answerable -> right, all
     seconds, views = [], []
     for name in given.sets.split(","):
         for item in load_eval_items(EXAMPLES / "eval" / f"qa-{name}.jsonl"):
-            answer = writer.ask(session, titles, item.query)
-            while (view := answer.view())["state"] != "DONE":
-                sleep(0.02)
-            if view["trouble"]:
-                raise SystemExit(f"the model does not answer: {view['trouble']}")
+            view = _finished(writer.ask(session, titles, item.query))
             right = is_right(item, view)
             counts[item.answerable][0] += right
             counts[item.answerable][1] += 1

@@ -901,8 +901,9 @@ def test_the_time_begins_with_the_question(ai: FakeAI) -> None:
     writer = Writer(OllamaClient(ai.url, timeout_s=2), limit_s=1.0)
     first = ask(writer, "떡은 물에 몇 분 담가?")
     until(lambda: ai.asked)
-    second = ask(writer, "떡은 물에 몇 분 담가?")
-    second.began -= 1.0  # it was asked a second ago
+    library = filled(*ALL)
+    second = writer.ask(library.session, library.titles, "떡은 물에 몇 분 담가?", "somebody else")
+    second.counted_from -= 1.0  # it was asked a second ago
     go.set()
     assert finished(first)["result"] == "ANSWERED"
     quoted(finished(second), "AI_TOO_SLOW")
@@ -1143,7 +1144,7 @@ def test_the_way_from_a_question_to_its_answer(ai: FakeAI, client: TestClient) -
     assert view["text"] == "10분 담가 둡니다.[1]"
     assert set(view) == {
         "id", "question", "state", "result", "text", "trouble", "sources", "missing_words",
-        "unsupported_numbers", "other_words", "model", "seconds",
+        "unsupported_numbers", "other_words", "model", "seconds", "understood_as",
     }  # fmt: skip
     source = view["sources"][0]
     assert set(source) == {"n", "cited", "post_id", "title", "section", "text", "headings"}
@@ -1236,6 +1237,11 @@ def test_the_two_other_scenes_are_those_of_the_lab(
         ("ask", {"posts": [], "question": "비밀" * 101}),
         ("ask", {"posts": [["../x", "1"]], "question": "비밀?"}),
         ("ask", {"posts": [], "question": "비밀?", "more": 1}),
+        ("ask", {"posts": [], "question": "네?", "before": [{"question": "비밀", "more": 1}]}),
+        (
+            "ask",
+            {"posts": [], "question": "네?", "before": [{"question": "비밀", "answer": ""}] * 6},
+        ),
         ("posts", {"posts": [{"id": "a", "version": "1", "title": "비밀", "blocks": [[7, "a"]]}]}),
     ],
 )

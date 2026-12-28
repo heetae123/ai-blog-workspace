@@ -10,16 +10,19 @@ import { uiLogin } from './support/ui'
  */
 const ANSWER_MS = 90_000 // an AI that was asleep takes its time
 
-type Answer = { id: string; state: string; result: string | null; sources: { post_id: string; text: string }[] }
+type Answer = { id: string; conversation_id: string; state: string; result: string | null; sources: { post_id: string; text: string }[] }
 
-async function ask(api: Api, question: string): Promise<Answer> {
-  const asked = await api.post('/ask', { question })
+async function ask(api: Api, question: string, talk?: string): Promise<Answer> {
+  const asked = await api.post('/ask', { question, ...(talk && { conversation_id: talk }) })
   expect(asked.status(), await asked.text()).toBe(202)
   let answer: Answer = await asked.json()
   await expect
     .poll(
       async () => {
-        answer = await (await api.get(`/ask/answers/${answer.id}`)).json()
+        // Just after the service has come back one of the server's processes may still not ask it (contract 22.8).
+        const read = await api.get(`/ask/answers/${answer.id}`)
+        if (read.status() === 503) return 'NOT_YET'
+        answer = await read.json()
         return answer.state
       },
       { timeout: ANSWER_MS, intervals: [400] },
@@ -31,8 +34,9 @@ async function ask(api: Api, question: string): Promise<Answer> {
 const textsOf = (answer: Answer) => answer.sources.map((source) => source.text).join('\n')
 
 const howLink = (page: Page) => page.getByRole('link', { name: '어떻게 찾았는지 입체로 보기' })
+const answers = (page: Page) => page.getByRole('group', { name: 'AI의 답' })
 
-test('홈에서 물어보고, 답과 근거와 입체 화면을 보고 답으로 돌아온다', async ({ page }, info) => {
+test('홈에서 물어보고, 근거와 입체 화면을 보고, 이어서 묻고, 다시 열고, 지운다', async ({ page }, info) => {
   const me = who(info, 'USER')
   const api = await Api.login(me)
   await apiPost(api, '부엌 정리', '유리병은 부엌 둘째 서랍에 넣습니다.', '행주는 매일 삶습니다.')
@@ -53,11 +57,11 @@ test('홈에서 물어보고, 답과 근거와 입체 화면을 보고 답으로
   await page.goto('/')
   await page.getByRole('textbox', { name: '내 글에 물어볼 질문' }).fill('유리병은 어디에 넣어?')
   await page.getByRole('textbox', { name: '내 글에 물어볼 질문' }).press('Enter')
-  await expect(page).toHaveURL(/\/ask\?q=/)
+  await expect(page).toHaveURL(/\/ask\?c=/, { timeout: 40_000 })
+  const talk = page.url()
   await expect(howLink(page)).toBeVisible({ timeout: ANSWER_MS })
-  const sources = page.getByRole('region', { name: '답을 찾은 글' })
-  await expect(sources).toContainText('부엌 정리')
-  await expect(sources).toContainText('유리병은 부엌 둘째 서랍에 넣습니다.')
+  await page.getByRole('button', { name: /^\d번 부엌 정리/ }).first().click()
+  await expect(page.getByRole('group', { name: /^\d번 부엌 정리/ })).toContainText('유리병은 부엌 둘째 서랍에 넣습니다.')
   await shot('ask-journey-answer')
 
   // The 3D page has a text for every step, also where a browser cannot draw it.
@@ -76,10 +80,36 @@ test('홈에서 물어보고, 답과 근거와 입체 화면을 보고 답으로
     // The last button does not react to a press that was meant for the step before.
     // Without a graphics card one press takes a second or more.
     await back.click({ timeout: 15_000 })
-    await expect(page).toHaveURL(/\/ask\?q=/, { timeout: 5_000 })
+    await expect(page).toHaveURL(talk, { timeout: 5_000 })
   }).toPass({ timeout: 45_000 })
-  await expect(sources).toContainText('유리병은 부엌 둘째 서랍에 넣습니다.')
+  await expect(answers(page)).toHaveCount(1)
   expect(asked, '돌아왔을 때 다시 묻지 않는다').toBe(1)
+
+  // It goes on below, and is still there after the page has been loaded anew.
+  const box = page.getByRole('textbox', { name: '내 글에 물어볼 질문' })
+  await box.fill('그럼 화분에는 물을 얼마나 자주 줘?')
+  await box.press('Enter')
+  await expect(howLink(page)).toHaveCount(2, { timeout: ANSWER_MS })
+  await expect(answers(page).last().getByRole('button', { name: /^\d번 화분 돌보기/ }).first()).toBeVisible()
+  await expect(page).toHaveURL(talk)
+  await shot('ask-journey-talk')
+  const before = await answers(page).allInnerTexts()
+  await page.reload()
+  await expect(answers(page)).toHaveCount(2)
+  expect(await answers(page).allInnerTexts()).toEqual(before)
+  expect(asked).toBe(2)
+
+  // The list has it by its first question. Deleted, it is gone, also at its address.
+  await page.goto('/ask')
+  const list = page.getByRole('complementary', { name: '지난 대화' })
+  await list.getByRole('link', { name: /유리병은 어디에 넣어\?/ }).click()
+  await expect(answers(page)).toHaveCount(2)
+  await page.goto('/ask')
+  await list.getByRole('button', { name: '‘유리병은 어디에 넣어?’ 대화 지우기' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '대화 지우기' }).click()
+  await expect(list.getByRole('link', { name: /유리병은/ })).toHaveCount(0)
+  await page.goto(talk)
+  await expect(page.getByText('이 대화는 더 이상 없습니다.')).toBeVisible()
   expect(violations, 'CSP 위반 없음').toEqual([])
 })
 
@@ -113,6 +143,11 @@ test('다른 사용자의 글로 답하지 않고, 다른 사용자의 답은 40
   expect(textsOf(mine)).toContain('8152')
   expect(JSON.stringify(await ask(intruder, '금고 번호는 뭐야?'))).not.toContain('8152')
   expect((await intruder.get(`/ask/answers/${mine.id}`)).status()).toBe(404)
+  expect((await owner.get(`/ask/conversations/${mine.conversation_id}`)).status()).toBe(200)
+  expect((await intruder.get(`/ask/conversations/${mine.conversation_id}`)).status()).toBe(404)
+  expect((await intruder.post('/ask', { question: '그럼?', conversation_id: mine.conversation_id })).status()).toBe(404)
+  expect((await intruder.delete(`/ask/conversations/${mine.conversation_id}`)).status()).toBe(404)
+  expect((await ask(owner, '창고는?', mine.conversation_id)).conversation_id).toBe(mine.conversation_id)
   await owner.dispose()
   await intruder.dispose()
 })
@@ -120,6 +155,8 @@ test('다른 사용자의 글로 답하지 않고, 다른 사용자의 답은 40
 test('답하는 서비스가 꺼져 있어도 글쓰기는 되고, 켜지면 저절로 돌아온다', async ({ page }, info) => {
   const me = who(info, 'USER')
   const api = await Api.login(me)
+  await apiPost(api, '우산', '우산은 신발장 옆에 있습니다.')
+  const kept = await ask(api, '우산은 어디에 있어?')
   compose(['stop', '-t', '5', 'rag'])
   try {
     await uiLogin(page, me)
@@ -127,6 +164,10 @@ test('답하는 서비스가 꺼져 있어도 글쓰기는 되고, 켜지면 저
     await expect(page.getByText('글쓰기와 저장, 발행은 그대로 됩니다.')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('link', { name: '글 검색으로 찾기' })).toBeVisible()
     await page.screenshot({ path: `../../Test Report/screenshots/e2e/${info.project.name}/ask-service-off.png` })
+    // What was asked before can be read all the same.
+    await page.goto(`/ask?c=${kept.conversation_id}`)
+    await expect(answers(page).first()).toContainText('신발장')
+    await page.goto('/ask')
     await apiPost(api, '꺼져 있을 때 쓴 글', '손전등은 현관 서랍에 있습니다.')
   } finally {
     compose(['start', 'rag'])
