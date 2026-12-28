@@ -49,7 +49,7 @@ def go_on(
 
 def meaning(meant: str, answer: str = "10분입니다 [1].") -> Callable[..., list[str]]:
     """A model that says what is meant when it is shown a talk, and answers everything else."""
-    return lambda messages: [meant if "[앞의 대화]" in messages[-1]["content"] else answer]
+    return lambda messages: [meant if "앞의 대화]" in messages[-1]["content"] else answer]
 
 
 def test_it_is_understood_first(ai: FakeAI, writer: Writer) -> None:
@@ -62,13 +62,20 @@ def test_it_is_understood_first(ai: FakeAI, writer: Writer) -> None:
     assert view["sources"][0]["post_id"] == "p-tteok"
     talk, reading = ai.questions()
     assert talk == (
-        "[앞의 대화]\n질문: 떡볶이에 고추장은 얼마나 넣어?\n답: 두 숟가락 넣습니다.\n"
-        f"질문: 언제 만들어?\n답: {REFUSAL}\n\n[새 질문]\n그럼 물에는?"
+        "[그 전의 대화]\n질문: 떡볶이에 고추장은 얼마나 넣어?\n답: 두 숟가락 넣습니다.\n\n"
+        f"[바로 앞의 대화]\n질문: 언제 만들어?\n답: {REFUSAL}\n\n[새 질문]\n그럼 물에는?"
     )
     # What was said before is no source: the answer is written from the posts alone.
     assert "떡볶이 떡은 물에 몇 분 담가?" in reading
     assert "그럼" not in reading and "앞의 대화" not in reading
     until(lambda: answer.before == ())  # nor is it held for longer than it is needed
+
+
+def test_the_last_question_stands_apart_from_those_before(ai: FakeAI, writer: Writer) -> None:
+    """With all of them in one list the model took "거기" for something spoken of earlier."""
+    finished(go_on(writer, "그럼 물에는?", before=TALK[:1]))
+    alone = ai.questions()[0]
+    assert alone.startswith("[바로 앞의 대화]\n질문: 떡볶이에") and "[그 전의 대화]" not in alone
 
 
 def test_nothing_is_shown_as_found_before_it_is_understood(ai: FakeAI, writer: Writer) -> None:

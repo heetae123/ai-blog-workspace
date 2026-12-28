@@ -58,7 +58,7 @@ _ALONE = """당신은 대화를 읽고 [새 질문]을 앞의 대화 없이도 �
 
 지킬 것:
 1. "그럼", "거기", "그거", "걔"처럼 앞을 가리키는 말이나 빠진 말은 \
-앞의 대화에 나온 이름으로 바꿉니다.
+[바로 앞의 대화]에 나온 이름으로 바꿉니다. 거기에 맞는 것이 없을 때만 [그 전의 대화]를 봅니다.
 2. 새 질문이 앞의 대화와 다른 것을 물으면 그대로 옮겨 적습니다.
 3. 새 질문에 답하지 않습니다. 앞의 대화에 없는 것을 덧붙이지 않습니다.
 4. 고친 질문 한 줄만 씁니다.
@@ -169,11 +169,14 @@ def _given(question: str, pieces: Sequence[Chunk], titles: Mapping[str, str]) ->
 
 
 def _talk(before: Sequence[tuple[str, str | None]], question: str) -> str:
-    said = "\n".join(
+    """What was said last stands apart: "거기" is the dentist of the last question, not the library
+    that was spoken of before."""
+    said = [
         f"질문: {asked}" if answer is None else f"질문: {asked}\n답: {answer or REFUSAL}"
         for asked, answer in before
-    )
-    return f"[앞의 대화]\n{said}\n\n[새 질문]\n{question}"
+    ]
+    parts = [("그 전의 대화", said[:-1]), ("바로 앞의 대화", said[-1:]), ("새 질문", [question])]
+    return "\n\n".join("\n".join([f"[{name}]", *lines]) for name, lines in parts if lines)
 
 
 def alone(text: str, question: str) -> str:
