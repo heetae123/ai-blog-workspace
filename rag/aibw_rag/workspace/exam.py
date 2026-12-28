@@ -65,7 +65,7 @@ def talks(writer: Writer, session: Session, titles: dict[str, str]) -> None:
         json.loads(line)
         for line in (EXAMPLES / "eval" / "talks.jsonl").read_text(encoding="utf-8").splitlines()
     ]
-    understood = answered = 0
+    understood = answered = asked = 0
     for row in rows:
         answer = writer.ask(session, titles, row["question"], before=[*map(tuple, row["before"])])
         view = _finished(answer)
@@ -76,10 +76,12 @@ def talks(writer: Writer, session: Session, titles: dict[str, str]) -> None:
             _has(view["text"], wanted) if wanted else view["result"] == "NOT_IN_POSTS"
         )
         understood += clear
-        answered += right
+        if "answer" in row:  # the others ask for something that the example texts do not have
+            asked += 1
+            answered += right
         mark = "  " if clear and right else "? "
         print(f"{mark}{row['id']} {row['question']} -> {meant}\n     {view['text'] or '-'}")
-    print(f"{understood} of {len(rows)} understood, {answered} of {len(rows)} answered rightly")
+    print(f"{understood} of {len(rows)} understood, {answered} of {asked} answered rightly")
 
 
 def _finished(answer: Answer) -> dict[str, Any]:
