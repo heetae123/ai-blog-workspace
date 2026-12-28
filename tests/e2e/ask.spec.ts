@@ -19,7 +19,10 @@ async function ask(api: Api, question: string, talk?: string): Promise<Answer> {
   await expect
     .poll(
       async () => {
-        answer = await (await api.get(`/ask/answers/${answer.id}`)).json()
+        // Just after the service has come back one of the server's processes may still not ask it (contract 22.8).
+        const read = await api.get(`/ask/answers/${answer.id}`)
+        if (read.status() === 503) return 'NOT_YET'
+        answer = await read.json()
         return answer.state
       },
       { timeout: ANSWER_MS, intervals: [400] },
