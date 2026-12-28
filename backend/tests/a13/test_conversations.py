@@ -56,7 +56,7 @@ def test_the_first_question_begins_one_and_the_next_goes_on(api: Api, rag: FakeR
     # What was meant, not what was typed; and "nothing found" is an empty answer.
     assert rag.requests[-1][2]["before"] == [
         *said,
-        {"question": "떡은 어디에 담가?", "answer": ""},
+        {"question": "떡은 어디에 담가?", "typed": "그럼 어디에?", "answer": ""},
     ]
     body = talk(api, first["conversation_id"])
     assert body["title"] == "떡은 몇 분?" and not body["has_earlier"]
@@ -273,6 +273,41 @@ def test_one_that_is_deleted_at_the_moment_something_is_added(
     assert not Conversation.objects.exists() and not Turn.objects.exists()
 
 
+@pytest.mark.django_db(transaction=True)
+def test_one_that_is_deleted_while_a_post_is_deleted_for_good(
+    api: Api, rag: FakeRag, user: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    post = write(api, "떡볶이", "떡은 10분 담근다.")
+    first = ask(api, "떡은?")
+    id = first["conversation_id"]
+    ask(api, "떡은 몇 분?", conversation_id=id)
+    ask(api, "떡은?", conversation_id=id, instead_of=first["id"])  # the last row, an early time
+    forgetting, forget = threading.Event(), conversations._forget
+    statuses: list[Any] = []
+
+    def slowly(*args: Any) -> None:
+        forgetting.set()
+        time.sleep(0.4)
+        forget(*args)
+
+    def purge() -> None:
+        try:
+            statuses.append(interfaces.forget_post(user.pk, uuid.UUID(post["id"])))
+        except Exception as error:
+            statuses.append(error)
+        finally:
+            connection.close()
+
+    monkeypatch.setattr(conversations, "_forget", slowly)
+    other = threading.Thread(target=purge)
+    other.start()
+    assert forgetting.wait(5)
+    assert api.delete(f"{TALKS}/{id}").status_code == 204
+    other.join()
+    assert statuses == [2]
+    assert not Turn.objects.exists()
+
+
 # -- L-11: posts that are deleted ------------------------------------------------------------------
 
 
@@ -323,9 +358,13 @@ def test_its_words_do_not_stay_in_how_a_later_question_was_understood(
     rag.meant = "노란자전거 가게는?"
     later = ask(api, "가게는?", conversation_id=id)
     elsewhere = ask(api, "가게는?", conversation_id=ask(api, "시장은?")["conversation_id"])
+    rag.writes = True
+    writing = ask(api, "가게는 언제?", conversation_id=id)
     interfaces.forget_post(user.pk, uuid.UUID(gone["id"]))
+    rag.finish()
+    assert_error_body(api.get(f"{ASK}/answers/{writing['id']}"), "A13_ANSWER_GONE", 404)
     turns = talk(api, id)["turns"]
-    assert [turn["forgotten"] for turn in turns] == [True, False]
+    assert [turn["forgotten"] for turn in turns] == [True, False, True]
     assert turns[1]["answer"] == {**later, "understood_as": None}
     assert "노란자전거" not in str(
         [turn.answer for turn in Turn.objects.filter(conversation_id=id)]

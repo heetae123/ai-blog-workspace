@@ -100,10 +100,10 @@ def _said(turn: Turn) -> dict[str, str | None]:
     text = answer["text"]
     if answer["result"] == "ANSWERED":  # the numbers of its sources mean nothing any more
         text = _MARK.sub("", text).replace("\\[", "[")
-    return {
-        "question": answer["understood_as"] or turn.question,
-        "answer": text[:_LONGEST_REMEMBERED],
-    }
+    said = {"question": turn.question, "answer": text[:_LONGEST_REMEMBERED]}
+    if answer["understood_as"]:
+        said.update(question=answer["understood_as"], typed=turn.question)
+    return said
 
 
 def _summary(conversation: Conversation) -> dict[str, Any]:
@@ -180,6 +180,7 @@ def keep(owner_id: uuid.UUID, turn: Turn, answer: dict[str, Any]) -> Turn:
 
 def delete(owner_id: uuid.UUID, id: uuid.UUID) -> None:
     with transaction.atomic():
+        _one_after_the_other(owner_id)  # both this and forget_post lock many turns
         # Whoever is adding a question to it (add) is waited for: that one is deleted, too.
         found = Conversation.objects.select_for_update().filter(owner_id=owner_id, id=id).first()
         if found is None:
@@ -190,7 +191,8 @@ def delete(owner_id: uuid.UUID, id: uuid.UUID) -> None:
 def forget_post(owner_id: uuid.UUID, post_id: uuid.UUID) -> int:
     """The post is deleted for good: so is what was quoted from it, and every answer that was
     written from it. The question stays, and so do answers that only had it beside others. How the
-    questions after it were understood may have words of that answer in it, so this goes, too."""
+    questions after it were understood may have words of that answer in it, so this goes, too, and
+    an answer that is still being written for one of them is not stored."""
     gone = str(post_id)
     with transaction.atomic():
         _one_after_the_other(owner_id)
@@ -206,10 +208,13 @@ def forget_post(owner_id: uuid.UUID, post_id: uuid.UUID) -> int:
         for turn in rows:
             if not turn.forgotten:
                 continue
-            later = turns.filter(conversation_id=turn.conversation_id, answer__isnull=False)
+            later = turns.filter(conversation_id=turn.conversation_id, forgotten=False)
             for one in later.filter(asked_at__gte=turn.asked_at):
-                one.answer = {**(one.answer or {}), "understood_as": None}
-                one.save(update_fields=["answer"])
+                if one.answer is None:
+                    one.forgotten = True
+                else:
+                    one.answer = {**one.answer, "understood_as": None}
+                one.save(update_fields=["answer", "forgotten"])
     return len(rows)
 
 

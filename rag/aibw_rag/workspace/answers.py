@@ -446,17 +446,21 @@ class Answer:
         who: str = "",
         headings: Mapping[str, Collection[str]] | None = None,
         before: Sequence[tuple[str, str | None]] = (),
+        typed: Sequence[str] | None = None,
     ) -> None:
         self.id = str(uuid.uuid4())
         self.question = question
         self.meant = question  # what is looked for, once the talk before it has been read
         self.before = before  # questions and answers of the same talk, the oldest first
+        # The same questions as somebody has written them, without what a model has made of them.
+        self.typed = tuple(asked for asked, _ in before) if typed is None else tuple(typed)
         self.session = session
         self.titles = titles
         self.headings = headings or {}  # the lines of each post that are one
         self.who = who
         self.given_up = False
         self.began = monotonic()
+        self.counted_from = self.began  # for the limit, see Writer._write
         self.pieces: Sequence[Chunk] = ()
         self._lock = threading.Lock()
         self._sources: Sequence[dict[str, Any]] = ()
@@ -486,7 +490,8 @@ class Answer:
     def let_go(self) -> None:
         """Of the posts as they were when it was asked. It is kept for much longer than it takes
         to write it, and each time a post is changed there is another whole search."""
-        self.session, self.titles, self.headings, self.before = None, {}, {}, ()
+        self.session, self.titles, self.headings = None, {}, {}
+        self.before = self.typed = ()
 
     @property
     def is_done(self) -> bool:
@@ -561,13 +566,14 @@ class Writer:
         who: str = "",
         headings: Mapping[str, Collection[str]] | None = None,
         before: Sequence[tuple[str, str | None]] = (),
+        typed: Sequence[str] | None = None,
     ) -> Answer:
         """The answer, to be read while it is written. The pieces found are in it already, but
         for a question in the middle of a talk (``before``), which has to be understood first. Who
         asks too much loses the oldest of the own questions, never one of somebody else."""
-        answer = Answer(
-            question, session, titles, who, headings, before if session is not None else ()
-        )
+        if session is None:
+            before = ()
+        answer = Answer(question, session, titles, who, headings, before, typed)
         if not answer.before:
             answer.change(look(session, question))
         with self._change:
@@ -665,6 +671,12 @@ class Writer:
             if not answer.is_done:
                 answer.given_up = True  # it will not come: whoever waits can ask again
             answer.let_go()
+            # Who asks on before the answer is finished waits for nobody else: only from now on it
+            # is the time of the next one.
+            with self._change:
+                for one in self._waiting:
+                    if one is not None and one.who == answer.who:
+                        one.counted_from = monotonic()
 
     def _answer(self, answer: Answer) -> dict[str, Any]:
         """What is left to be told when the model has written it."""
@@ -687,9 +699,9 @@ class Writer:
             nothing = {"result": "NOT_IN_POSTS", "text": "", "missing_words": self._missing(answer)}
             return {**nothing, "pieces": found, "other_words": False}
         text = tidy(text, len(pieces), given)
-        # What the model has made of the question may have a number of an earlier answer in it, and
-        # that one may have been wrong.
-        asked = " ".join([*(said for said, _ in answer.before), answer.question])
+        # What a model has made of a question may have a number of an earlier answer in it, and that
+        # one may have been wrong.
+        asked = " ".join([*answer.typed, answer.question])
         strange = strange_numbers(text, _given(asked, pieces, answer.titles))
         return {"result": "ANSWERED", "text": text, "unsupported_numbers": strange}
 
@@ -735,7 +747,7 @@ class Writer:
         most: int,
         show: Callable[[str], None] = lambda text: None,
     ) -> str:
-        left = self._limit_s - (monotonic() - answer.began)
+        left = self._limit_s - (monotonic() - answer.counted_from)
         if left <= 0:
             raise TooSlow("no time left")
         reply = self._ai.write(

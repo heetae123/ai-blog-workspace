@@ -5,6 +5,7 @@ other one. How well a real model understands them: ``python -m aibw_rag.workspac
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 
 import pytest
@@ -153,6 +154,33 @@ def test_without_the_model_nothing_of_the_talk_is_taken_for_the_answer(question:
     view = finished(go_on(writer, question, [("콩이는 초콜릿 먹어도 돼?", "안 됩니다.")]))
     assert (view["result"], view["trouble"]) == ("NOT_IN_POSTS", "AI_OFF")
     assert view["understood_as"] is None
+
+
+def test_what_a_model_has_made_of_an_earlier_question_is_not_known(
+    ai: FakeAI, client: TestClient
+) -> None:
+    send(client, "anna", TTEOK)
+    ai.say = meaning("떡은 물에 몇 분 담가?", "45분입니다 [1].")
+    before = {"question": "45분 둔 떡은 어때?", "typed": "그럼 떡은?", "answer": "좋습니다."}
+    body = {"posts": listing(TTEOK), "question": "그럼 물에는?", "before": [before]}
+    got = client.post("/v1/anna/ask", json=body).json()["answer"]
+    where = f"/v1/anna/answers/{got['id']}"
+    view = until(lambda: (a := client.get(where).json()["answer"])["state"] == "DONE" and a)
+    assert view["unsupported_numbers"] == ["45"]
+
+
+def test_waiting_for_the_own_answers_before_costs_no_time(ai: FakeAI) -> None:
+    writer = Writer(OllamaClient(ai.url), limit_s=1.5)
+    library = filled(TTEOK)
+
+    def slowly(messages: list[dict[str, str]]) -> list[str]:
+        time.sleep(0.8)
+        return ["10분입니다 [1]."]
+
+    ai.say = slowly
+    question = "떡은 물에 몇 분 담가?"
+    asked = [writer.ask(library.session, library.titles, question) for _ in range(3)]
+    assert [finished(answer)["result"] for answer in asked] == ["ANSWERED"] * 3
 
 
 def test_an_answer_that_is_finished_is_not_given_up(ai: FakeAI, client: TestClient) -> None:

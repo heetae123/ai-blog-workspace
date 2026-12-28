@@ -532,6 +532,16 @@ describe('A13 a conversation', () => {
     expect(fake.last('POST /ask')?.body).toEqual({ question: '그럼 주말에는?', conversation_id: TALK, instead_of: id(2) })
   })
 
+  it('L-10 an answer stays on the page when no new one can be had', async () => {
+    const quoted = turn({ result: 'QUOTED', trouble: 'AI_OFF', text: '도서관은 저녁 8시에 닫습니다.' })
+    api({ [TALK_KEY]: { body: talk([quoted]) }, 'POST /ask': { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) } })
+    renderApp({ path: THERE })
+    await userEvent.click(await screen.findByRole('button', { name: ASK.again }))
+    expect(await screen.findByText('지금은 물어볼 수 없습니다. 글쓰기와 저장, 발행은 그대로 됩니다.')).toBeInTheDocument()
+    expect(answers()).toHaveLength(1)
+    expect(answers()[0]).toHaveTextContent('도서관은 저녁 8시에 닫습니다.')
+  })
+
   it('L-10 what was asked in another window comes in with the next question', async () => {
     let turns = [turn()]
     const fake = api({ [TALK_KEY]: () => ({ body: talk(turns) }) })

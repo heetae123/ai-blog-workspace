@@ -901,8 +901,9 @@ def test_the_time_begins_with_the_question(ai: FakeAI) -> None:
     writer = Writer(OllamaClient(ai.url, timeout_s=2), limit_s=1.0)
     first = ask(writer, "떡은 물에 몇 분 담가?")
     until(lambda: ai.asked)
-    second = ask(writer, "떡은 물에 몇 분 담가?")
-    second.began -= 1.0  # it was asked a second ago
+    library = filled(*ALL)
+    second = writer.ask(library.session, library.titles, "떡은 물에 몇 분 담가?", "somebody else")
+    second.counted_from -= 1.0  # it was asked a second ago
     go.set()
     assert finished(first)["result"] == "ANSWERED"
     quoted(finished(second), "AI_TOO_SLOW")

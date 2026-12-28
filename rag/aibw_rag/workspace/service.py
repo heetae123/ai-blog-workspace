@@ -72,7 +72,8 @@ class Said(_Body):
     """A question of the same talk and its answer: empty when the posts had none, null when it has
     not been written yet or was lost."""
 
-    question: Question
+    question: Question  # as it was understood
+    typed: Question | None = None  # as it was written, if that is something else
     answer: str | None = Field(max_length=4000)
 
 
@@ -224,7 +225,8 @@ def create_app(writer: Writer, shelves: Shelves, examples: Path = EXAMPLES) -> F
         if left is not None:
             writer.give_up(left)
         before = [(said.question, said.answer) for said in body.before]
-        answer = writer.ask(session, titles, body.question, owner, headings, before)
+        typed = [said.typed or said.question for said in body.before]
+        answer = writer.ask(session, titles, body.question, owner, headings, before, typed)
         shelf.keep(answer)
         return {"missing": [], "answer": answer.view()}
 

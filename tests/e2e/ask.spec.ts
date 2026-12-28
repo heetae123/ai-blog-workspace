@@ -164,6 +164,7 @@ test('답하는 서비스가 꺼져 있어도 글쓰기는 되고, 켜지면 저
     // What was asked before can be read all the same.
     await page.goto(`/ask?c=${kept.conversation_id}`)
     await expect(answers(page).first()).toContainText('신발장')
+    await page.goto('/ask')
     await apiPost(api, '꺼져 있을 때 쓴 글', '손전등은 현관 서랍에 있습니다.')
   } finally {
     compose(['start', 'rag'])

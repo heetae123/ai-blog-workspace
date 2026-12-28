@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { errorMessage } from '../../shared/api/messages'
@@ -213,23 +213,22 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
   } else if (talk && !kept.data) {
     content = kept.isError ? <ErrorState error={kept.error} onRetry={() => void kept.refetch()} /> : <LoadingState />
   }
+  const problem = error && (
+    <ErrorState
+      error={error}
+      action={
+        <>
+          <button type="button" className="btn" onClick={retry}>
+            {ASK.again}
+          </button>
+          {searchLink}
+        </>
+      }
+    />
+  )
   const sending = pending && (
     <Said key="sending" question={pending} busy={busy}>
-      {error ? (
-        <ErrorState
-          error={error}
-          action={
-            <>
-              <button type="button" className="btn" onClick={retry}>
-                {ASK.again}
-              </button>
-              {searchLink}
-            </>
-          }
-        />
-      ) : (
-        <Waiting text={ASK.asking} />
-      )}
+      {problem || <Waiting text={ASK.asking} />}
     </Said>
   )
   return (
@@ -258,10 +257,14 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
             )}
             {talk &&
               turns.map((turn) =>
-                turn.id === place ? (
+                turn.id === place && busy ? (
                   sending
                 ) : (
-                  <Turn key={turn.id} talk={talk} turn={turn} last={turn === last && (!pending || Boolean(place))} again={busy ? undefined : () => send(turn.question, turn.id)} />
+                  <Fragment key={turn.id}>
+                    <Turn talk={talk} turn={turn} last={turn === last && (!pending || Boolean(place))} again={busy ? undefined : () => send(turn.question, turn.id)} />
+                    {/* The old answer is still there when there is no new one. */}
+                    {turn.id === place && problem}
+                  </Fragment>
                 ),
               )}
             {!place && sending}
