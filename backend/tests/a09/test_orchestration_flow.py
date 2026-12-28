@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from apps.ask.models import Conversation, Turn
 from apps.assets.models import Asset
 from apps.drive.adapters import fake_drive
 from apps.drive.models import DrivePostFile, DriveVersion
@@ -57,6 +58,12 @@ def test_a09_r06_basic_flow_removes_everything_and_keeps_the_publication(
     versions = DriveVersion.objects.filter(post_id=post["id"]).count()
     files_before = repo_files(user)
 
+    # a kept conversation (A13) with an answer that was written from this post
+    source = {"post_id": post["id"], "cited": True, "text": "from the post"}
+    talk = Conversation.objects.create(owner=user, title="?")
+    answer = {"text": "from the post [1]", "sources": [source]}
+    turn = Turn.objects.create(id=uuid.uuid4(), conversation=talk, question="?", answer=answer)
+
     body = delete_request(post, plan)
     job = submit(gh, body)
     assert job["kind"] == "POST_DELETE" and "confirm_token" not in job
@@ -75,6 +82,8 @@ def test_a09_r06_basic_flow_removes_everything_and_keeps_the_publication(
     assert not Post.objects.filter(id=post["id"]).exists()
     assert gh.get(f"/api/v1/posts/{post['id']}").status_code == 404
     assert Relation.objects.count() == 0
+    turn.refresh_from_db()
+    assert turn.answer is None and turn.forgotten
     # Drive: the folder is in the trash and A05 forgot the post
     assert not DrivePostFile.objects.filter(post_id=post["id"]).exists()
     assert not DriveVersion.objects.filter(post_id=post["id"]).exists()

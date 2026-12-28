@@ -73,7 +73,10 @@ def follow(
 
     def in_state(state: str) -> View:
         look = lambda: client.get(where).json()["answer"]  # noqa: E731
-        return fits("AskAnswer", until(lambda: (view := look())["state"] == state and view))
+        view: View = until(lambda: (view := look())["state"] == state and view)
+        # Which conversation it belongs to is known to the workspace alone.
+        fits("AskAnswer", {**view, "conversation_id": view["id"]})
+        return view
 
     views = []
     for state, go_on in moments:

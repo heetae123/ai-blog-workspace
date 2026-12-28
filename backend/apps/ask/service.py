@@ -2,7 +2,10 @@
 
 The posts go to the RAG service when something is asked, not when they are saved: every request
 says which posts there are now and in which version, and the service names those that it has to be
-sent first. So saving never waits for it, and it can never answer from an old text."""
+sent first. So saving never waits for it, and it can never answer from an old text.
+
+The service writes the answer and holds it for a while. It is stored (conversations.py) when
+somebody reads it for the first time after it is finished: the browser does so while it waits."""
 
 from __future__ import annotations
 
@@ -10,7 +13,7 @@ import uuid
 from time import monotonic
 from typing import Any
 
-from apps.ask import client, errors
+from apps.ask import client, conversations, errors
 from apps.posts import interfaces as posts
 
 # How often the posts may turn out to have changed again while they were being sent.
@@ -23,19 +26,38 @@ def ready(owner_id: uuid.UUID) -> dict[str, Any]:
     return _about_posts(owner_id, "ready", {})["ready"]
 
 
-def ask(owner_id: uuid.UUID, question: str, instead_of: uuid.UUID | None) -> dict[str, Any]:
+def ask(
+    owner_id: uuid.UUID,
+    question: str,
+    instead_of: uuid.UUID | None = None,
+    conversation_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
     body: dict[str, Any] = {"question": question}
     if instead_of is not None:
         body["instead_of"] = str(instead_of)
-    return _about_posts(owner_id, "ask", body)["answer"]
+    conversation = None
+    if conversation_id is not None:
+        conversation = conversations.owned(owner_id, conversation_id)
+        body["before"] = conversations.said_before(conversation, question, instead_of)
+    answer: dict[str, Any] = _about_posts(owner_id, "ask", body)["answer"]
+    turn = conversations.add(owner_id, conversation, answer, instead_of)
+    return conversations.shown(turn, answer)
 
 
 def answer(owner_id: uuid.UUID, answer_id: uuid.UUID) -> dict[str, Any]:
+    turn = conversations.owned_turn(owner_id, answer_id)
+    if turn is None or turn.forgotten:
+        raise errors.answer_gone()
+    if turn.answer is not None:
+        return conversations.shown(turn, turn.answer)
     until = monotonic() + client.LOOK_SECONDS
     found = client.call("GET", f"/v1/{owner_id}/answers/{answer_id}", until=until, at_once=True)
     if found is None:
         raise errors.answer_gone()
-    return found["answer"]
+    turn = conversations.keep(owner_id, turn, found["answer"])
+    if turn.forgotten:
+        raise errors.answer_gone()
+    return conversations.shown(turn, turn.answer or found["answer"])
 
 
 def scene(owner_id: uuid.UUID, question: str | None) -> dict[str, Any]:

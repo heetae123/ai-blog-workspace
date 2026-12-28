@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskConversationDetail.json",
+  "title": "AskConversationDetail",
+  "type": "object",
+  "description": "A conversation with its last 30 questions, or the last 30 before a given one; the oldest first.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The first question."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When something was asked last."
+    },
+    "turns": {
+      "type": "array",
+      "items": {
+        "$ref": "AskTurn.json"
+      },
+      "maxItems": 30
+    },
+    "has_earlier": {
+      "type": "boolean",
+      "description": "Whether there are questions before these."
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "updated_at",
+    "turns",
+    "has_earlier"
+  ],
+  "additionalProperties": false
+}

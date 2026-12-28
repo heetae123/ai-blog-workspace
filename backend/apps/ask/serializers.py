@@ -1,4 +1,4 @@
-"""Request validation (schemas AskWrite, AskSceneRequest)."""
+"""Request validation (schemas AskWrite, AskSceneRequest; the queries of the conversations)."""
 
 from __future__ import annotations
 
@@ -36,6 +36,16 @@ class _Question(serializers.CharField):
 class AskSerializer(_Strict):
     question = _Question()
     instead_of = serializers.UUIDField(required=False)
+    conversation_id = serializers.UUIDField(required=False)
+
+
+class ConversationListSerializer(_Strict):
+    limit = serializers.IntegerField(min_value=1, max_value=100, default=20)
+    cursor = serializers.CharField(max_length=500, required=False)
+
+
+class ConversationSerializer(_Strict):
+    before = serializers.UUIDField(required=False)
 
 
 class SceneSerializer(_Strict):

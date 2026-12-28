@@ -1,0 +1,222 @@
+"""The conversations that are kept (MODULE_CONTRACTS 22.10). Every query filters by the owner."""
+
+from __future__ import annotations
+
+import base64
+import json
+import re
+import uuid
+from datetime import datetime
+from typing import Any
+
+from django.db import connection, transaction
+from django.db.models import Q, QuerySet
+from django.utils import timezone
+
+from apps.ask import errors
+from apps.ask.models import Conversation, Turn
+from apps.posts import interfaces as posts
+
+TURNS_AT_ONCE = 30
+# So many questions back the AI is told what was talked about.
+REMEMBERED = 3
+_LONGEST_REMEMBERED = 1000  # letters of one answer
+_MARK = re.compile(r"(?<!\\)\[\d+\]")
+_LOCK = 1301  # advisory lock: storing an answer and deleting a post for good, one after the other
+
+
+# --- reading ----------------------------------------------------------------------------------
+
+
+def owned(owner_id: uuid.UUID, id: uuid.UUID) -> Conversation:
+    found = Conversation.objects.filter(owner_id=owner_id, id=id).first()
+    if found is None:
+        raise errors.not_found()
+    return found
+
+
+def owned_turn(owner_id: uuid.UUID, id: uuid.UUID) -> Turn | None:
+    return Turn.objects.filter(conversation__owner_id=owner_id, id=id).first()
+
+
+def page(owner_id: uuid.UUID, limit: int, cursor: str | None) -> dict[str, Any]:
+    """The one that was used last comes first."""
+    rows: QuerySet[Conversation] = Conversation.objects.filter(owner_id=owner_id)
+    if cursor:
+        when, last = _decode(cursor)
+        rows = rows.filter(Q(updated_at__lt=when) | Q(updated_at=when, id__lt=last))
+    found = list(rows.order_by("-updated_at", "-id")[: limit + 1])
+    shown = found[:limit]
+    more = _encode(shown[-1]) if len(found) > limit else None
+    return {"items": [_summary(one) for one in shown], "next_cursor": more}
+
+
+def view(owner_id: uuid.UUID, id: uuid.UUID, before: uuid.UUID | None) -> dict[str, Any]:
+    """The last turns of it, or the last ones before the turn ``before``; the oldest first."""
+    conversation = owned(owner_id, id)
+    turns = Turn.objects.filter(conversation=conversation)
+    if before is not None:
+        first = turns.filter(id=before).first()
+        if first is None:
+            raise errors.not_found()
+        turns = turns.filter(
+            Q(asked_at__lt=first.asked_at) | Q(asked_at=first.asked_at, id__lt=before)
+        )
+    found = list(turns.order_by("-asked_at", "-id")[: TURNS_AT_ONCE + 1])
+    return {
+        **_summary(conversation),
+        "turns": [_turn(one) for one in reversed(found[:TURNS_AT_ONCE])],
+        "has_earlier": len(found) > TURNS_AT_ONCE,
+    }
+
+
+def said_before(
+    conversation: Conversation, question: str, instead_of: uuid.UUID | None
+) -> list[dict[str, str]]:
+    """What the AI is told of the talk so far, the oldest first. An answer that is about to be
+    replaced (see ``add``) is not part of it."""
+    turns = Turn.objects.filter(conversation=conversation, answer__isnull=False)
+    if instead_of is not None:
+        turns = turns.exclude(id=instead_of, question=question)
+    last = reversed(turns.order_by("-asked_at", "-id")[:REMEMBERED])
+    return [_said(turn.question, turn.answer or {}) for turn in last]
+
+
+def _said(question: str, answer: dict[str, Any]) -> dict[str, str]:
+    text = answer["text"]
+    if answer["result"] == "ANSWERED":  # the numbers of its sources mean nothing any more
+        text = _MARK.sub("", text).replace("\\[", "[")
+    return {
+        "question": answer["understood_as"] or question,
+        "answer": text[:_LONGEST_REMEMBERED],
+    }
+
+
+def _summary(conversation: Conversation) -> dict[str, Any]:
+    return {
+        "id": str(conversation.id),
+        "title": conversation.title,
+        "updated_at": conversation.updated_at.isoformat(),
+    }
+
+
+def _turn(turn: Turn) -> dict[str, Any]:
+    return {
+        "id": str(turn.id),
+        "question": turn.question,
+        "asked_at": turn.asked_at.isoformat(),
+        "answer": None if turn.answer is None else shown(turn, turn.answer),
+        "forgotten": turn.forgotten,
+    }
+
+
+def shown(turn: Turn, answer: dict[str, Any]) -> dict[str, Any]:
+    return {**answer, "conversation_id": str(turn.conversation_id)}
+
+
+# --- changes ----------------------------------------------------------------------------------
+
+
+def add(
+    owner_id: uuid.UUID,
+    conversation: Conversation | None,
+    answer: dict[str, Any],
+    instead_of: uuid.UUID | None,
+) -> Turn:
+    """The question has been taken. A new conversation begins with it if there is none yet. When
+    the same question has been asked once more, only the new answer stays."""
+    question = answer["question"]
+    now = timezone.now()
+    with transaction.atomic():
+        if conversation is None:
+            conversation = Conversation.objects.create(
+                owner_id=owner_id, title=question, created_at=now, updated_at=now
+            )
+        elif not Conversation.objects.filter(id=conversation.id).update(updated_at=now):
+            raise errors.not_found()  # deleted in the meantime
+        if instead_of is not None:
+            Turn.objects.filter(
+                conversation=conversation, id=instead_of, question=question
+            ).delete()
+        turn = Turn.objects.create(
+            id=answer["id"], conversation=conversation, question=question, asked_at=now
+        )
+    return keep(owner_id, turn, answer)
+
+
+def keep(owner_id: uuid.UUID, turn: Turn, answer: dict[str, Any]) -> Turn:
+    """Store the answer once it does not change any more."""
+    if answer["state"] != "DONE":
+        return turn
+    with transaction.atomic():
+        _one_after_the_other(owner_id)
+        fresh = Turn.objects.select_for_update().filter(id=turn.id).first()
+        if fresh is None or fresh.answer is not None or fresh.forgotten:
+            return fresh or turn
+        fresh.answer = answer
+        # A post may have been deleted for good since it was asked, and nobody will say so again.
+        wanted = {uuid.UUID(source["post_id"]) for source in answer["sources"]}
+        there = posts.list_post_summaries(owner_id, post_ids=[*wanted], include_trashed=True)
+        for gone in wanted - {uuid.UUID(str(post.id)) for post in there}:
+            _forget(fresh, str(gone))
+        fresh.save(update_fields=["answer", "forgotten"])
+    return fresh
+
+
+def delete(owner_id: uuid.UUID, id: uuid.UUID) -> None:
+    owned(owner_id, id).delete()
+
+
+def forget_post(owner_id: uuid.UUID, post_id: uuid.UUID) -> int:
+    """The post is deleted for good: so is what was quoted from it, and every answer that was
+    written from it. The question stays, and so do answers that only had it beside others."""
+    gone = str(post_id)
+    with transaction.atomic():
+        _one_after_the_other(owner_id)
+        turns = Turn.objects.select_for_update().filter(
+            conversation__owner_id=owner_id, answer__sources__contains=[{"post_id": gone}]
+        )
+        rows = list(turns)
+        for turn in rows:
+            _forget(turn, gone)
+            turn.save(update_fields=["answer", "forgotten"])
+    return len(rows)
+
+
+def _one_after_the_other(owner_id: uuid.UUID) -> None:
+    """Until the end of the transaction. Otherwise an answer could be stored while its post is
+    being deleted, and neither side would see the other."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [_LOCK, str(owner_id)])
+
+
+def _forget(turn: Turn, post_id: str) -> None:
+    if turn.answer is None:
+        return
+    sources = turn.answer["sources"]
+    # When the AI has not said where it is from, it may be from any of them.
+    named = [source for source in sources if source["cited"]] or sources
+    if turn.answer["text"] and any(source["post_id"] == post_id for source in named):
+        turn.answer, turn.forgotten = None, True
+        return
+    left = [source for source in sources if source["post_id"] != post_id]
+    turn.answer = {**turn.answer, "sources": left}
+
+
+# --- cursor -----------------------------------------------------------------------------------
+
+
+def _encode(last: Conversation) -> str:
+    raw = json.dumps([last.updated_at.isoformat(), str(last.id)]).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _decode(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        when, id = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+        moment = datetime.fromisoformat(when)
+        if moment.tzinfo is None:
+            raise ValueError("no time zone")
+        return moment, uuid.UUID(id)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise errors.invalid("cursor", "올바르지 않은 cursor입니다.") from exc

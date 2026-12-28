@@ -16,10 +16,13 @@ class FakeRag:
     def __init__(self) -> None:
         self.shelves: dict[str, dict[str, dict[str, Any]]] = {}  # owner -> post id -> post
         self.answers: dict[tuple[str, str], dict[str, Any]] = {}
+        self.unfinished: dict[str, dict[str, Any]] = {}  # what they are going to be
         self.requests: list[tuple[str, str, dict[str, Any]]] = []
         self.reply: tuple[int, bytes] | None = None  # say this to everything
         self.sleep = 0.0  # before every answer, but for /health
         self.hangs = False  # takes calls and says nothing
+        self.writes = False  # answers are not finished before finish()
+        self.meant: str | None = None  # what a question in a talk is understood as
         self.probes = 0  # how often /health was asked; these are not among the requests
         fake = self
 
@@ -93,9 +96,18 @@ class FakeRag:
         if rest[0] == "scene":
             return _json(200, {"missing": [], "scene": _scene(body.get("question"))})
         view = self._view(body["question"], [shelf[id] for id in listing])
+        if body.get("before"):
+            view["understood_as"] = self.meant
         self.answers.pop((owner, body.get("instead_of", "")), None)
         self.answers[owner, view["id"]] = view
+        if self.writes:
+            self.unfinished[view["id"]] = dict(view)
+            view.update(state="READING", result=None, text="", seconds=None)
         return _json(200, {"missing": [], "answer": view})
+
+    def finish(self) -> None:
+        for view in self.answers.values():
+            view.update(self.unfinished.pop(view["id"], {}))
 
     @staticmethod
     def _view(question: str, posts: list[dict[str, Any]]) -> dict[str, Any]:
@@ -109,6 +121,7 @@ class FakeRag:
         return {
             "id": str(uuid.uuid4()),
             "question": question,
+            "understood_as": None,
             "state": "DONE",
             "result": "ANSWERED" if found else "NOT_IN_POSTS",
             "text": f"{found[0][1]}[1]" if found else "",

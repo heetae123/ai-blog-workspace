@@ -2,7 +2,7 @@
 
     GET  /health
     POST /v1/{owner}/ready        {"posts": [[id, version], ...]}   get ready for a question
-    POST /v1/{owner}/ask          {"posts", "question", "instead_of"?}
+    POST /v1/{owner}/ask          {"posts", "question", "before"?, "instead_of"?}
     GET  /v1/{owner}/answers/{id}                                   the answer as far as it is
     POST /v1/{owner}/scene        {"posts", "question"?}            how the pieces are found, in 3D
     POST /v1/{owner}/posts        {"posts": [{"id", "version", "title", "blocks"}, ...]}
@@ -41,7 +41,7 @@ from ..sim.learn import learning_view
 from ..sim.search import search_view
 from ..stages.generate import shown_answer
 from ..studio import compare_settings
-from .answers import Answer, Writer
+from .answers import LONGEST_QUESTION, Answer, Writer
 from .library import Library, Post, read_folder
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "easy"
@@ -55,7 +55,9 @@ _log = logging.getLogger(__name__)
 
 Id = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z-]{1,64}$")]
 Owner = Annotated[str, PathParam(pattern=r"^[0-9A-Za-z-]{1,64}$")]
-Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Question = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=LONGEST_QUESTION)
+]
 
 
 class _Body(BaseModel):
@@ -66,8 +68,16 @@ class ReadyBody(_Body):
     posts: list[tuple[Id, Annotated[str, Field(max_length=100)]]]
 
 
+class Said(_Body):
+    """A question of the same talk and its answer, which is empty when there was none."""
+
+    question: Question
+    answer: str = Field(max_length=4000)
+
+
 class AskBody(ReadyBody):
     question: Question
+    before: list[Said] = Field(default=[], max_length=5)
     instead_of: Id | None = None  # an answer that nobody waits for any more
 
 
@@ -212,7 +222,8 @@ def create_app(writer: Writer, shelves: Shelves, examples: Path = EXAMPLES) -> F
         left = shelf.answer(body.instead_of)
         if left is not None:
             writer.give_up(left)
-        answer = writer.ask(session, titles, body.question, owner, headings)
+        before = [(said.question, said.answer) for said in body.before]
+        answer = writer.ask(session, titles, body.question, owner, headings, before)
         shelf.keep(answer)
         return {"missing": [], "answer": answer.view()}
 

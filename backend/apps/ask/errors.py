@@ -18,5 +18,9 @@ def answer_gone() -> AppError:
     return AppError("A13_ANSWER_GONE", 404, "이 답은 더 이상 없습니다. 다시 물어봐 주세요.")
 
 
+def invalid(field: str, message: str) -> AppError:
+    return AppError.from_code(ErrorCode.VALIDATION_FAILED, details={"fields": {field: [message]}})
+
+
 def not_found() -> AppError:
     return AppError.from_code(ErrorCode.NOT_FOUND)

@@ -3,7 +3,7 @@
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskWrite.json",
   "title": "AskWrite",
   "type": "object",
-  "description": "A question about all posts of the caller outside the trash (MODULE_CONTRACTS.md section 22). Never logged or stored.",
+  "description": "A question about all posts of the caller outside the trash (MODULE_CONTRACTS.md section 22). Kept in a conversation of the caller; never logged.",
   "properties": {
     "question": {
       "type": "string",
@@ -14,7 +14,12 @@
     "instead_of": {
       "type": "string",
       "format": "uuid",
-      "description": "An answer of the caller that nobody waits for any more; it is given up."
+      "description": "An answer of the caller that nobody waits for any more; it is given up. If it belongs to the same conversation and to the same question, the new answer takes its place."
+    },
+    "conversation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Goes on with this conversation of the caller: the question may refer to what was said before. Without it a new conversation begins."
     }
   },
   "required": [
