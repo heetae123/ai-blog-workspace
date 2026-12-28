@@ -29,6 +29,13 @@
   padding-inline: 24px;
 }
 
+/* What has an edge of its own is as wide as the box for the question. */
+.a13-start > :is(.a13-help, .state) {
+  width: calc(100% - 48px);
+  max-width: var(--col);
+  padding-inline: 20px;
+}
+
 /* ---- before a question ---- */
 
 .a13-start {
@@ -722,6 +729,10 @@
   .a13-main > :not(.a13-chatbar, .sr-only),
   .a13-talks {
     padding-inline: 16px;
+  }
+
+  .a13-start > :is(.a13-help, .state) {
+    width: calc(100% - 32px);
   }
 
   .a13-hello h1 {

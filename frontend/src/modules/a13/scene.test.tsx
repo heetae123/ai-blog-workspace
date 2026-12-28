@@ -130,7 +130,8 @@ describe('A13 the 3D page', () => {
     await waitFor(() =>
       expect(within(screen.getByRole('main')).getByRole('link', { name: ASK.toAnswer })).toHaveAttribute('href', `/ask?q=${encodeURIComponent('책은 몇 권?')}`),
     )
-    expect(address(router)).toBe('/ask/how/search?q=책은 몇 권?')
+    // With its answer: loading the page once more does not ask once more.
+    await waitFor(() => expect(address(router)).toMatch(/^\/ask\/how\/search\?q=책은 몇 권\?&a=[0-9a-f-]{36}$/))
     expect(screen.getByRole('textbox', { name: '질문' })).toHaveValue('책은 몇 권?')
     expect(fake.calls.filter((c) => c.path === '/ask/scene').map((c) => c.body)).toEqual([{ question: Q }, { question: '책은 몇 권?' }])
     await toTheAnswer()
@@ -139,6 +140,22 @@ describe('A13 the 3D page', () => {
     expect(await screen.findByRole('link', { name: ASK.how })).toBeInTheDocument()
     await waitFor(() => expect(address(router)).toBe(`/ask?c=${OTHER}`))
     expect(fake.calls.filter((c) => c.path === '/ask').at(-1)?.body).toMatchObject({ question: '책은 몇 권?' })
+  })
+
+  it('loaded once more, it shows the answer that there is and asks nothing', async () => {
+    const fake = api()
+    const { router, unmount } = renderApp({ path: how('search', Q) })
+    await title('글을 읽습니다')
+    await waitFor(() => expect(address(router)).toContain(`&a=${ID}`))
+    const there = address(router)
+    unmount()
+    for (const client of clients) client.clear()
+    fake.set(`GET /ask/answers/${ID}`, { body: answer() })
+    renderApp({ path: there })
+    await title('글을 읽습니다')
+    await toTheAnswer()
+    await waitFor(() => expect(theAnswer()).toHaveTextContent('도서관은 저녁 8시에 닫습니다. [1]'))
+    expect(fake.count('POST /ask')).toBe(1)
   })
 
   it('the same question asked there once more is answered from the posts as they are now', async () => {

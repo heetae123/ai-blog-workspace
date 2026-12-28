@@ -1,7 +1,7 @@
 // The conversations and their answers in this browser tab. An answer is written elsewhere while it is read here, so there
 // are two steps: asking gives it a number, and then it is read again and again until it is finished. The server keeps it
 // when somebody reads it for the first time after that.
-import { infiniteQueryOptions, queryOptions, QueryObserver, useMutation, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions, QueryObserver, useMutation, useMutationState, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../shared/api/client'
 import { askKeys, readyQuery, type Begun } from '../../shared/ask'
 import { deleteTalk, getAnswer, getTalk, listTalks, postQuestion, type AskAnswer, type AskConversationDetail, type AskConversationPage, type AskTurn, type Within } from './api'
@@ -53,13 +53,15 @@ export const talksQuery = infiniteQueryOptions({
 
 export const turnsOf = (talk: Pick<Talk, 'pages'> | undefined): AskTurn[] => (talk ? [...talk.pages].reverse().flatMap((page) => page.turns) : [])
 
-/** The conversation with a question that has just been taken, as the server has it now. */
+/** The conversation with a question that has just been taken. Asked once more, it stays where it was. */
 function withTurn(talk: Talk, answer: AskAnswer, insteadOf: string | undefined): Talk {
   const { id, question } = answer
-  const turn: AskTurn = { id, question, asked_at: new Date().toISOString(), answer: null, forgotten: false }
-  const replaced = (old: AskTurn) => old.id === insteadOf && old.question === question
-  const pages = talk.pages.map((page, i) => ({ ...page, turns: [...page.turns.filter((old) => !replaced(old)), ...(i === 0 ? [turn] : [])] }))
-  return { ...talk, pages }
+  const isOld = (turn: AskTurn) => turn.id === insteadOf && turn.question === question
+  const turn = (asked_at: string): AskTurn => ({ id, question, asked_at, answer: null, forgotten: false })
+  if (turnsOf(talk).some(isOld)) {
+    return { ...talk, pages: talk.pages.map((page) => ({ ...page, turns: page.turns.map((old) => (isOld(old) ? turn(old.asked_at) : old)) })) }
+  }
+  return { ...talk, pages: talk.pages.map((page, i) => (i === 0 ? { ...page, turns: [...page.turns, turn(new Date().toISOString())] } : page)) }
 }
 
 async function ask(client: QueryClient, question: string, within?: Within): Promise<AskAnswer> {
@@ -75,6 +77,8 @@ async function ask(client: QueryClient, question: string, within?: Within): Prom
     const nothing = { id: conversation_id, title: question, updated_at: new Date().toISOString(), turns: [], has_earlier: false }
     return talk ? withTurn(talk, answer, within?.insteadOf) : within ? undefined : withTurn({ pages: [nothing], pageParams: [undefined] }, answer, undefined)
   })
+  // Something may have been asked in it in another window, too.
+  if (within) void client.invalidateQueries({ queryKey })
   void client.invalidateQueries({ queryKey: askKeys.talks })
   void readToTheEnd(client, id)
   return answer
@@ -110,13 +114,25 @@ export const askedQuery = (question: string) =>
     networkMode: 'always',
   })
 
-/** Asks within a conversation. */
-export function useAskOn() {
+type Sending = Within & { question: string }
+
+/**
+ * Asks within a conversation. What is known of the last question that was sent in `talk` is kept for each of them: with
+ * another one on the screen meanwhile, a question that could not be sent must not get lost.
+ */
+export function useAskOn(talk: string | undefined) {
   const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ question, ...within }: Within & { question: string }) => ask(client, question, within),
+  const { mutate } = useMutation({
+    mutationKey: askKeys.askOn,
+    mutationFn: ({ question, ...within }: Sending) => ask(client, question, within),
     networkMode: 'always',
+    gcTime: KEPT_MS,
   })
+  const sent = useMutationState({
+    filters: { mutationKey: askKeys.askOn, predicate: ({ state }) => talk !== undefined && (state.variables as Sending | undefined)?.talk === talk },
+    select: ({ state }) => ({ what: state.variables as Sending, status: state.status, error: state.error, answer: (state.data as AskAnswer | undefined)?.id }),
+  }).at(-1)
+  return { mutate, sent }
 }
 
 export function useDeleteTalk() {

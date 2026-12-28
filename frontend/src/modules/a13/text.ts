@@ -105,8 +105,8 @@ export const ASK = {
     AI_TOO_SLOW: 'AI가 너무 오래 걸려서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
   } satisfies Record<Trouble, string>,
   nothingToQuote: {
-    AI_OFF: 'AI가 꺼져 있거나 설치되지 않아서 글자가 같은 낱말로만 찾았습니다. AI가 켜지면 비슷한 말로도 찾습니다.',
-    AI_NO_MODEL: 'AI를 아직 내려받지 않아서 글자가 같은 낱말로만 찾았습니다. AI를 내려받으면 비슷한 말로도 찾습니다.',
+    AI_OFF: 'AI가 꺼져 있거나 설치되지 않아서 글자가 같은 낱말로만 찾았습니다. 지금은 줄이지 말고 다 적어서 물어보세요. AI가 켜지면 비슷한 말로도 찾습니다.',
+    AI_NO_MODEL: 'AI를 아직 내려받지 않아서 글자가 같은 낱말로만 찾았습니다. 지금은 줄이지 말고 다 적어서 물어보세요. AI를 내려받으면 비슷한 말로도 찾습니다.',
     AI_FAILED: 'AI가 답을 끝내지 못했습니다. 다시 물어보면 될 수 있습니다.',
     AI_TOO_SLOW: 'AI가 너무 오래 걸려서 멈췄습니다. 다시 물어보면 될 수 있습니다.',
   } satisfies Record<Trouble, string>,

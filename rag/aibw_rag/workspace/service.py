@@ -69,10 +69,11 @@ class ReadyBody(_Body):
 
 
 class Said(_Body):
-    """A question of the same talk and its answer, which is empty when there was none."""
+    """A question of the same talk and its answer: empty when the posts had none, null when it has
+    not been written yet or was lost."""
 
     question: Question
-    answer: str = Field(max_length=4000)
+    answer: str | None = Field(max_length=4000)
 
 
 class AskBody(ReadyBody):

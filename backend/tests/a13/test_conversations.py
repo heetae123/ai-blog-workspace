@@ -133,10 +133,11 @@ def test_an_answer_that_was_never_finished(api: Api, rag: FakeRag) -> None:
     assert_error_body(api.get(f"{ASK}/answers/{lost['id']}"), "A13_ANSWER_GONE", 404)
     rag.writes = False
     other = ask(api, "떡은 어디에?", conversation_id=id, instead_of=lost["id"])
-    assert rag.requests[-1][2]["before"] == []  # there is nothing that was said
+    # What was asked is known all the same.
+    assert rag.requests[-1][2]["before"] == [{"question": "떡은?", "answer": None}]
     assert questions(talk(api, id)) == ["떡은?", "떡은 어디에?"]  # another question: both stay
     again = ask(api, "떡은?", conversation_id=id, instead_of=lost["id"])
-    assert [turn["id"] for turn in talk(api, id)["turns"]] == [other["id"], again["id"]]
+    assert [turn["id"] for turn in talk(api, id)["turns"]] == [again["id"], other["id"]]
 
 
 def test_the_same_question_again_is_not_told_its_old_answer(api: Api, rag: FakeRag) -> None:
@@ -146,6 +147,23 @@ def test_the_same_question_again_is_not_told_its_old_answer(api: Api, rag: FakeR
     ask(api, "떡은?", conversation_id=id, instead_of=first["id"])
     assert rag.requests[-1][2]["before"] == []
     assert len(talk(api, id)["turns"]) == 1
+
+
+def test_an_older_question_again_is_told_what_was_said_before_it(api: Api, rag: FakeRag) -> None:
+    write(api, "도서관", "도서관은 8시에 닫는다.")
+    id = ask(api, "도서관은?")["conversation_id"]
+    old = ask(api, "그럼 주말에는?", conversation_id=id)
+    for n in range(3):
+        ask(api, f"콩이 {n}", conversation_id=id)
+    # Also when it is asked a third time.
+    for _ in range(2):
+        new = ask(api, "그럼 주말에는?", conversation_id=id, instead_of=old["id"])
+        said = [{"question": "도서관은?", "answer": "도서관은 8시에 닫는다."}]
+        assert rag.requests[-1][2]["before"] == said
+        turns = talk(api, id)["turns"]
+        assert [turn["question"] for turn in turns][:2] == ["도서관은?", "그럼 주말에는?"]
+        assert (len(turns), turns[1]["id"]) == (5, new["id"])
+        old = new
 
 
 def test_nothing_is_kept_of_a_question_that_was_not_taken(api: Api, settings: Any) -> None:
@@ -228,6 +246,33 @@ def test_one_that_is_deleted_while_something_is_asked(
     assert not Turn.objects.exists()
 
 
+@pytest.mark.django_db(transaction=True)
+def test_one_that_is_deleted_at_the_moment_something_is_added(
+    api: Api, rag: FakeRag, user: Any
+) -> None:
+    first = ask(api, "떡은?")
+    conversation = Conversation.objects.get(id=first["conversation_id"])
+    adding = threading.Event()
+
+    def add() -> None:
+        try:
+            with transaction.atomic():
+                answer = {**first, "id": str(uuid.uuid4()), "question": "그럼?"}
+                conversations.add(user.pk, conversation, answer, None)
+                adding.set()
+                time.sleep(0.5)
+        finally:
+            connection.close()
+
+    other = threading.Thread(target=add)
+    other.start()
+    assert adding.wait(5)
+    status = api.delete(f"{TALKS}/{first['conversation_id']}").status_code
+    other.join()
+    assert status == 204
+    assert not Conversation.objects.exists() and not Turn.objects.exists()
+
+
 # -- L-11: posts that are deleted ------------------------------------------------------------------
 
 
@@ -266,6 +311,26 @@ def test_a_post_that_is_deleted_for_good_leaves_nothing(
     assert "99분" not in str([turn.answer for turn in Turn.objects.all()])
     # And the service, which may still have it, is not asked for it.
     assert_error_body(api.get(f"{ASK}/answers/{first['id']}"), "A13_ANSWER_GONE", 404)
+
+
+def test_its_words_do_not_stay_in_how_a_later_question_was_understood(
+    api: Api, rag: FakeRag, user: Any
+) -> None:
+    gone = write(api, "비밀", "이름은 노란자전거이다.")
+    write(api, "가게", "가게는 시장에 있다.")
+    first = ask(api, "이름은?")
+    id = first["conversation_id"]
+    rag.meant = "노란자전거 가게는?"
+    later = ask(api, "가게는?", conversation_id=id)
+    elsewhere = ask(api, "가게는?", conversation_id=ask(api, "시장은?")["conversation_id"])
+    interfaces.forget_post(user.pk, uuid.UUID(gone["id"]))
+    turns = talk(api, id)["turns"]
+    assert [turn["forgotten"] for turn in turns] == [True, False]
+    assert turns[1]["answer"] == {**later, "understood_as": None}
+    assert "노란자전거" not in str(
+        [turn.answer for turn in Turn.objects.filter(conversation_id=id)]
+    )
+    assert talk(api, elsewhere["conversation_id"])["turns"][1]["answer"] == elsewhere
 
 
 def test_a_post_that_is_deleted_while_the_answer_is_written(

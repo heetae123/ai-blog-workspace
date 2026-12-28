@@ -59,9 +59,7 @@ def view(owner_id: uuid.UUID, id: uuid.UUID, before: uuid.UUID | None) -> dict[s
         first = turns.filter(id=before).first()
         if first is None:
             raise errors.not_found()
-        turns = turns.filter(
-            Q(asked_at__lt=first.asked_at) | Q(asked_at=first.asked_at, id__lt=before)
-        )
+        turns = _before(turns, first)
     found = list(turns.order_by("-asked_at", "-id")[: TURNS_AT_ONCE + 1])
     return {
         **_summary(conversation),
@@ -72,22 +70,38 @@ def view(owner_id: uuid.UUID, id: uuid.UUID, before: uuid.UUID | None) -> dict[s
 
 def said_before(
     conversation: Conversation, question: str, instead_of: uuid.UUID | None
-) -> list[dict[str, str]]:
-    """What the AI is told of the talk so far, the oldest first. An answer that is about to be
-    replaced (see ``add``) is not part of it."""
-    turns = Turn.objects.filter(conversation=conversation, answer__isnull=False)
-    if instead_of is not None:
-        turns = turns.exclude(id=instead_of, question=question)
+) -> list[dict[str, str | None]]:
+    """What the AI is told of the talk so far, the oldest first. For a question that is asked once
+    more (see ``add``) that is what had been said when it was asked for the first time."""
+    turns = Turn.objects.filter(conversation=conversation)
+    again = _again(conversation, question, instead_of)
+    if again is not None:
+        turns = _before(turns, again)
     last = reversed(turns.order_by("-asked_at", "-id")[:REMEMBERED])
-    return [_said(turn.question, turn.answer or {}) for turn in last]
+    return [_said(turn) for turn in last]
 
 
-def _said(question: str, answer: dict[str, Any]) -> dict[str, str]:
+def _before(turns: QuerySet[Turn], one: Turn) -> QuerySet[Turn]:
+    return turns.filter(Q(asked_at__lt=one.asked_at) | Q(asked_at=one.asked_at, id__lt=one.id))
+
+
+def _again(conversation: Conversation, question: str, instead_of: uuid.UUID | None) -> Turn | None:
+    """The turn that the new one takes the place of: the same question of the same talk."""
+    if instead_of is None:
+        return None
+    turns = Turn.objects.filter(conversation=conversation)
+    return turns.filter(id=instead_of, question=question).first()
+
+
+def _said(turn: Turn) -> dict[str, str | None]:
+    answer = turn.answer
+    if answer is None:  # still being written, lost or forgotten: the question helps all the same
+        return {"question": turn.question, "answer": None}
     text = answer["text"]
     if answer["result"] == "ANSWERED":  # the numbers of its sources mean nothing any more
         text = _MARK.sub("", text).replace("\\[", "[")
     return {
-        "question": answer["understood_as"] or question,
+        "question": answer["understood_as"] or turn.question,
         "answer": text[:_LONGEST_REMEMBERED],
     }
 
@@ -124,7 +138,7 @@ def add(
     instead_of: uuid.UUID | None,
 ) -> Turn:
     """The question has been taken. A new conversation begins with it if there is none yet. When
-    the same question has been asked once more, only the new answer stays."""
+    the same question has been asked once more, the new answer takes the place of the old one."""
     question = answer["question"]
     now = timezone.now()
     with transaction.atomic():
@@ -134,12 +148,13 @@ def add(
             )
         elif not Conversation.objects.filter(id=conversation.id).update(updated_at=now):
             raise errors.not_found()  # deleted in the meantime
-        if instead_of is not None:
-            Turn.objects.filter(
-                conversation=conversation, id=instead_of, question=question
-            ).delete()
+        asked_at = now
+        again = _again(conversation, question, instead_of)
+        if again is not None:
+            asked_at = again.asked_at
+            again.delete()
         turn = Turn.objects.create(
-            id=answer["id"], conversation=conversation, question=question, asked_at=now
+            id=answer["id"], conversation=conversation, question=question, asked_at=asked_at
         )
     return keep(owner_id, turn, answer)
 
@@ -164,22 +179,37 @@ def keep(owner_id: uuid.UUID, turn: Turn, answer: dict[str, Any]) -> Turn:
 
 
 def delete(owner_id: uuid.UUID, id: uuid.UUID) -> None:
-    owned(owner_id, id).delete()
+    with transaction.atomic():
+        # Whoever is adding a question to it (add) is waited for: that one is deleted, too.
+        found = Conversation.objects.select_for_update().filter(owner_id=owner_id, id=id).first()
+        if found is None:
+            raise errors.not_found()
+        found.delete()
 
 
 def forget_post(owner_id: uuid.UUID, post_id: uuid.UUID) -> int:
     """The post is deleted for good: so is what was quoted from it, and every answer that was
-    written from it. The question stays, and so do answers that only had it beside others."""
+    written from it. The question stays, and so do answers that only had it beside others. How the
+    questions after it were understood may have words of that answer in it, so this goes, too."""
     gone = str(post_id)
     with transaction.atomic():
         _one_after_the_other(owner_id)
-        turns = Turn.objects.select_for_update().filter(
-            conversation__owner_id=owner_id, answer__sources__contains=[{"post_id": gone}]
+        turns = Turn.objects.select_for_update(of=("self",))
+        rows = list(
+            turns.filter(
+                conversation__owner_id=owner_id, answer__sources__contains=[{"post_id": gone}]
+            )
         )
-        rows = list(turns)
         for turn in rows:
             _forget(turn, gone)
             turn.save(update_fields=["answer", "forgotten"])
+        for turn in rows:
+            if not turn.forgotten:
+                continue
+            later = turns.filter(conversation_id=turn.conversation_id, answer__isnull=False)
+            for one in later.filter(asked_at__gte=turn.asked_at):
+                one.answer = {**(one.answer or {}), "understood_as": None}
+                one.save(update_fields=["answer"])
     return len(rows)
 
 

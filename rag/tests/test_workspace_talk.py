@@ -30,13 +30,16 @@ from .test_workspace import (
     writer,
 )
 
-TALK = [("떡볶이에 고추장은 얼마나 넣어?", "두 숟가락 넣습니다."), ("언제 만들어?", "")]
+TALK: list[tuple[str, str | None]] = [
+    ("떡볶이에 고추장은 얼마나 넣어?", "두 숟가락 넣습니다."),
+    ("언제 만들어?", ""),
+]
 
 
 def go_on(
     writer: Writer,
     question: str,
-    before: list[tuple[str, str]] = TALK,
+    before: list[tuple[str, str | None]] = TALK,
     posts: tuple[Post, ...] = ALL,
 ) -> answering.Answer:
     library = filled(*posts)
@@ -93,6 +96,7 @@ def test_a_model_that_sleeps_is_said_to_wake(ai: FakeAI, writer: Writer) -> None
     [
         ("고친 질문: 콩이는 언제 자?", "콩이는 언제 자?"),
         ("새 질문: 콩이는 언제 자?", "콩이는 언제 자?"),
+        ("고친 질문:\n콩이는 언제 자?", "콩이는 언제 자?"),
         ('"콩이는 언제 자?"', "콩이는 언제 자?"),
         ("\n콩이는 언제 자?\n이렇게 고쳤습니다.", "콩이는 언제 자?"),
         ("언제 자", "언제 자?"),  # the same: as it was typed
@@ -121,21 +125,44 @@ def test_other_words_are_thought_of_for_what_was_meant(ai: FakeAI, writer: Write
     assert "우주선은" in view["missing_words"] and "그건" not in view["missing_words"]
 
 
-def test_a_number_of_the_talk_is_in_no_post(ai: FakeAI, writer: Writer) -> None:
-    ai.say = meaning("떡은 물에 몇 분 담가?", "45분입니다 [1].")
+def test_a_question_without_an_answer_yet_is_told_as_one(ai: FakeAI, writer: Writer) -> None:
+    ai.say = meaning("떡은 물에 몇 분 담가?")
+    finished(go_on(writer, "그럼 물에는?", [("떡볶이는 언제 만들어?", None)]))
+    assert "질문: 떡볶이는 언제 만들어?\n\n[새 질문]" in ai.questions()[0]
+
+
+@pytest.mark.parametrize("meant", ["떡은 물에 몇 분 담가?", "45분 둔 떡은 물에 몇 분 담가?"])
+def test_a_number_of_an_earlier_answer_is_in_no_post(
+    ai: FakeAI, writer: Writer, meant: str
+) -> None:
+    ai.say = meaning(meant, "45분입니다 [1].")
     view = finished(go_on(writer, "그럼 떡은?", [("오븐에는 얼마나 둬?", "45분 둡니다.")]))
     assert view["unsupported_numbers"] == ["45"]
+    # Somebody has typed it: then it is known.
+    view = finished(go_on(writer, "그럼 떡은?", [("오븐에 45분 두면?", "좋습니다.")]))
+    assert view["unsupported_numbers"] == []
 
 
-def test_without_the_model_the_question_before_helps(ai: FakeAI) -> None:
+@pytest.mark.parametrize(
+    "question",
+    ["우주선은 언제 떠나?", "내 통장 비밀번호는?", "고마워", "김치찌개 레시피", "그럼 저거는?"],
+)
+def test_without_the_model_nothing_of_the_talk_is_taken_for_the_answer(question: str) -> None:
     writer = Writer(OllamaClient("http://127.0.0.1:9", timeout_s=2))
     quoted(finished(go_on(writer, "떡은 물에 몇 분 담가?")), "AI_OFF")  # clear enough by itself
-    view = finished(go_on(writer, "그럼 저거는?", [("콩이는 초콜릿 먹어도 돼?", "안 됩니다.")]))
-    assert (view["result"], view["trouble"]) == ("QUOTED", "AI_OFF")
-    assert view["sources"][0]["post_id"] == "p-dog"
-    view = finished(go_on(writer, "그럼 저거는?", [("우주선은 언제 떠나?", "")]))
+    view = finished(go_on(writer, question, [("콩이는 초콜릿 먹어도 돼?", "안 됩니다.")]))
     assert (view["result"], view["trouble"]) == ("NOT_IN_POSTS", "AI_OFF")
-    assert "우주선은" not in view["missing_words"]  # that was asked before, not now
+    assert view["understood_as"] is None
+
+
+def test_an_answer_that_is_finished_is_not_given_up(ai: FakeAI, client: TestClient) -> None:
+    send(client, "anna", TTEOK)
+    body = {"posts": listing(TTEOK), "question": "떡은 물에 몇 분 담가?"}
+    got = client.post("/v1/anna/ask", json=body).json()["answer"]
+    where = f"/v1/anna/answers/{got['id']}"
+    until(lambda: client.get(where).json()["answer"]["state"] == "DONE")
+    client.post("/v1/anna/ask", json={**body, "instead_of": got["id"]})
+    assert client.get(where).status_code == 200
 
 
 def test_a_model_that_fails_after_it_has_understood(ai: FakeAI, writer: Writer) -> None:

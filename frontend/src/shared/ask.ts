@@ -21,6 +21,8 @@ export const askKeys = {
   /** The list of the conversations, and one of them. */
   talks: ['a13', 'talks'] as const,
   talk: (id: string) => ['a13', 'talk', id] as const,
+  /** Asking within a conversation: a mutation, not a query. */
+  askOn: ['a13', 'ask-on'] as const,
 }
 
 /** A question as it is asked: without spaces around it and not longer than allowed. No emoji is cut in two. */

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { errorMessage } from '../../shared/api/messages'
@@ -17,6 +17,7 @@ export function Talks({ current }: { current: string | undefined }) {
   const list = useInfiniteQuery(talksQuery)
   const remove = useDeleteTalk()
   const [leaving, setLeaving] = useState<AskConversation | null>(null)
+  const title = useRef<HTMLHeadingElement>(null)
   const talks = list.data?.pages.flatMap((page) => page.items) ?? []
 
   const close = () => {
@@ -27,6 +28,7 @@ export function Talks({ current }: { current: string | undefined }) {
     remove.mutate(talk.id, {
       onSuccess: () => {
         close()
+        title.current?.focus() // the button that was pressed is gone
         if (talk.id === current) void navigate(askPath(''), { replace: true })
       },
     })
@@ -35,7 +37,7 @@ export function Talks({ current }: { current: string | undefined }) {
     <>
       <aside className="a13-talks" id="talks" aria-labelledby="a13-talks-title">
         <div className="a13-talks-head">
-          <h2 id="a13-talks-title" className="section-title">
+          <h2 ref={title} tabIndex={-1} id="a13-talks-title" className="section-title">
             {ASK.talks}
           </h2>
           {current && (

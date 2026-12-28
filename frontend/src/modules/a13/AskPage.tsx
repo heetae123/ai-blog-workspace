@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { errorMessage } from '../../shared/api/messages'
 import { useRecentPosts } from '../../shared/api/queries'
 import { askPath, readyQuery, tidyQuestion, useAskAnew } from '../../shared/ask'
 import { Glyph } from '../../shared/ui/Glyph'
@@ -161,26 +162,29 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
   const askAnew = useAskAnew()
   const begun = useQuery({ ...askedQuery(first), enabled: first !== '' })
   const kept = useInfiniteQuery({ ...talkQuery(talk ?? ''), enabled: talk !== undefined })
-  const next = useAskOn()
+  const { mutate, sent } = useAskOn(talk)
   const turns = talk ? turnsOf(kept.data) : []
   const last = turns.at(-1)
-  const live = useQuery({ ...answerQuery(last?.id ?? ''), enabled: last !== undefined && last.answer === null && !last.forgotten })
-  const isLive = last !== undefined && last.answer === null && !last.forgotten
-  const unfinished = isLive && !live.isError && live.data?.state !== 'DONE' ? last : undefined
+  // What is read out: the answer that was asked for last.
+  const newest = turns.find((turn) => turn.id === sent?.answer) ?? last
+  const isLive = newest !== undefined && newest.answer === null && !newest.forgotten
+  const live = useQuery({ ...answerQuery(newest?.id ?? ''), enabled: isLive })
 
   // What was sent here and has not been taken yet, or could not be.
-  const sent = next.variables?.talk === talk && !next.isSuccess ? next.variables : undefined
-  const pending = first || (sent?.question ?? '')
-  const error = first ? begun.error : sent && next.error
+  const waiting = sent && sent.status !== 'success' ? sent : undefined
+  const pending = first || (waiting?.what.question ?? '')
+  const error = first ? begun.error : waiting?.error
   const busy = pending !== '' && !error
+  // A question that is asked once more stays where it is.
+  const place = waiting && turns.find((turn) => turn.id === waiting.what.insteadOf && turn.question === pending)?.id
 
-  const send = (question: string, insteadOf = unfinished?.id) => {
-    if (talk) return next.mutate({ question, talk, insteadOf })
+  const send = (question: string, insteadOf?: string) => {
+    if (talk) return mutate({ question, talk, insteadOf })
     askAnew(question)
     void navigate(askPath(question), { replace: true })
   }
   const retry = () => {
-    if (sent) next.mutate(sent)
+    if (waiting) mutate(waiting.what)
     else askAnew(first)
   }
 
@@ -189,29 +193,45 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
   useEffect(() => {
     if (begunTalk) void navigate(talkPath(begunTalk), { replace: true })
   }, [begunTalk, navigate])
-  useTheEnd({ talk, turns, pending, growth: `${live.data?.state} ${live.data?.text.length}` })
+  useTheEnd({ talk, turns, pending: place ? '' : pending, growth: `${live.data?.state} ${live.data?.text.length}` })
 
   const waits = live.data ? ASK.waits[live.data.state] : ASK.asking
-  const said = busy ? ASK.asking : !isLive || live.isError ? '' : live.data?.state === 'DONE' ? spoken(live.data) : waits
+  const said = busy ? ASK.asking : !isLive ? '' : live.isError ? (isGone(live.error) ? ASK.lost : errorMessage(live.error)) : live.data?.state === 'DONE' ? spoken(live.data) : waits
   let content: ReactNode
-  if (talk && !kept.data) {
-    content = kept.isError ? (
-      isGone(kept.error) ? (
-        <EmptyState
-          title={ASK.talkGone}
+  // Deleted in another window: found out when it is opened, or when something is asked in it.
+  if (talk && ((!kept.data && isGone(kept.error)) || (waiting && isGone(error)))) {
+    content = (
+      <EmptyState
+        title={ASK.talkGone}
+        action={
+          <Link className="btn" to={askPath('')}>
+            {ASK.newTalk}
+          </Link>
+        }
+      />
+    )
+  } else if (talk && !kept.data) {
+    content = kept.isError ? <ErrorState error={kept.error} onRetry={() => void kept.refetch()} /> : <LoadingState />
+  }
+  const sending = pending && (
+    <Said key="sending" question={pending} busy={busy}>
+      {error ? (
+        <ErrorState
+          error={error}
           action={
-            <Link className="btn" to={askPath('')}>
-              {ASK.newTalk}
-            </Link>
+            <>
+              <button type="button" className="btn" onClick={retry}>
+                {ASK.again}
+              </button>
+              {searchLink}
+            </>
           }
         />
       ) : (
-        <ErrorState error={kept.error} onRetry={() => void kept.refetch()} />
-      )
-    ) : (
-      <LoadingState />
-    )
-  }
+        <Waiting text={ASK.asking} />
+      )}
+    </Said>
+  )
   return (
     <div className="a13-main">
       <div className="a13-chatbar">
@@ -236,26 +256,15 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
                 {ASK.earlier}
               </button>
             )}
-            {talk && turns.map((turn) => <Turn key={turn.id} talk={talk} turn={turn} last={turn === last && !pending} again={busy ? undefined : () => send(turn.question, turn.id)} />)}
-            {pending && (
-              <Said question={pending} busy={busy}>
-                {error ? (
-                  <ErrorState
-                    error={error}
-                    action={
-                      <>
-                        <button type="button" className="btn" onClick={retry}>
-                          {ASK.again}
-                        </button>
-                        {searchLink}
-                      </>
-                    }
-                  />
+            {talk &&
+              turns.map((turn) =>
+                turn.id === place ? (
+                  sending
                 ) : (
-                  <Waiting text={ASK.asking} />
-                )}
-              </Said>
-            )}
+                  <Turn key={turn.id} talk={talk} turn={turn} last={turn === last && (!pending || Boolean(place))} again={busy ? undefined : () => send(turn.question, turn.id)} />
+                ),
+              )}
+            {!place && sending}
           </>
         )}
       </div>

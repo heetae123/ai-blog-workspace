@@ -12,7 +12,7 @@ import { scenePath, type SceneName } from './scenes'
 
 const PLAYS: Record<SceneName, SimPlay> = { search, learn, settings }
 
-export function simHost(client: QueryClient, question: string, answer: string | undefined, end: SimHost['end']): SimHost {
+export function simHost(client: QueryClient, question: string, answer: string | undefined, answerTo: (question: string) => string | undefined, end: SimHost['end']): SimHost {
   /** The scenes tell the reader what an error carries as `said`. */
   async function told<T>(request: Promise<T>): Promise<T> {
     try {
@@ -30,8 +30,7 @@ export function simHost(client: QueryClient, question: string, answer: string | 
     search: (query) => told(postScene(query)),
     learning: () => told(getFixedScene('learning')),
     settings: () => told(getFixedScene('settings')),
-    // What is typed inside of the scene is another question.
-    writing: (query) => watchAnswer(client, query, query === question ? answer : undefined),
+    writing: (query) => watchAnswer(client, query, answerTo(query)),
     end,
   }
 }

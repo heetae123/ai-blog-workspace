@@ -402,7 +402,7 @@ describe('A13 an answer', () => {
       [`GET /ask/answers/${id(1)}`]: { status: 404, body: errorBody('A13_ANSWER_GONE', 'x') },
     })
     renderApp({ path: ask(Q) })
-    expect(await screen.findByText(ASK.lost)).toBeInTheDocument()
+    await waitFor(() => expect(answers()[0]).toHaveTextContent(ASK.lost))
     fake.set('POST /ask', { status: 202, body: answer({ id: id(2) }) })
     await userEvent.click(screen.getByRole('button', { name: ASK.again }))
     expect(await finished()).toBeInTheDocument()
@@ -451,7 +451,8 @@ describe('A13 a conversation', () => {
 
   it('L-10 opens one that is kept, also when nothing can be asked, and asks nothing by itself', async () => {
     const off = { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) }
-    const fake = api({ [TALK_KEY]: { body: talk([turn(), turn({ id: id(2), question: '둘째?', text: '둘째 답입니다.' })]) }, 'POST /ask/ready': off, 'POST /ask': off })
+    const turns = [turn(), turn({ id: id(2), question: '둘째?', text: '둘째 답입니다.' })]
+    const fake = api({ [TALK_KEY]: () => ({ body: talk([...turns]) }), 'POST /ask/ready': off, 'POST /ask': off })
     renderApp({ path: THERE })
     await seeAnswer('둘째 답입니다.')
     expect(answers()).toHaveLength(2)
@@ -462,7 +463,11 @@ describe('A13 a conversation', () => {
     await userEvent.type(await box(), '셋째?{Enter}')
     expect(await screen.findByText('지금은 물어볼 수 없습니다. 글쓰기와 저장, 발행은 그대로 됩니다.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /셋째\?$/ })).toBeInTheDocument()
-    fake.set('POST /ask', { status: 202, body: answer({ id: id(3), question: '셋째?', text: '셋째 답입니다.' }) })
+    const third = turn({ id: id(3), question: '셋째?', text: '셋째 답입니다.' })
+    fake.set('POST /ask', () => {
+      turns.push(third)
+      return { status: 202, body: third.answer }
+    })
     await userEvent.click(screen.getByRole('button', { name: ASK.again }))
     await seeAnswer('셋째 답입니다.')
     expect(answers()).toHaveLength(3)
@@ -477,7 +482,8 @@ describe('A13 a conversation', () => {
     // Too late: it was not read in time.
     fake.set(`GET /ask/answers/${id(1)}`, { status: 404, body: errorBody('A13_ANSWER_GONE', 'x') })
     renderApp({ path: THERE })
-    expect(await screen.findByText(ASK.lost)).toBeInTheDocument()
+    await waitFor(() => expect(answers()[0]).toHaveTextContent(ASK.lost))
+    expect(spokenNow()).toContain(ASK.lost)
     expect(await box()).toBeEnabled()
   })
 
@@ -490,16 +496,92 @@ describe('A13 a conversation', () => {
     await waitFor(() => expect(fake.last('POST /ask')?.body).toEqual({ question: Q, conversation_id: TALK, instead_of: id(1) }))
   })
 
-  it('a new question gives up the one that is still being answered', async () => {
+  it('L-09 a new question does not take the answer away that is still being written', async () => {
     const fake = many(1)
     renderApp({ path: ask('첫째 질문?') })
     await waitFor(() => expect(spokenNow()).toContain(ASK.waits.READING))
-    fake.set(`GET /ask/answers/${id(1)}`, { status: 404, body: errorBody('A13_ANSWER_GONE', 'x') })
     await userEvent.type(await box(), '둘째 질문?{Enter}')
     await seeAnswer('둘째 질문? 답 2')
-    expect(fake.last('POST /ask')?.body).toEqual({ question: '둘째 질문?', conversation_id: TALK, instead_of: id(1) })
+    expect(fake.last('POST /ask')?.body).toEqual({ question: '둘째 질문?', conversation_id: TALK })
+    fake.set(`GET /ask/answers/${id(1)}`, { body: answer({ question: '첫째 질문?', text: '첫째 답입니다.' }) })
+    await waitFor(() => expect(answers()[0]).toHaveTextContent('첫째 답입니다.'), { timeout: 3_000 })
     expect(answers()).toHaveLength(2)
-    expect(await screen.findByText(ASK.lost)).toBeInTheDocument()
+  })
+
+  const asked = () => screen.getAllByRole('heading', { level: 2 }).filter((h) => h.classList.contains('a13-question')).map((h) => h.lastChild?.textContent)
+
+  it('L-09 an older question that is asked once more stays where it was', async () => {
+    const lost: AskTurn = { ...turn({ id: id(2), question: '그럼 주말에는?' }), answer: null, forgotten: true }
+    let turns = [turn(), lost, turn({ id: id(3), question: '셋째?', text: '셋째 답입니다.' })]
+    let send: (() => void) | undefined
+    const fake = api({ [TALK_KEY]: () => ({ body: talk(turns) }) })
+    fake.set('POST /ask', async () => {
+      await new Promise<void>((resolve) => (send = resolve))
+      const now = answer({ id: id(4), question: '그럼 주말에는?', text: '주말에는 5시입니다.' })
+      turns = [turns[0], { ...lost, id: id(4), answer: now, forgotten: false }, turns[2]]
+      return { status: 202, body: now }
+    })
+    renderApp({ path: THERE })
+    await userEvent.click(await screen.findByRole('button', { name: ASK.again }))
+    await waitFor(() => expect(send).toBeDefined())
+    expect(asked()).toEqual([Q, '그럼 주말에는?', '셋째?'])
+    expect(answers()[1]).toHaveAttribute('aria-busy', 'true')
+    act(() => send?.())
+    await waitFor(() => expect(answers()[1]).toHaveTextContent('주말에는 5시입니다.'))
+    expect(asked()).toEqual([Q, '그럼 주말에는?', '셋째?'])
+    expect(fake.last('POST /ask')?.body).toEqual({ question: '그럼 주말에는?', conversation_id: TALK, instead_of: id(2) })
+  })
+
+  it('L-10 what was asked in another window comes in with the next question', async () => {
+    let turns = [turn()]
+    const fake = api({ [TALK_KEY]: () => ({ body: talk(turns) }) })
+    renderApp({ path: THERE })
+    await finished()
+    fake.set('POST /ask', () => {
+      const mine = turn({ id: id(3), question: '셋째?' })
+      turns = [turns[0], turn({ id: id(2), question: '둘째?' }), mine]
+      return { status: 202, body: mine.answer }
+    })
+    await userEvent.type(await box(), '셋째?{Enter}')
+    await waitFor(() => expect(asked()).toEqual([Q, '둘째?', '셋째?']))
+  })
+
+  it('L-10 a question that could not be sent waits in its own conversation', async () => {
+    const OTHER = '7a1b0c2d-1111-4111-8111-0000000000c2'
+    let refuse: (() => void) | undefined
+    const other = turn({ id: id(5), conversation_id: OTHER, question: '다른 이야기?' })
+    let turns = [other]
+    const fake = api({ [TALK_KEY]: { body: talk([turn()]) }, [`GET /ask/conversations/${OTHER}`]: () => ({ body: talk(turns, { id: OTHER }) }) })
+    fake.set('POST /ask', async ({ body }) => {
+      if ((body as { conversation_id: string }).conversation_id === TALK) {
+        await new Promise<void>((resolve) => (refuse = resolve))
+        return { status: 503, body: errorBody('A13_UNAVAILABLE', 'x', { retryable: true }) }
+      }
+      const mine = turn({ id: id(6), conversation_id: OTHER, question: '그쪽 질문?' })
+      turns = [other, mine]
+      return { status: 202, body: mine.answer }
+    })
+    const { router } = renderApp({ path: THERE })
+    await userEvent.type(await box(), '늦은 질문?{Enter}')
+    await waitFor(() => expect(refuse).toBeDefined())
+    await act(() => router.navigate(`/ask?c=${OTHER}`))
+    await waitFor(() => expect(asked()).toEqual(['다른 이야기?']))
+    await userEvent.type(await box(), '그쪽 질문?{Enter}')
+    await waitFor(() => expect(asked()).toEqual(['다른 이야기?', '그쪽 질문?']))
+    act(() => refuse?.())
+    await act(() => router.navigate(THERE))
+    await waitFor(() => expect(asked()).toEqual([Q, '늦은 질문?']))
+    expect(await screen.findByRole('button', { name: ASK.again })).toBeInTheDocument()
+  })
+
+  it('L-10 a question for one that was deleted in another window', async () => {
+    const fake = api({ [TALK_KEY]: { body: talk([turn()]) }, 'POST /ask': { status: 404, body: errorBody('NOT_FOUND', 'x') } })
+    renderApp({ path: THERE })
+    await userEvent.type(await box(), '그럼?{Enter}')
+    expect(await screen.findByText(ASK.talkGone)).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getAllByRole('link', { name: ASK.newTalk }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: ASK.again })).toBeNull()
+    expect(fake.count('POST /ask')).toBe(1)
   })
 
   it('L-10 an answer that nobody looks at any more is still read to its end, because it is kept only then', async () => {
@@ -674,12 +756,14 @@ describe('A13 the list of the conversations', () => {
     await userEvent.click(screen.getByRole('button', { name: ASK.deleteYes }))
     await waitFor(() => expect(screen.queryByText(items[1].title)).toBeNull())
     expect(address(router)).toBe(THERE)
+    expect(screen.getByRole('heading', { name: ASK.talks })).toHaveFocus()
 
     fake.set(`DELETE /ask/conversations/${TALK}`, () => ((there = []), { status: 404, body: errorBody('NOT_FOUND', 'x') })) // in another window
     await bin(Q)
     await userEvent.click(screen.getByRole('button', { name: ASK.deleteYes }))
     expect(await screen.findByText(ASK.noTalks)).toBeInTheDocument()
     expect(address(router)).toBe('/ask')
+    expect(document.body).not.toHaveFocus()
   })
 
   it('says when it cannot be read; asking still works', async () => {

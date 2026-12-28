@@ -75,6 +75,7 @@ _ALONE = """당신은 대화를 읽고 [새 질문]을 앞의 대화 없이도 �
 새 질문: 우리 집 와이파이 비밀번호가 뭐야?
 고친 질문: 우리 집 와이파이 비밀번호가 뭐야?"""
 LONGEST_QUESTION = 200
+_ITS_NAME = re.compile(r"^(?:고친|새)?\s*질문\s*:\s*")
 
 _TROUBLES: dict[type[Exception], str] = {
     NotRunning: "AI_OFF",
@@ -167,16 +168,19 @@ def _given(question: str, pieces: Sequence[Chunk], titles: Mapping[str, str]) ->
     return "\n".join([question, *texts])
 
 
-def _talk(before: Sequence[tuple[str, str]], question: str) -> str:
-    said = "\n".join(f"질문: {asked}\n답: {answer or REFUSAL}" for asked, answer in before)
+def _talk(before: Sequence[tuple[str, str | None]], question: str) -> str:
+    said = "\n".join(
+        f"질문: {asked}" if answer is None else f"질문: {asked}\n답: {answer or REFUSAL}"
+        for asked, answer in before
+    )
     return f"[앞의 대화]\n{said}\n\n[새 질문]\n{question}"
 
 
 def alone(text: str, question: str) -> str:
     """The question as the model wrote it to be understood alone; the one that was typed when
     there is nothing usable or it means the same."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    written = re.sub(r"^(?:고친|새)?\s*질문\s*:\s*", "", lines[0]) if lines else ""
+    lines = [_ITS_NAME.sub("", line.strip()) for line in text.splitlines()]
+    written = next((line for line in lines if line), "")
     written = written.strip("\"'“”‘’ ")
     usable = _plain(written) and len(written) <= LONGEST_QUESTION
     return written if usable and _plain(written) != _plain(question) else question
@@ -441,7 +445,7 @@ class Answer:
         titles: Mapping[str, str],
         who: str = "",
         headings: Mapping[str, Collection[str]] | None = None,
-        before: Sequence[tuple[str, str]] = (),
+        before: Sequence[tuple[str, str | None]] = (),
     ) -> None:
         self.id = str(uuid.uuid4())
         self.question = question
@@ -556,7 +560,7 @@ class Writer:
         question: str,
         who: str = "",
         headings: Mapping[str, Collection[str]] | None = None,
-        before: Sequence[tuple[str, str]] = (),
+        before: Sequence[tuple[str, str | None]] = (),
     ) -> Answer:
         """The answer, to be read while it is written. The pieces found are in it already, but
         for a question in the middle of a talk (``before``), which has to be understood first. Who
@@ -577,8 +581,10 @@ class Writer:
         return answer
 
     def give_up(self, answer: Answer) -> None:
-        """Nobody waits for this answer any more."""
+        """Nobody waits for this answer any more. One that is finished already stays."""
         with self._change:
+            if answer.is_done:
+                return
             answer.given_up = True
             if answer in self._waiting:
                 self._waiting.remove(answer)
@@ -681,7 +687,10 @@ class Writer:
             nothing = {"result": "NOT_IN_POSTS", "text": "", "missing_words": self._missing(answer)}
             return {**nothing, "pieces": found, "other_words": False}
         text = tidy(text, len(pieces), given)
-        strange = strange_numbers(text, given)
+        # What the model has made of the question may have a number of an earlier answer in it, and
+        # that one may have been wrong.
+        asked = " ".join([*(said for said, _ in answer.before), answer.question])
+        strange = strange_numbers(text, _given(asked, pieces, answer.titles))
         return {"result": "ANSWERED", "text": text, "unsupported_numbers": strange}
 
     def _understand(self, answer: Answer, model: str) -> None:
@@ -752,14 +761,6 @@ class Writer:
     def _quote(self, answer: Answer) -> dict[str, Any]:
         """The best sentence as it is written, without the model."""
         shown = self._quoted(answer)
-        if answer.before and answer.meant == answer.question and (not shown or shown["abstained"]):
-            # Nobody has understood it. The words of the question before may be the missing ones.
-            typed, answer.meant = answer.question, f"{answer.before[-1][0]} {answer.question}"
-            joined = self._quoted(answer)
-            if joined is None or joined["abstained"]:
-                answer.meant = typed
-            else:
-                shown = joined
         pieces = look(answer.session, answer.meant)
         if shown is None or shown["abstained"]:
             missing = shown["missing_words"] if shown else []
