@@ -15,10 +15,12 @@ const LOOK_AGAIN_MS = 5_000
 
 export const askKeys = {
   ready: ['a13', 'ready'] as const,
-  /** Which answer belongs to a question. */
+  /** Which answer and conversation a question has begun (Begun). */
   asked: (question: string) => ['a13', 'asked', question] as const,
-  answers: ['a13', 'answer'] as const,
   answer: (id: string) => ['a13', 'answer', id] as const,
+  /** The list of the conversations, and one of them. */
+  talks: ['a13', 'talks'] as const,
+  talk: (id: string) => ['a13', 'talk', id] as const,
 }
 
 /** A question as it is asked: without spaces around it and not longer than allowed. No emoji is cut in two. */
@@ -26,6 +28,13 @@ export function tidyQuestion(text: string): string {
   return [...text.trim()].slice(0, MAX_QUESTION).join('').trim()
 }
 
+/** What came of a question that began a conversation. */
+export interface Begun {
+  answer: string
+  talk: string
+}
+
+/** Asks a question: a new conversation begins with it. */
 export function askPath(question: string): string {
   const q = tidyQuestion(question)
   return q ? `/ask?q=${encodeURIComponent(q)}` : '/ask'
@@ -55,7 +64,7 @@ export function useAskAnew(): (question: string) => void {
   return useCallback(
     (question) => {
       const queryKey = askKeys.asked(tidyQuestion(question))
-      if (client.isFetching({ queryKey }) === 0 && !isGrowing(client, client.getQueryData<string>(queryKey))) void client.resetQueries({ queryKey })
+      if (client.isFetching({ queryKey }) === 0 && !isGrowing(client, client.getQueryData<Begun>(queryKey)?.answer)) void client.resetQueries({ queryKey })
     },
     [client],
   )

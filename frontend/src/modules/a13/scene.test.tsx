@@ -2,18 +2,23 @@
 // it shows: the same steps, texts and numbers without the picture. The picture is tested in rag/tests/test_screen*.py.
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { errorBody, installFakeApi, loggedInApi, renderApp, type Handler } from '../../test/harness'
+import { errorBody, installFakeApi, loggedInApi, renderApp as render, type Handler, type RenderOptions } from '../../test/harness'
 import type { AskAnswer } from './api'
 import { SCENE, UNASKED } from './fixtures'
 import { ASK } from './text'
 
 const ID = '7a1b0c2d-1111-4111-8111-000000000001'
+const TALK = '7a1b0c2d-1111-4111-8111-0000000000c1'
+const OTHER = '7a1b0c2d-1111-4111-8111-0000000000c2'
 const { query: Q } = SCENE
-const how = (scene: string, question = '') => `/ask/how/${scene}${question && `?q=${encodeURIComponent(question)}`}`
+const how = (scene: string, question = '', answer = '') => `/ask/how/${scene}${question && `?q=${encodeURIComponent(question)}`}${answer && `&a=${answer}`}`
 
 const answer = (more: Partial<AskAnswer> = {}): AskAnswer => ({
   id: ID,
+  conversation_id: TALK,
+  understood_as: null,
   question: Q,
   state: 'DONE',
   result: 'ANSWERED',
@@ -61,7 +66,7 @@ const pressLast = async (name: string) => {
 }
 const answersWith = ({ body }: { body: unknown }) => {
   const { question } = body as { question: string }
-  return { status: 202, body: answer({ id: `7a1b0c2d-1111-4111-8111-0000000000${10 + question.length}`, question, text: `${question} 그 답입니다.[1]` }) }
+  return { status: 202, body: answer({ id: `7a1b0c2d-1111-4111-8111-0000000000${10 + question.length}`, question, conversation_id: question === Q ? TALK : OTHER, text: `${question} 그 답입니다.[1]` }) }
 }
 const address = (router: { state: { location: { pathname: string; search: string } } }) => decodeURIComponent(router.state.location.pathname + router.state.location.search)
 
@@ -75,7 +80,16 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (media: string) => ({ media, matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((kind: string) => (kind === '2d' ? pen : null)) as never)
 })
+/** An answer is read to its end wherever somebody goes: after a test there is nobody left who waits for one. */
+const clients: QueryClient[] = []
+const renderApp = (options: RenderOptions) => {
+  const app = render(options)
+  clients.push(app.queryClient)
+  return app
+}
+
 afterEach(() => {
+  clients.splice(0).forEach((client) => client.clear())
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -101,8 +115,8 @@ describe('A13 the 3D page', () => {
     const back = screen.getAllByText(ASK.toAnswer)
     expect(back.map((one) => one.closest('a, button')?.tagName).sort()).toEqual(['A', 'BUTTON'])
     await userEvent.click(screen.getByRole('button', { name: ASK.toAnswer }))
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
-    expect(router.state.location.pathname + router.state.location.search).toBe(`/ask?q=${encodeURIComponent(Q)}`)
+    expect(await screen.findByRole('link', { name: ASK.how })).toBeInTheDocument()
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${TALK}`))
     expect(fake.count('POST /ask')).toBe(1)
     expect(document.querySelector('.sim')).toBeNull()
   })
@@ -122,8 +136,8 @@ describe('A13 the 3D page', () => {
     await toTheAnswer()
     await waitFor(() => expect(theAnswer()).toHaveTextContent('책은 몇 권? 그 답입니다. [1]'))
     await pressLast(ASK.toAnswer)
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
-    expect(address(router)).toBe('/ask?q=책은 몇 권?')
+    expect(await screen.findByRole('link', { name: ASK.how })).toBeInTheDocument()
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${OTHER}`))
     expect(fake.calls.filter((c) => c.path === '/ask').at(-1)?.body).toMatchObject({ question: '책은 몇 권?' })
   })
 
@@ -140,9 +154,9 @@ describe('A13 the 3D page', () => {
     expect(fake.count('POST /ask')).toBe(3)
     // And that is the one the way back leads to.
     await pressLast(ASK.toAnswer)
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
-    expect(address(router)).toBe(`/ask?q=${Q}`)
-    expect(screen.getByRole('region', { name: ASK.answerTitle })).toHaveTextContent('답 3')
+    expect((await screen.findAllByRole('link', { name: ASK.how })).length).toBeGreaterThan(0)
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${TALK}`))
+    expect(screen.getAllByRole('group', { name: ASK.answerTitle }).at(-1)).toHaveTextContent('답 3')
     expect(fake.count('POST /ask')).toBe(3)
   })
 
@@ -168,12 +182,13 @@ describe('A13 the 3D page', () => {
     await askIn3d('책은 몇 권?')
     await toTheAnswer()
     await pressLast(ASK.toAnswer)
-    expect(await screen.findByText(ASK.care)).toBeInTheDocument()
-    expect(address(router)).toBe('/ask?q=책은 몇 권?')
+    expect(await screen.findByRole('link', { name: ASK.how })).toBeInTheDocument()
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${OTHER}`))
   })
 
   it('leads from scene to scene without loading the page anew, and is one page for the back button', async () => {
     const fake = api({ 'POST /ask': answersWith })
+    const answered = `7a1b0c2d-1111-4111-8111-0000000000${10 + Q.length}`
     const { router } = renderApp({ path: '/ask' })
     await screen.findByText(ASK.lead(2))
     await act(() => router.navigate(`/ask?q=${encodeURIComponent(Q)}`))
@@ -182,7 +197,7 @@ describe('A13 the 3D page', () => {
     await title('글을 읽습니다')
     const scenes = screen.getByRole('navigation', { name: '어떤 과정을 볼까요?' })
     const links = within(scenes).getAllByRole('link')
-    expect(links.map((a) => a.getAttribute('href'))).toEqual([how('search', Q), how('learn', Q), how('settings', Q)])
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['search', 'learn', 'settings'].map((scene) => how(scene, Q, answered)))
     await userEvent.click(links[2])
     // This one could not be fetched here (404): what to do is said, and the other scenes still work.
     expect(await screen.findByRole('button', { name: '다시 시도' })).toBeInTheDocument()
@@ -191,7 +206,7 @@ describe('A13 the 3D page', () => {
     await userEvent.click(within(scenes).getAllByRole('link')[0])
     expect(await title('글을 읽습니다')).toBeInTheDocument()
     await act(() => router.navigate(-1))
-    expect(address(router)).toBe(`/ask?q=${Q}`)
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${TALK}`))
 
     // The link above does the same as the back button, so that this does not lead into the 3D page once more.
     await open3d()
@@ -199,8 +214,8 @@ describe('A13 the 3D page', () => {
     await userEvent.click(within(screen.getByRole('navigation', { name: '어떤 과정을 볼까요?' })).getAllByRole('link')[2])
     await screen.findByRole('button', { name: '다시 시도' })
     await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: ASK.toAnswer }))
-    await screen.findByText(ASK.care)
-    expect(address(router)).toBe(`/ask?q=${Q}`)
+    await screen.findByRole('link', { name: ASK.how })
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${TALK}`))
     await act(() => router.navigate(-1))
     expect(address(router)).toBe('/ask')
 
@@ -212,9 +227,33 @@ describe('A13 the 3D page', () => {
     const back = within(screen.getByRole('main')).getByRole('link', { name: ASK.toAnswer })
     await waitFor(() => expect(back).toHaveAttribute('href', `/ask?q=${encodeURIComponent('책은 몇 권?')}`))
     await userEvent.click(back)
-    await waitFor(() => expect(address(router)).toBe('/ask?q=책은 몇 권?'))
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${OTHER}`))
     await act(() => router.navigate(-1))
-    expect(address(router)).toBe(`/ask?q=${Q}`)
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${TALK}`))
+  })
+
+  it('opened with an answer that is kept, it shows this one and asks nothing', async () => {
+    const meant = '도서관은 주말에 몇 시에 닫아?'
+    const fake = api({
+      [`GET /ask/answers/${ID}`]: { body: answer({ question: '주말에는?', understood_as: meant }) },
+      [`GET /ask/conversations/${TALK}`]: { body: { id: TALK, title: Q, updated_at: '2026-12-28T01:00:00Z', has_earlier: false, turns: [] } },
+    })
+    const { router } = renderApp({ path: how('search', meant, ID) })
+    await title('글을 읽습니다')
+    await toTheAnswer()
+    await waitFor(() => expect(theAnswer()).toHaveTextContent('도서관은 저녁 8시에 닫습니다. [1]'))
+    const back = within(screen.getByRole('main')).getByRole('link', { name: ASK.toAnswer })
+    expect(back).toHaveAttribute('href', `/ask?c=${TALK}`)
+    await pressLast(ASK.toAnswer)
+    await waitFor(() => expect(address(router)).toBe(`/ask?c=${TALK}`))
+    expect(fake.count('POST /ask')).toBe(0)
+  })
+
+  it('an id in its address that is none goes nowhere', async () => {
+    const fake = api()
+    renderApp({ path: how('search', Q, encodeURIComponent('../../posts')) })
+    await title('글을 읽습니다')
+    expect(fake.calls.filter((c) => c.url.includes('..'))).toEqual([])
   })
 
   it('leads to the login when the session is over', async () => {
