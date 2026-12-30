@@ -31,6 +31,23 @@ async function ask(api: Api, question: string, talk?: string): Promise<Answer> {
   return answer
 }
 
+/** Whether there is an AI here, as the server sees it. In CI there is none, and the page has other words then. */
+async function hasAi(api: Api): Promise<boolean> {
+  let ai = ''
+  await expect
+    .poll(
+      async () => {
+        const read = await api.post('/ask/ready', {})
+        if (read.ok()) ai = (await read.json()).ai
+        return ai
+      },
+      { timeout: 40_000, intervals: [500] },
+    )
+    .not.toBe('')
+  expect(['READY', 'WAKING', 'OFF', 'NO_MODEL']).toContain(ai)
+  return ai === 'READY' || ai === 'WAKING'
+}
+
 const textsOf = (answer: Answer) => answer.sources.map((source) => source.text).join('\n')
 
 const howLink = (page: Page) => page.getByRole('link', { name: '어떻게 찾았는지 보기' })
@@ -41,6 +58,7 @@ test('홈에서 물어보고, 근거와 찾은 과정을 보고, 이어서 묻�
   const api = await Api.login(me)
   await apiPost(api, '부엌 정리', '유리병은 부엌 둘째 서랍에 넣습니다.', '행주는 매일 삶습니다.')
   await apiPost(api, '화분 돌보기', '화분에는 일주일에 한 번 물을 줍니다.')
+  const ai = await hasAi(api)
   await api.dispose()
 
   const violations: string[] = []
@@ -68,7 +86,7 @@ test('홈에서 물어보고, 근거와 찾은 과정을 보고, 이어서 묻�
   await howLink(page).click()
   await expect(page).toHaveURL(/\/lab\/how\/1\?q=/)
   const back = page.getByRole('link', { name: '답으로 돌아가기' })
-  const looks = ['글을 작은 조각으로 잘라 둬요', '질문과 같은 낱말이 있는지 견줘요', '점수가 높은 조각만 골라요', '고른 조각과 질문을 AI에게 건네요', 'AI가 읽고 새 문장으로 답해요']
+  const looks = ['글을 작은 조각으로 잘라 둬요', '질문과 같은 낱말이 있는지 견줘요', '점수가 높은 조각만 골라요', '고른 조각과 질문을 AI에게 건네요', ai ? 'AI가 읽고 새 문장으로 답해요' : 'AI를 쓸 수 없어서 글의 문장을 옮겼어요']
   for (const [i, name] of looks.entries()) {
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 30_000 })
     await expect(page).toHaveURL(new RegExp(`/lab/how/${i + 1}\\?q=`))
@@ -152,6 +170,7 @@ test('RAG를 만들어 승인하고 켜고, 끄고, 다른 것을 고르고, 지
   const me = who(info, 'OTHER')
   const api = await Api.login(me)
   await apiPost(api, '자전거 고치기', '바퀴에 바람이 빠지면 먼저 밸브를 확인합니다.')
+  const ai = await hasAi(api)
   await uiLogin(page, me)
   const goOn = async (path: string) => {
     await page.locator('[data-lab-next]').click()
@@ -186,10 +205,10 @@ test('RAG를 만들어 승인하고 켜고, 끄고, 다른 것을 고르고, 지
   await expect(answers(page).first()).toContainText('시험 RAG')
   await expect(answers(page).first().getByRole('button', { name: /자전거 고치기/ }).first()).toBeVisible()
 
-  // Switched off, what is answered does not come from a post, and says so.
+  // Switched off, what is answered does not come from a post, and says so. Without an AI there is no answer then.
   await theSwitch.click()
   await askHere('자전거 바퀴는 몇 개야?', 2)
-  await expect(answers(page).last()).toContainText('내 글을 보지 않은 답')
+  await expect(answers(page).last()).toContainText(ai ? '내 글을 보지 않은 답' : '답하지 못했습니다')
   await expect(answers(page).last().getByRole('button', { name: /자전거 고치기/ })).toHaveCount(0)
 
   // On again, with the basic one. What was said before stays as it was said.
