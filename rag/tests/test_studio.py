@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import ast
-import hashlib
 import os
-import posixpath
 import re
 import threading
 import unicodedata
@@ -477,12 +475,8 @@ def test_damaged_pdf_fails_preparation_naming_the_file(mine: TestClient) -> None
     assert put(mine, "깨진.pdf", b"%PDF-1.7 broken").status_code == 200
     message = refused(mine.post("/studio/prepare"), 409, "PREPARE_FAILED")
     assert "깨진.pdf" in message and "'자료' 화면" in message and "'빼기'" in message
-    # The simulation prepares the texts as well, so it says the same.
-    simulated = mine.post("/studio/simulate/search", json={})
-    assert refused(simulated, 409, "PREPARE_FAILED") == message
-    # Both name the file on its own, for the list to mark it.
-    for answer in (mine.post("/studio/prepare"), simulated):
-        assert answer.json()["error"]["file"] == "깨진.pdf"
+    # The file is also named on its own, for the list to mark it.
+    assert mine.post("/studio/prepare").json()["error"]["file"] == "깨진.pdf"
     assert state(mine)["status"] == "needs_prepare"
     mine.delete(f"/studio/files/{quote('깨진.pdf')}")
     assert mine.post("/studio/prepare").status_code == 200
@@ -902,16 +896,15 @@ def test_the_shipped_screen_is_served_and_loads_nothing_from_elsewhere(client: T
     )
     assert 'lang="ko"' in page.text
     assert client.get("/favicon.ico").status_code == 204
-    own: dict[str, str] = {}  # what we wrote, without the library in vendor/
+    own: dict[str, str] = {}
     for path in sorted(studio.WEB_DIR.rglob("*")):
         name = path.relative_to(studio.WEB_DIR).as_posix()
         if path.suffix in (".js", ".css"):
             response = client.get(f"/assets/{name}")
             assert response.status_code == 200, name
             assert response.headers["cache-control"] == "no-cache", name
-            if not name.startswith("vendor/"):
-                own[name] = response.text
-    assert {"app.js", "style.css", "sim/sim.js", "sim/sim.css", "sim/text.js"} <= set(own)
+            own[name] = response.text
+    assert set(own) == {"app.js", "style.css"}
     for name, text in {"index.html": page.text, **own}.items():
         for address in ("http://", "https://", "//cdn", "@import", "url("):
             assert address not in text, (name, address)
@@ -924,41 +917,26 @@ def test_the_shipped_screen_is_served_and_loads_nothing_from_elsewhere(client: T
 
 
 def test_every_address_of_the_screen_exists(client: TestClient) -> None:
-    """What the scripts import and ask for is there: a typing mistake would only show when
-    somebody opens that very scene."""
+    """What the script asks for is there: a typing mistake would only show when somebody does that
+    very thing."""
     routes = client.get("/openapi.json").json()["paths"]
-    scripts = {
-        path: path.read_text(encoding="utf-8")
-        for path in studio.WEB_DIR.rglob("*.js")
-        if "vendor" not in path.relative_to(studio.WEB_DIR).parts
-    }
-    asked = {found for text in scripts.values() for found in re.findall(r"/studio/[a-z/]+", text)}
-    assert {"/studio/simulate/search", "/studio/simulate/learning"} <= asked
+    script = (studio.WEB_DIR / "app.js").read_text(encoding="utf-8")
+    asked = set(re.findall(r"/studio/[a-z/]+", script))
+    assert {"/studio/state", "/studio/prepare", "/studio/ask"} <= asked
     for path in asked:
         assert path in routes or f"{path}{{name}}" in routes, path
-    for file, text in scripts.items():
-        folder = file.parent.relative_to(studio.WEB_DIR).as_posix()
-        for wanted in re.findall(r"/assets/([\w./-]+\.(?:js|css))", text):
-            assert client.get(f"/assets/{wanted}").status_code == 200, (file.name, wanted)
-        for wanted in re.findall(r'from "(\.[^"]+)"', text) + re.findall(r'"(play-\w+\.js)"', text):
-            path = posixpath.normpath(f"{folder}/{wanted}")
-            assert client.get(f"/assets/{path}").status_code == 200, (file.name, wanted)
-        for names, wanted in re.findall(r'import \{([^}]+)\} from "([^"]+)"', text):
-            exports = r"^export (?:async )?(?:const|class|function\*?) (\w+)"
-            offered = re.findall(exports, scripts[(file.parent / wanted).resolve()], re.MULTILINE)
-            missing = {name.strip() for name in names.split(",")} - {"", *offered}
-            assert not missing, (file.name, wanted, missing)
 
 
-def test_the_bundled_library_is_the_published_one() -> None:
-    """vendor/three is an unmodified copy; its README names the version and the checksums."""
-    folder = studio.WEB_DIR / "vendor" / "three"
-    note = (folder / "README.md").read_text(encoding="utf-8")
-    listed = dict(re.findall(r"\| `([\w.]+)` \| `([0-9a-f]{64})` \|", note))
-    assert set(listed) == {path.name for path in folder.glob("*.js")}
-    for name, sha256 in listed.items():
-        assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == sha256, name
-    assert "MIT" in (folder / "LICENSE").read_text(encoding="utf-8")
+def test_everything_the_script_looks_for_is_on_the_page() -> None:
+    """A name that is gone from the page stops the script in the middle of what it does."""
+    page = (studio.WEB_DIR / "index.html").read_text(encoding="utf-8")
+    script = (studio.WEB_DIR / "app.js").read_text(encoding="utf-8")
+    there = re.findall(r' id="([^"]+)"', page)
+    assert len(there) == len(set(there))
+    looked_for = set(re.findall(r'\$\("([^"]+)"\)', script))
+    assert len(looked_for) > 30 and looked_for <= set(there), looked_for - set(there)
+    words = set(re.findall(r' data-(?:text|lines)="([^"]+)"', page))
+    assert words <= set(re.findall(r"^  (\w+):", script, re.MULTILINE))
 
 
 # --- the guide ---

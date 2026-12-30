@@ -392,24 +392,30 @@ class Session:
         }
         if answer and self._generator is not None:
             started = perf_counter()
-            generation = self._generator.generate(query, [self._chunks[h.chunk_id] for h in ranked])
+            trace["answer"] = self.answer_from(query, [self._chunks[h.chunk_id] for h in ranked])
             timing["generate"] = (perf_counter() - started) * 1000
-            trace["answer"] = {
-                "text": generation.answer,
-                "abstained": generation.abstained,
-                "citations": [
-                    {
-                        "marker": c.marker,
-                        "chunk_id": c.chunk_id,
-                        "source_path": self._chunks[c.chunk_id].source_path,
-                        "heading_path": list(self._chunks[c.chunk_id].heading_path),
-                    }
-                    for c in generation.citations
-                ],
-                "prompt": generation.prompt,
-                "generator": generation.info,
-            }
         return trace
+
+    def answer_from(self, query: str, chunks: Sequence[Chunk]) -> dict[str, Any] | None:
+        """The ``answer`` of :meth:`ask`, from these chunks and no other one."""
+        if self._generator is None:
+            return None
+        generation = self._generator.generate(query, chunks)
+        return {
+            "text": generation.answer,
+            "abstained": generation.abstained,
+            "citations": [
+                {
+                    "marker": c.marker,
+                    "chunk_id": c.chunk_id,
+                    "source_path": self._chunks[c.chunk_id].source_path,
+                    "heading_path": list(self._chunks[c.chunk_id].heading_path),
+                }
+                for c in generation.citations
+            ],
+            "prompt": generation.prompt,
+            "generator": generation.info,
+        }
 
     def _describe(self, hit: Hit) -> dict[str, Any]:
         c = self._chunks[hit.chunk_id]

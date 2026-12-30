@@ -5,7 +5,10 @@ says which posts there are now and in which version, and the service names those
 sent first. So saving never waits for it, and it can never answer from an old text.
 
 The service writes the answer and holds it for a while. It is stored (conversations.py) when
-somebody reads it for the first time after it is finished: the browser does so while it waits."""
+somebody reads it for the first time after it is finished: the browser does so while it waits.
+
+Which RAG answers, and whether the posts are looked at, is what is set (rags.py) when the question
+is taken. A request cannot say so."""
 
 from __future__ import annotations
 
@@ -13,17 +16,22 @@ import uuid
 from time import monotonic
 from typing import Any
 
-from apps.ask import client, conversations, errors
+from apps.ask import client, conversations, errors, rags
 from apps.posts import interfaces as posts
 
 # How often the posts may turn out to have changed again while they were being sent.
 ROUNDS = 3
 POSTS_AT_ONCE = 20
-SCENES = ("learning", "settings")
 
 
 def ready(owner_id: uuid.UUID) -> dict[str, Any]:
-    return _about_posts(owner_id, "ready", {})["ready"]
+    use = rags.in_use(owner_id)
+    if use.with_posts:
+        found: dict[str, Any] = _about_posts(owner_id, "ready", _recipe(use))["ready"]
+        return found
+    # Only the AI is woken: not even the list of the posts is sent.
+    n = len(posts.post_versions(owner_id))
+    return {"posts": n, **_found(client.call("POST", "/v1/wake", {}, until=client.begin()))}
 
 
 def ask(
@@ -32,15 +40,22 @@ def ask(
     instead_of: uuid.UUID | None = None,
     conversation_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {"question": question}
+    use = rags.in_use(owner_id)
+    body: dict[str, Any] = {"question": question, **_recipe(use)}
     if instead_of is not None:
         body["instead_of"] = str(instead_of)
     conversation = None
     if conversation_id is not None:
         conversation = conversations.owned(owner_id, conversation_id)
-        body["before"] = conversations.said_before(conversation, question, instead_of)
-    answer: dict[str, Any] = _about_posts(owner_id, "ask", body)["answer"]
-    turn = conversations.add(owner_id, conversation, answer, instead_of)
+        body["before"] = conversations.said_before(
+            conversation, question, instead_of, with_posts=use.with_posts
+        )
+    if use.with_posts:
+        answer: dict[str, Any] = _about_posts(owner_id, "ask", body)["answer"]
+    else:  # not even the list of the posts is sent
+        until = client.begin()
+        answer = _found(client.call("POST", f"/v1/{owner_id}/chat", body, until=until))["answer"]
+    turn = conversations.add(owner_id, conversation, answer, instead_of, use)
     return conversations.shown(turn, answer)
 
 
@@ -60,15 +75,38 @@ def answer(owner_id: uuid.UUID, answer_id: uuid.UUID) -> dict[str, Any]:
     return conversations.shown(turn, turn.answer or found["answer"])
 
 
-def scene(owner_id: uuid.UUID, question: str | None) -> dict[str, Any]:
-    body = {} if question is None else {"question": question}
-    return _about_posts(owner_id, "scene", body)["scene"]
+def _recipe(use: rags.InUse) -> dict[str, Any]:
+    """Nothing for the basic RAG: then the service does what it always did."""
+    return {} if use.rag is None else {"recipe": use.rag["recipe"]}
 
 
-def fixed_scene(name: str) -> dict[str, Any]:
-    if name not in SCENES:
-        raise errors.not_found()
-    return _found(client.call("GET", f"/v1/scenes/{name}", until=client.begin()))
+def lab_try(
+    owner_id: uuid.UUID, recipe: dict[str, Any], question: str | None, meaning: bool
+) -> dict[str, Any]:
+    """What other settings would find in the posts. No question is answered with them."""
+    body: dict[str, Any] = {"recipe": recipe, "meaning": meaning}
+    if question is not None:
+        body["question"] = question
+    return _about_posts(owner_id, "lab/try", body)["try"]
+
+
+def lab_answer(owner_id: uuid.UUID, question: str, recipe: dict[str, Any]) -> dict[str, Any]:
+    """To compare settings, also those of a RAG that is not approved. It is stored nowhere."""
+    return _about_posts(owner_id, "lab/answer", {"question": question, "recipe": recipe})["answer"]
+
+
+def lab_answer_again(owner_id: uuid.UUID, answer_id: uuid.UUID) -> dict[str, Any]:
+    until = monotonic() + client.LOOK_SECONDS
+    path = f"/v1/{owner_id}/lab/answers/{answer_id}"
+    found = client.call("GET", path, until=until, at_once=True)
+    if found is None:
+        raise errors.answer_gone()
+    return found["answer"]
+
+
+def lab_exam(recipes: list[dict[str, Any]]) -> dict[str, Any]:
+    reply = client.call("POST", "/v1/lab/exam", {"recipes": recipes}, until=client.begin())
+    return _found(reply)["exam"]
 
 
 def _about_posts(owner_id: uuid.UUID, what: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -77,6 +115,8 @@ def _about_posts(owner_id: uuid.UUID, what: str, body: dict[str, Any]) -> dict[s
         listing = [[str(id), version] for id, version in posts.post_versions(owner_id)]
         question = {"posts": listing, **body}
         reply = _found(client.call("POST", f"/v1/{owner_id}/{what}", question, until=until))
+        if reply.get("too_many"):
+            raise errors.rag_too_fine()
         if not reply["missing"]:
             return reply
         if last < ROUNDS:

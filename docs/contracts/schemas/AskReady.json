@@ -3,12 +3,12 @@
   "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskReady.json",
   "title": "AskReady",
   "type": "object",
-  "description": "Answer of POST /ask/ready: the posts are up to date and the AI has been woken.",
+  "description": "Answer of POST /ask/ready: the posts are up to date and the AI has been woken. While the posts are switched off none is sent anywhere, and only the AI is woken.",
   "properties": {
     "posts": {
       "type": "integer",
       "minimum": 0,
-      "description": "Posts that a question is looked up in."
+      "description": "Posts outside the trash. A question is looked up in them unless they are switched off."
     },
     "ai": {
       "type": "string",

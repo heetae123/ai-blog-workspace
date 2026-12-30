@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabExam.json",
+  "title": "LabExam",
+  "type": "object",
+  "description": "Marks of questions about the example texts of which the right sentence is known. The caller's posts have no part in it.",
+  "properties": {
+    "n_questions": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "n_texts": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "base": {
+      "type": "object",
+      "description": "right: questions of which the right sentence is, whole, in a piece that the AI is given. first: in the first of them. letters: how much the AI is given to read, on average.",
+      "properties": {
+        "right": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "first": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "letters": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "right",
+        "first",
+        "letters"
+      ],
+      "additionalProperties": false
+    },
+    "scores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "right: questions of which the right sentence is, whole, in a piece that the AI is given. first: in the first of them. letters: how much the AI is given to read, on average.",
+        "properties": {
+          "right": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "first": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "letters": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "right",
+          "first",
+          "letters"
+        ],
+        "additionalProperties": false
+      },
+      "description": "In the order of the settings that were sent."
+    },
+    "moved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The text with the answer."
+          },
+          "sentence": {
+            "type": "string",
+            "description": "The right sentence."
+          },
+          "was": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The place of its piece among those given; null when it is not given."
+          },
+          "is": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "question",
+          "name",
+          "sentence",
+          "was",
+          "is"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Questions that the first of the settings answers and the ones in use do not, or the other way round."
+    }
+  },
+  "required": [
+    "n_questions",
+    "n_texts",
+    "base",
+    "scores",
+    "moved"
+  ],
+  "additionalProperties": false
+}

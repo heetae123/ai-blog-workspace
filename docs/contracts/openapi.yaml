@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Blog Workspace MVP-A — proposed contract
-  version: 0.9.0
+  version: 0.12.0
   description: Pre-implementation proposal; validate against implementation and provider APIs before freezing. Cookie
     session + CSRF for unsafe methods, ownership enforced server-side. OAuth start/callback subject to provider
     verification. v0.2.0 (2026-12-11) reflects user decisions AUD-01..12 in docs/decisions/AUDIT_FINAL_DECISIONS.md;
@@ -16,7 +16,12 @@ info:
     permanent post delete with a deletion plan and confirmation token, A11 admin health, logs, backups, users and
     notifications, A12 backup manifest) as author proposals; details in MODULE_CONTRACTS.md sections 19-21. v0.8.0
     (2026-12-26) adds A13 (questions about the caller's own posts) after user decisions B-10..14 in docs/planning/B01_WORKSPACE_LINK.md;
-    details in MODULE_CONTRACTS.md section 22.
+    details in MODULE_CONTRACTS.md section 22. v0.10.0 (2026-12-30) adds the 2D lab of A13 (what other settings would
+    find, and their marks) after user decisions B-17..23 in docs/planning/B02_RAG_LAB_2D.md; details in section 22.11.
+    v0.11.0 (2026-12-30) lets a RAG of the lab be approved, chosen and switched on or off, and says with every answer which
+    one it is from (B-19); details in section 22.12. v0.12.0 (2026-12-30) takes out the numbers of the 3D scenes (B-17), that is
+    POST /ask/scene and GET /ask/scenes/{name}. While the posts are switched off, POST /ask/ready wakes the AI only. A
+    RAG that cuts the posts into too many pieces is told as 409 A13_RAG_TOO_FINE.
 servers:
 - url: /api/v1
 security:
@@ -3278,20 +3283,158 @@ paths:
       security:
       - sessionCookie: []
         csrfHeader: []
-  /ask/scene:
-    post:
-      operationId: A13_post_ask_scene
+  /ask/rags:
+    get:
+      operationId: A13_get_ask_rags
       tags:
       - A13
-      summary: POST /ask/scene
-      description: "How the pieces for a question are found in the caller's posts, as numbers for the 3D scene. POST because a question does not belong in an address. Changes nothing."
+      summary: GET /ask/rags
+      description: "The caller's RAGs, and which one answers. Works without the RAG service."
       responses:
         '200':
           description: Success; actual state only
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AskScene'
+                $ref: '#/components/schemas/AskRags'
+        default:
+          description: Error (400/401/403/404/409/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: A13_post_ask_rags
+      tags:
+      - A13
+      summary: POST /ask/rags
+      description: "Keeps settings of the lab as a RAG. With turn_on it is approved, chosen and switched on in the same step. 409 A13_RAG_LIMIT when there are too many, 422 for a name that is taken."
+      responses:
+        '201':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskRags'
+        default:
+          description: Error (400/401/403/404/409/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask/rags/{id}:
+    patch:
+      operationId: A13_patch_ask_rags_id
+      tags:
+      - A13
+      summary: PATCH /ask/rags/{id}
+      description: "Renames a RAG, or approves it, chooses it and switches it on. Its settings cannot be changed."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskRags'
+        default:
+          description: Error (400/401/403/404/409/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagPatch'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+    delete:
+      operationId: A13_delete_ask_rags_id
+      tags:
+      - A13
+      summary: DELETE /ask/rags/{id}
+      description: "Deletes a RAG. If it was the chosen one, the basic RAG answers from now on. Answers that were written with it stay as they are."
+      responses:
+        '204':
+          description: Success; actual state only
+        default:
+          description: Error (400/401/403/404/409/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask/setting:
+    put:
+      operationId: A13_put_ask_setting
+      tags:
+      - A13
+      summary: PUT /ask/setting
+      description: "Switches the answers from the posts on or off and chooses the RAG. 409 A13_RAG_NOT_APPROVED for one that has not been approved, 404 for one that is not the caller's."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskRags'
+        default:
+          description: Error (400/401/403/404/409/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskSettingWrite'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask/lab/try:
+    post:
+      operationId: A13_post_ask_lab_try
+      tags:
+      - A13
+      summary: POST /ask/lab/try
+      description: "What other settings would find in the caller's posts, next to what is found now. POST because a question does not belong in an address. Changes nothing."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabTry'
         default:
           description: Error (400/401/403/404/422/503 as applicable)
           content:
@@ -3303,39 +3446,95 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AskSceneRequest'
+              $ref: '#/components/schemas/LabTryRequest'
       security:
       - sessionCookie: []
         csrfHeader: []
-  /ask/scenes/{name}:
-    get:
-      operationId: A13_get_ask_scenes_name
+  /ask/lab/exam:
+    post:
+      operationId: A13_post_ask_lab_exam
       tags:
       - A13
-      summary: GET /ask/scenes/{name}
-      description: "The two 3D scenes that do not depend on the caller: how a small network learns, and what other settings would do to the example texts."
+      summary: POST /ask/lab/exam
+      description: "Marks for some settings, by questions about the example texts. POST because the settings are sent. Changes nothing."
       responses:
         '200':
           description: Success; actual state only
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AskFixedScene'
+                $ref: '#/components/schemas/LabExam'
         default:
           description: Error (400/401/403/404/422/503 as applicable)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabExamRequest'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask/lab/answer:
+    post:
+      operationId: A13_post_ask_lab_answer
+      tags:
+      - A13
+      summary: POST /ask/lab/answer
+      description: "Has a question answered with settings that are on trial, to compare them. Accepted, not finished: read it with GET /ask/lab/answers/{id}. It is stored nowhere and is in no conversation."
+      responses:
+        '202':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabAnswer'
+        default:
+          description: Error (400/401/403/404/409/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabAnswerRequest'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+  /ask/lab/answers/{id}:
+    get:
+      operationId: A13_get_ask_lab_answers_id
+      tags:
+      - A13
+      summary: GET /ask/lab/answers/{id}
+      description: "Such an answer as far as it is. 404 A13_ANSWER_GONE after 30 minutes, or for one of somebody else."
+      responses:
+        '200':
+          description: Success; actual state only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabAnswer'
+        default:
+          description: Error (400/401/403/404/409/422/503 as applicable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       parameters:
-      - name: name
+      - name: id
         in: path
         required: true
         schema:
           type: string
-          enum:
-          - learning
-          - settings
+          format: uuid
 components:
   securitySchemes:
     sessionCookie:
@@ -3545,14 +3744,36 @@ components:
       $ref: ./schemas/AskConversationPage.json
     AskTurn:
       $ref: ./schemas/AskTurn.json
-    AskFixedScene:
-      $ref: ./schemas/AskFixedScene.json
     AskReady:
       $ref: ./schemas/AskReady.json
-    AskScene:
-      $ref: ./schemas/AskScene.json
-    AskSceneRequest:
-      $ref: ./schemas/AskSceneRequest.json
+    LabRecipe:
+      $ref: ./schemas/LabRecipe.json
+    LabTryRequest:
+      $ref: ./schemas/LabTryRequest.json
+    LabView:
+      $ref: ./schemas/LabView.json
+    LabTry:
+      $ref: ./schemas/LabTry.json
+    LabExamRequest:
+      $ref: ./schemas/LabExamRequest.json
+    AskRag:
+      $ref: ./schemas/AskRag.json
+    AskRags:
+      $ref: ./schemas/AskRags.json
+    AskSettingWrite:
+      $ref: ./schemas/AskSettingWrite.json
+    RagProfile:
+      $ref: ./schemas/RagProfile.json
+    RagWrite:
+      $ref: ./schemas/RagWrite.json
+    RagPatch:
+      $ref: ./schemas/RagPatch.json
+    LabAnswer:
+      $ref: ./schemas/LabAnswer.json
+    LabAnswerRequest:
+      $ref: ./schemas/LabAnswerRequest.json
+    LabExam:
+      $ref: ./schemas/LabExam.json
     AskSource:
       $ref: ./schemas/AskSource.json
     AskWrite:

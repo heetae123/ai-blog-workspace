@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabView.json",
+  "title": "LabView",
+  "type": "object",
+  "description": "What the settings do with the texts and the question.",
+  "properties": {
+    "recipe": {
+      "$ref": "LabRecipe.json"
+    },
+    "n_pieces": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n_found": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pieces that have anything in common with the question."
+    },
+    "letters": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Letters of the pieces that the AI is given."
+    },
+    "mean_tokens": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The mean length of a piece, in tokens."
+    },
+    "cuts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "n_pieces": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "[start, end) of every piece in the text."
+          }
+        },
+        "required": [
+          "n_pieces",
+          "pieces"
+        ],
+        "additionalProperties": false
+      },
+      "description": "In the order of LabTry.texts."
+    },
+    "ranked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A piece that was found.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which of LabTry.texts; null when the text is not drawn."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the text is called."
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Which piece of its text."
+          },
+          "body": {
+            "type": "string",
+            "description": "What is scored: the headings the piece stands under, in the first line, and its text."
+          },
+          "head": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Letters of that first line; 0 when there is none."
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": "[start, end, word of the question]: where body has a part of the question."
+          },
+          "words_raw": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The BM25 score."
+          },
+          "meaning_raw": {
+            "type": "number",
+            "minimum": -1.000001,
+            "maximum": 1.000001,
+            "description": "The cosine of the angle to the question; 0 when it was not computed."
+          },
+          "words": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "words_raw between 0 (the last candidate) and 1 (the best)."
+          },
+          "meaning": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "The same for meaning_raw."
+          },
+          "mixed": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "(1 - share) * words + share * meaning."
+          },
+          "fit": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "The score by which it was ranked, between 0 and 1 among all candidates: what MMR starts from."
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "given": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its place among the pieces that the AI is given; null when it is not given."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "description": "words_raw by word of the question."
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long the piece is, in tokens."
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "type": "string"
+                },
+                "word": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "asked": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How often this word of the question has it."
+                },
+                "times": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How often the piece has it."
+                },
+                "in_pieces": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How many pieces have it."
+                },
+                "rarity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "idf: ln(1 + (n_pieces - in_pieces + 0.5) / (in_pieces + 0.5))."
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "token",
+                "word",
+                "asked",
+                "times",
+                "in_pieces",
+                "rarity",
+                "score"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What each token adds to words_raw. Of the first five pieces only."
+          },
+          "numbers": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -1.000001,
+              "maximum": 1.000001
+            },
+            "description": "The piece written as numbers. Of the first five pieces only, and only when the meaning was computed."
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "name",
+          "number",
+          "body",
+          "head",
+          "marks",
+          "words_raw",
+          "meaning_raw",
+          "words",
+          "meaning",
+          "mixed",
+          "fit",
+          "rank",
+          "given",
+          "parts",
+          "tokens",
+          "terms",
+          "numbers"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The best candidates, at most 20, and those further down that the AI is given."
+    },
+    "same": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -1.000001,
+          "maximum": 1.000001
+        }
+      },
+      "description": "How much alike two of the ranked pieces are: the cosine of their words."
+    },
+    "pool": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "start": {
+            "type": "string",
+            "description": "The first letters of the piece."
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: not found by its words."
+          },
+          "meaning": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: not found by its meaning, or that was not computed."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "number",
+          "start",
+          "words",
+          "meaning"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The candidates of both methods in the order of the texts, which decides between equal scores. With them the ranks can be told for every share."
+    },
+    "question_numbers": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -1.000001,
+        "maximum": 1.000001
+      },
+      "description": "The question written as numbers."
+    },
+    "axes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "number",
+          "words"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The three largest of these numbers, and words that they stand for."
+    }
+  },
+  "required": [
+    "recipe",
+    "n_pieces",
+    "n_found",
+    "letters",
+    "mean_tokens",
+    "cuts",
+    "ranked",
+    "same",
+    "pool",
+    "question_numbers",
+    "axes"
+  ],
+  "additionalProperties": false
+}

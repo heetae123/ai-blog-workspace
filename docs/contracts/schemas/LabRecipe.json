@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabRecipe.json",
+  "title": "LabRecipe",
+  "type": "object",
+  "description": "The settings of the 2D lab (docs/planning/B02_RAG_LAB_2D.md 8.1). The first values, which are those of the questions about the posts: sentence, 400, 1; 1.2, 0.75; 0, 24; 20, 0, 5; 0, 8192.",
+  "properties": {
+    "cut": {
+      "type": "object",
+      "description": "How a post is cut into pieces.",
+      "properties": {
+        "where": {
+          "type": "string",
+          "enum": [
+            "sentence",
+            "heading",
+            "fixed"
+          ],
+          "description": "At the end of a sentence, at a heading, or by letters."
+        },
+        "longest": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 1000,
+          "description": "Letters of the longest piece."
+        },
+        "overlap": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Sentences that a piece repeats of the one before; with fixed, 50 letters each."
+        }
+      },
+      "required": [
+        "where",
+        "longest",
+        "overlap"
+      ],
+      "additionalProperties": false
+    },
+    "words": {
+      "type": "object",
+      "description": "The score of the words (BM25).",
+      "properties": {
+        "repeat": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "k1: how much more a word counts when it comes again."
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "b: how much a long piece loses."
+        }
+      },
+      "required": [
+        "repeat",
+        "length"
+      ],
+      "additionalProperties": false
+    },
+    "meaning": {
+      "type": "object",
+      "description": "The score of the meaning (LSA).",
+      "properties": {
+        "share": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Its weight in percent; the rest is that of the words."
+        },
+        "numbers": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 64,
+          "description": "How many numbers a meaning is written with."
+        }
+      },
+      "required": [
+        "share",
+        "numbers"
+      ],
+      "additionalProperties": false
+    },
+    "pick": {
+      "type": "object",
+      "description": "Which of the pieces found the AI is given.",
+      "properties": {
+        "candidates": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 50,
+          "description": "How many are looked at."
+        },
+        "variety": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90,
+          "description": "MMR: in percent, how much a piece loses that is like one chosen already."
+        },
+        "pieces": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "How many the AI is given."
+        }
+      },
+      "required": [
+        "candidates",
+        "variety",
+        "pieces"
+      ],
+      "additionalProperties": false
+    },
+    "answer": {
+      "type": "object",
+      "description": "How the AI writes. It changes nothing about what is found.",
+      "properties": {
+        "freedom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1.5,
+          "description": "Temperature."
+        },
+        "reads": {
+          "type": "integer",
+          "enum": [
+            4096,
+            8192,
+            16384
+          ],
+          "description": "Tokens the AI can read at once."
+        }
+      },
+      "required": [
+        "freedom",
+        "reads"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "cut",
+    "words",
+    "meaning",
+    "pick",
+    "answer"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/RagProfile.json",
+  "title": "RagProfile",
+  "type": "object",
+  "description": "A RAG that the caller has made in the lab. Its settings never change: other settings are another RAG.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30
+    },
+    "recipe": {
+      "$ref": "LabRecipe.json"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "approved_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null as long as it has not been approved. Until then no question is answered with it."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "recipe",
+    "created_at",
+    "approved_at"
+  ],
+  "additionalProperties": false
+}

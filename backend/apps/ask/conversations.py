@@ -13,7 +13,7 @@ from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from apps.ask import errors
+from apps.ask import errors, rags
 from apps.ask.models import Conversation, Turn
 from apps.posts import interfaces as posts
 
@@ -69,16 +69,19 @@ def view(owner_id: uuid.UUID, id: uuid.UUID, before: uuid.UUID | None) -> dict[s
 
 
 def said_before(
-    conversation: Conversation, question: str, instead_of: uuid.UUID | None
+    conversation: Conversation, question: str, instead_of: uuid.UUID | None, *, with_posts: bool
 ) -> list[dict[str, str | None]]:
     """What the AI is told of the talk so far, the oldest first. For a question that is asked once
-    more (see ``add``) that is what had been said when it was asked for the first time."""
+    more (see ``add``) that is what had been said when it was asked for the first time. Without
+    the posts it is told no answer that was written from one."""
     turns = Turn.objects.filter(conversation=conversation)
     again = _again(conversation, question, instead_of)
     if again is not None:
         turns = _before(turns, again)
     last = reversed(turns.order_by("-asked_at", "-id")[:REMEMBERED])
-    return [_said(turn) for turn in last]
+    return [
+        _said(turn) if with_posts or not turn.with_posts else _only_asked(turn) for turn in last
+    ]
 
 
 def _before(turns: QuerySet[Turn], one: Turn) -> QuerySet[Turn]:
@@ -93,12 +96,20 @@ def _again(conversation: Conversation, question: str, instead_of: uuid.UUID | No
     return turns.filter(id=instead_of, question=question).first()
 
 
+def _only_asked(turn: Turn) -> dict[str, str | None]:
+    return {"question": turn.question, "answer": None}
+
+
 def _said(turn: Turn) -> dict[str, str | None]:
     answer = turn.answer
-    if answer is None:  # still being written, lost or forgotten: the question helps all the same
-        return {"question": turn.question, "answer": None}
+    # Still being written, lost or forgotten, or the AI was away: the question helps all the same.
+    if answer is None or (answer["result"] == "WITHOUT_POSTS" and not answer["text"]):
+        return _only_asked(turn)
     text = answer["text"]
-    if answer["result"] == "ANSWERED":  # the numbers of its sources mean nothing any more
+    if answer["result"] in (
+        "ANSWERED",
+        "WITHOUT_POSTS",
+    ):  # the numbers of its sources mean nothing any more
         text = _MARK.sub("", text).replace("\\[", "[")
     said = {"question": turn.question, "answer": text[:_LONGEST_REMEMBERED]}
     if answer["understood_as"]:
@@ -121,11 +132,17 @@ def _turn(turn: Turn) -> dict[str, Any]:
         "asked_at": turn.asked_at.isoformat(),
         "answer": None if turn.answer is None else shown(turn, turn.answer),
         "forgotten": turn.forgotten,
+        "rag": rags.shown(turn.with_posts, turn.rag),
     }
 
 
 def shown(turn: Turn, answer: dict[str, Any]) -> dict[str, Any]:
-    return {**answer, "conversation_id": str(turn.conversation_id)}
+    return {
+        "looked_at": None,  # an answer from before this was told
+        **answer,
+        "conversation_id": str(turn.conversation_id),
+        "rag": rags.shown(turn.with_posts, turn.rag),
+    }
 
 
 # --- changes ----------------------------------------------------------------------------------
@@ -136,6 +153,7 @@ def add(
     conversation: Conversation | None,
     answer: dict[str, Any],
     instead_of: uuid.UUID | None,
+    use: rags.InUse,
 ) -> Turn:
     """The question has been taken. A new conversation begins with it if there is none yet. When
     the same question has been asked once more, the new answer takes the place of the old one."""
@@ -154,7 +172,12 @@ def add(
             asked_at = again.asked_at
             again.delete()
         turn = Turn.objects.create(
-            id=answer["id"], conversation=conversation, question=question, asked_at=asked_at
+            id=answer["id"],
+            conversation=conversation,
+            question=question,
+            asked_at=asked_at,
+            with_posts=use.with_posts,
+            rag=use.rag,
         )
     return keep(owner_id, turn, answer)
 
@@ -208,7 +231,10 @@ def forget_post(owner_id: uuid.UUID, post_id: uuid.UUID) -> int:
         for turn in rows:
             if not turn.forgotten:
                 continue
-            later = turns.filter(conversation_id=turn.conversation_id, forgotten=False)
+            # Without the posts nothing of that answer was told.
+            later = turns.filter(
+                conversation_id=turn.conversation_id, forgotten=False, with_posts=True
+            )
             for one in later.filter(asked_at__gte=turn.asked_at):
                 if one.answer is None:
                     one.forgotten = True

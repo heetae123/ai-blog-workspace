@@ -6,14 +6,13 @@ import { errorMessage } from '../../shared/api/messages'
 import { readyQuery } from '../../shared/ask'
 import { Glyph } from '../../shared/ui/Glyph'
 import { HowToWake } from './AiHelp'
-import type { AskAnswer, AskSource, AskTurn } from './api'
-import { answerQuery, isGone } from './answers'
+import { isGone, type AskAnswer, type AskSource, type AskTurn } from './api'
+import { answerQuery } from './answers'
 import { lastWordAt, linesOf, runsOf, saidFrom, type Run } from './parts'
-import { scenePath, talkPath } from './scenes'
+import { howPath } from './paths'
 import { ASK } from './text'
 
 interface Props {
-  talk: string
   turn: AskTurn
   /** What helps the AI now is said below the last answer only. */
   last: boolean
@@ -21,7 +20,7 @@ interface Props {
   again: (() => void) | undefined
 }
 
-export function Turn({ talk, turn, last, again }: Props) {
+export function Turn({ turn, last, again }: Props) {
   const live = useQuery({ ...answerQuery(turn.id), enabled: turn.answer === null && !turn.forgotten })
   const answer = turn.forgotten ? undefined : (turn.answer ?? live.data)
   const done = answer?.state === 'DONE'
@@ -41,11 +40,16 @@ export function Turn({ talk, turn, last, again }: Props) {
       </>
     )
   } else if (done) {
-    content = <Finished key={answer.id} talk={talk} answer={answer} last={last} againButton={againButton} />
+    content = <Finished key={answer.id} answer={answer} last={last} againButton={againButton} />
   } else if (answer?.state === 'WRITING') {
-    content = <Written runs={runsOf(answer.text)} growing />
+    content = (
+      <>
+        {!turn.rag && <Without />}
+        <Written runs={turn.rag ? runsOf(answer.text) : [{ text: answer.text, sources: [] }]} growing />
+      </>
+    )
   } else {
-    content = <Waiting text={answer ? ASK.waits[answer.state] : ASK.asking} />
+    content = <Waiting text={answer ? ASK.waits[answer.state] : turn.rag ? ASK.asking : ASK.askingOff} />
   }
   return (
     <Said id={turn.id} question={turn.question} understood={failed ? null : answer?.understood_as} busy={!done && !failed && !turn.forgotten}>
@@ -82,8 +86,45 @@ export function Waiting({ text }: { text: string }) {
   )
 }
 
-function Finished({ talk, answer, last, againButton }: { talk: string; answer: AskAnswer; last: boolean; againButton: ReactNode }) {
-  const { id, result, trouble, sources, question, understood_as, text, missing_words, unsupported_numbers } = answer
+/** Said above the answer, before it is read: nothing of it comes from the posts. */
+function Without() {
+  return (
+    <div className="a13-by">
+      <span className="a13-tag a13-tag--without">{ASK.without}</span>
+      <span className="hint">{ASK.withoutText}</span>
+    </div>
+  )
+}
+
+function Finished(props: { answer: AskAnswer; last: boolean; againButton: ReactNode }) {
+  return props.answer.result === 'WITHOUT_POSTS' ? <FromTheAi {...props} /> : <FromPosts {...props} />
+}
+
+/** What the AI knows by itself (B02 10.4). Without the AI there is nothing to say. */
+function FromTheAi({ answer: { text, trouble }, last, againButton }: { answer: AskAnswer; last: boolean; againButton: ReactNode }) {
+  return (
+    <>
+      {text ? (
+        <>
+          <Without />
+          <Written runs={[{ text, sources: [] }]} />
+        </>
+      ) : (
+        <p className="a13-text">{ASK.withoutNothing}</p>
+      )}
+      {trouble && (
+        <>
+          <p className="text">{ASK.withoutTroubles[trouble]}</p>
+          {last && <HowToWake trouble={trouble} withPosts={false} />}
+          <div className="actions a13-actions">{againButton}</div>
+        </>
+      )}
+    </>
+  )
+}
+
+function FromPosts({ answer, last, againButton }: { answer: AskAnswer; last: boolean; againButton: ReactNode }) {
+  const { id, result, trouble, sources, question, understood_as, text, missing_words, unsupported_numbers, rag, looked_at } = answer
   const nothing = result === 'NOT_IN_POSTS'
   // Which source is open. Pressed in the text, it is also gone to; every press counts.
   const [open, setOpen] = useState<{ n: number; goTo: boolean } | null>(null)
@@ -104,6 +145,10 @@ function Finished({ talk, answer, last, againButton }: { talk: string; answer: A
   }
   return (
     <>
+      <div className="a13-by">
+        <span className="a13-tag">{nothing ? ASK.looked : ASK.found}</span>
+        {rag && <span className="hint">{rag.name}</span>}
+      </div>
       {nothing ? (
         <>
           <p className="a13-text">{ASK.notFoundTitle}</p>
@@ -125,6 +170,14 @@ function Finished({ talk, answer, last, againButton }: { talk: string; answer: A
       )}
       {sources.length > 0 && <Sources answer={answer} open={open} onOpen={setOpen} />}
       {last && trouble && <HowToWake trouble={trouble} />}
+      {last && looked_at && (
+        <p className="a13-trail">
+          <b>{ASK.trailTitle}</b>
+          {ASK.trail(looked_at, sources.length).map((step) => (
+            <span key={step}>{step}</span>
+          ))}
+        </p>
+      )}
       <div className="actions a13-actions">
         {trouble && againButton}
         {nothing && (
@@ -133,7 +186,7 @@ function Finished({ talk, answer, last, againButton }: { talk: string; answer: A
             {ASK.search}
           </Link>
         )}
-        <Link className="btn btn-link" to={scenePath('search', understood_as ?? question, id)} state={{ from: talkPath(talk) }}>
+        <Link className="btn btn-link" to={howPath(understood_as ?? question, id)}>
           {ASK.how}
         </Link>
       </div>

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabAnswerRequest.json",
+  "title": "LabAnswerRequest",
+  "type": "object",
+  "description": "A question to be answered with settings that are on trial.",
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "recipe": {
+      "$ref": "LabRecipe.json"
+    }
+  },
+  "required": [
+    "question",
+    "recipe"
+  ],
+  "additionalProperties": false
+}

@@ -1,10 +1,10 @@
 // The conversations and their answers in this browser tab. An answer is written elsewhere while it is read here, so there
 // are two steps: asking gives it a number, and then it is read again and again until it is finished. The server keeps it
 // when somebody reads it for the first time after that.
-import { infiniteQueryOptions, queryOptions, QueryObserver, useMutation, useMutationState, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../shared/api/client'
+import { infiniteQueryOptions, queryOptions, useMutation, useMutationState, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { askKeys, readyQuery, type Begun } from '../../shared/ask'
-import { deleteTalk, getAnswer, getTalk, listTalks, postQuestion, type AskAnswer, type AskConversationDetail, type AskConversationPage, type AskTurn, type Within } from './api'
+import { deleteTalk, getAnswer, getTalk, isGone, listTalks, postQuestion, type AskAnswer, type AskConversationDetail, type AskConversationPage, type AskTurn, type Within } from './api'
+import { noticeRag, settingIsKept } from './rags'
 
 const LOOK_AGAIN_MS = 400
 /** For an answer that is not on the screen any more. */
@@ -24,8 +24,6 @@ export const answerQuery = (id: string) =>
     retryDelay: 1000,
     refetchInterval: ({ state }) => (state.data?.state === 'DONE' || state.status === 'error' ? false : LOOK_AGAIN_MS),
   })
-
-export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404
 
 /* ---------- conversations ---------- */
 
@@ -57,7 +55,7 @@ export const turnsOf = (talk: Pick<Talk, 'pages'> | undefined): AskTurn[] => (ta
 function withTurn(talk: Talk, answer: AskAnswer, insteadOf: string | undefined): Talk {
   const { id, question } = answer
   const isOld = (turn: AskTurn) => turn.id === insteadOf && turn.question === question
-  const turn = (asked_at: string): AskTurn => ({ id, question, asked_at, answer: null, forgotten: false })
+  const turn = (asked_at: string): AskTurn => ({ id, question, asked_at, answer: null, forgotten: false, rag: answer.rag })
   if (turnsOf(talk).some(isOld)) {
     return { ...talk, pages: talk.pages.map((page) => ({ ...page, turns: page.turns.map((old) => (isOld(old) ? turn(old.asked_at) : old)) })) }
   }
@@ -65,12 +63,14 @@ function withTurn(talk: Talk, answer: AskAnswer, insteadOf: string | undefined):
 }
 
 async function ask(client: QueryClient, question: string, within?: Within): Promise<AskAnswer> {
+  await settingIsKept(client)
   // The posts are just being read for this question: once is enough, and one reader keeps one of the few workers of the
   // server busy, not two.
   if (client.getQueryState(askKeys.ready)?.fetchStatus === 'fetching') await client.query(readyQuery).catch(() => undefined)
   const answer = await postQuestion(question, within)
   const { id, conversation_id } = answer
   client.setQueryData(askKeys.answer(id), answer)
+  noticeRag(client, answer.rag)
   const { queryKey } = talkQuery(conversation_id)
   await client.cancelQueries({ queryKey }) // it would not know the new question
   client.setQueryData<Talk>(queryKey, (talk) => {
@@ -149,45 +149,4 @@ export function useDeleteTalk() {
       void client.invalidateQueries({ queryKey: askKeys.talks })
     },
   })
-}
-
-/* ---------- for the 3D scene ---------- */
-
-type Watched = Pick<AskAnswer, 'state' | 'result' | 'text' | 'trouble' | 'sources'>
-const NOT_WRITTEN: Watched = { state: 'DONE', result: null, text: '', trouble: 'AI_FAILED', sources: [] }
-
-/** An answer for something that is not a React component. Without its id the question is asked, if nobody has yet. */
-export function watchAnswer(client: QueryClient, question: string, answer?: string) {
-  const asked = askedQuery(question)
-  const idNow = () => answer ?? client.getQueryData(asked.queryKey)?.answer
-  return {
-    /** null before anything is known. */
-    get now(): Watched | null {
-      const id = idNow()
-      if (client.getQueryState(id === undefined ? asked.queryKey : askKeys.answer(id))?.status === 'error') return NOT_WRITTEN
-      return (id === undefined ? undefined : client.getQueryData(answerQuery(id).queryKey)) ?? null
-    },
-    listen(run: () => void): () => void {
-      let followed: string | undefined
-      let leaveIt = () => {}
-      const follow = () => {
-        const id = idNow()
-        if (id === followed || id === undefined) return
-        followed = id
-        leaveIt()
-        leaveIt = new QueryObserver(client, answerQuery(id)).subscribe(run)
-      }
-      const stop = answer
-        ? () => {}
-        : new QueryObserver(client, asked).subscribe(() => {
-            follow()
-            run()
-          })
-      follow()
-      return () => {
-        stop()
-        leaveIt()
-      }
-    },
-  }
 }

@@ -12,8 +12,6 @@ const glued = (value) => {
 const TEXT = glued({
   title: "RAG 실험실",
   skip: "본문으로 바로 가기",
-  tabUse: "써 보기",
-  tabSim: "시뮬레이션",
   helpButton: "1분 설명",
   close: "닫기",
   helpWhatTitle: "이 도구는 무엇을 하나요?",
@@ -117,7 +115,6 @@ const TEXT = glued({
     const rest = names.length > 3 ? ` 외 ${names.length - 3}개` : "";
     return `글이 없어서 빠진 파일: ${names.slice(0, 3).join(", ")}${rest}`;
   },
-  seePrepare: "이 과정을 입체로 보기 →",
 
   methodSummary: "찾는 방법 바꾸기 (안 바꿔도 됩니다)",
   methodLegend: "찾는 방법",
@@ -152,9 +149,6 @@ const TEXT = glued({
   missing: (words) => `질문의 이 낱말이 자료에 나오지 않습니다: ${words.map((word) => `‘${word}’`).join(", ")}.`,
   rephrase: "자료에 나오는 낱말로 바꿔서 다시 물어보세요.",
   noMatch: "질문에 쓴 낱말이 든 문장을 자료에서 찾지 못했습니다. 자료에 적힌 낱말을 넣어서 다시 물어보세요.",
-  seeAnswer: "이 답을 어떻게 찾았는지 입체로 보기 →",
-  seeRefused: "왜 찾지 못했는지 입체로 보기 →",
-  seeKeyword: "‘낱말로 찾기’는 어떻게 찾는지 입체로 보기 →", // the picture always shows that method
   evidenceTitle: "찾은 글 조각 (질문과 가까운 순서)",
   evidenceWeak: "그나마 가까운 글 조각 (질문과 맞지 않을 수 있습니다)",
   evidenceWeakShow: "그나마 가까운 글 조각 보기",
@@ -164,9 +158,6 @@ const TEXT = glued({
   more: "더 보기",
   less: "접기",
 
-  simLoading: "입체 그림을 불러오는 중입니다…",
-  simFailed: "입체 그림을 불러오지 못했습니다.",
-
   elsewhere: "다른 창에서 자료나 찾는 방법이 바뀌었습니다. 화면을 지금 상태에 맞췄습니다.",
   network: "실험실 프로그램과 연결이 끊겼습니다. 프로그램이 꺼졌거나 멈췄습니다. start\u2011lab.bat 파일을 다시 실행한 뒤 ‘다시 시도’를 눌러 주세요.",
   failed: "하려던 일을 마치지 못했습니다. 다시 시도해 주세요.",
@@ -174,7 +165,6 @@ const TEXT = glued({
 });
 
 const STEPS = ["source", "prepare", "ask"];
-const SCENES = ["search", "learn", "settings"];
 const POLL_MS = 3000;
 // A button that just turned from 준비하기 into "next" ignores the rest of a double click.
 const ARM_MS = 400;
@@ -202,22 +192,9 @@ const ui = {
   namesKey: "",
   pollTimer: 0,
   holdUntil: 0,
-  // The wizard step on screen (null while the simulation is), and the one last used.
+  // The step on screen.
   step: null,
-  lastStep: null,
-  scene: null,
   booted: false,
-  loadError: "",
-  // Where the wizard was scrolled to when the simulation was opened.
-  left: null,
-  // The last question asked, here or in the simulation, and the one whose answer is shown here.
-  lastQuery: null,
-  answeredQuery: null,
-  sim: null,
-  simHost: null,
-  simSeq: 0,
-  simTry: 0,
-  simNote: null,
   examples: null,
   reading: "",
   opener: null,
@@ -395,9 +372,7 @@ async function refresh(slot = "top", retry = undefined) {
     setText("loading", "");
     if (!ui.state) {
       // Whatever comes after a retry counts as a change of screen.
-      ui.loadError = error.message;
       ui.booted = true;
-      if (ui.scene) openSim();
     }
     render();
     return false;
@@ -406,7 +381,7 @@ async function refresh(slot = "top", retry = undefined) {
 
 const inFlight = () => ui.preparing || ui.uploading || ui.asking || ui.removing || ui.pendingSettings > 0;
 
-// Another window, or the simulation, may have changed things meanwhile.
+// Another window may have changed things meanwhile.
 async function recheck() {
   if (document.visibilityState !== "visible" || !ui.state || ui.rechecking || inFlight()) return;
   // A "다시 시도" button must not vanish under the pointer that brought the window back.
@@ -453,14 +428,11 @@ function applyState(state) {
   if (before && before.source !== state.source) {
     $("upload-list").replaceChildren();
     setText("upload-status", "");
-    ui.lastQuery = null; // it was about the other texts
   }
   if (ui.resultSignature && ui.resultSignature !== signature(state)) clearResult();
   if (!before) {
     route();
     ui.booted = true;
-  } else if (ui.scene && before.revision !== state.revision) {
-    openSim(); // the picture shows the texts and the method as they were
   }
   render();
   clearTimeout(ui.pollTimer);
@@ -471,11 +443,9 @@ function applyState(state) {
 
 /* ---------- routes ---------- */
 
-function parseRoute(hash) {
-  const [, first, second] = hash.match(/^#\/(\w+)(?:\/(\w+))?$/) || [];
-  if (STEPS.includes(first) && !second) return { step: first };
-  if (first === "sim" && SCENES.includes(second)) return { scene: second };
-  return null;
+function stepOf(hash) {
+  const step = hash.replace(/^#\//, "");
+  return STEPS.includes(step) ? step : null;
 }
 
 function isBusy(state) {
@@ -498,139 +468,26 @@ function homeStep() {
 }
 
 function route() {
-  const wanted = parseRoute(location.hash);
-  if (wanted?.scene) {
-    showSim(wanted.scene);
-    return;
-  }
-  // Which steps can be shown is only known once the lab has answered. Until then the wizard
-  // side shows that it is loading, or why it could not.
-  if (!ui.state) {
-    if (ui.scene) {
-      leaveSim();
-      renderTabs();
-    }
-    return;
-  }
-  const step = wanted ? nearest(wanted.step) : homeStep();
+  const wanted = stepOf(location.hash);
+  // Which steps can be shown is only known once the lab has answered. Until then the page
+  // shows that it is loading, or why it could not.
+  if (!ui.state) return;
+  const step = wanted ? nearest(wanted) : homeStep();
   if (location.hash !== `#/${step}`) history.replaceState(null, "", `#/${step}`);
   showStep(step);
 }
 
-function leaveSim() {
-  closeSim();
-  ui.scene = null;
-  document.body.classList.remove("sim-open");
-  $("sim").hidden = true;
-  $("use").hidden = false;
-}
-
 function showStep(step) {
-  const fromSim = ui.scene !== null;
-  if (!fromSim && step === ui.step) return;
-  if (fromSim) leaveSim();
+  if (step === ui.step) return;
   ui.step = step;
-  ui.lastStep = step;
   for (const name of STEPS) $(`step-${name}`).hidden = name !== step;
   render();
   document.title = `${TEXT[`step${step[0].toUpperCase()}${step.slice(1)}`]} · ${TEXT.title}`;
   // Hidden text cannot be measured, so this waits until the step is on screen.
   if (step === "ask") fitResult();
-  window.scrollTo(0, fromSim && ui.left?.step === step ? ui.left.y : 0);
+  window.scrollTo(0, 0);
   if (step === "source") $("file-list").querySelector(".broken")?.scrollIntoView({ block: "center" });
   if (ui.booted) $(`h-${step}`).focus({ preventScroll: true });
-  if (fromSim) recheck();
-}
-
-function showSim(scene) {
-  const entering = ui.scene === null;
-  if (entering) {
-    ui.left = ui.step && { step: ui.step, y: window.scrollY };
-    window.scrollTo(0, 0);
-    $("use").hidden = true;
-    $("sim").hidden = false;
-    document.body.classList.add("sim-open");
-  }
-  ui.step = null;
-  ui.scene = scene;
-  renderTabs();
-  document.title = `${TEXT.tabSim} · ${TEXT.title}`;
-  openSim();
-  if (entering && ui.booted) $("sim").focus({ preventScroll: true });
-}
-
-/* ---------- simulation ---------- */
-
-function simStatus(message, retry) {
-  const node = element("div", "app-sim-status");
-  node.setAttribute("role", "status");
-  node.append(element("p", "", message));
-  if (retry) node.append(button("primary", TEXT.retry, retry));
-  ui.simNote?.remove();
-  ui.simNote = node;
-  $("sim").append(node);
-}
-
-// The simulation is another module, fetched when it is first wanted.
-async function openSim() {
-  ui.simSeq += 1;
-  const seq = ui.simSeq;
-  if (!ui.state) {
-    if (!ui.loadError) simStatus(TEXT.loading);
-    else simStatus(ui.loadError, () => {
-      simStatus(TEXT.loading);
-      $("sim").focus();
-      refresh();
-    });
-    return;
-  }
-  try {
-    if (!ui.sim) {
-      simStatus(TEXT.simLoading);
-      // A browser may remember a failed import, so another try needs another address. That
-      // holds even when the simulation was left before the failure arrived.
-      const again = ui.simTry ? `?r=${ui.simTry}` : "";
-      [ui.sim, { host: ui.simHost }] = await Promise.all([
-        import(`/assets/sim/sim.js${again}`), import(`/assets/sim/lab.js${again}`),
-      ]).catch(async (error) => {
-        ui.simTry += 1;
-        await api("GET", "/studio/state"); // if the program is off, this says so
-        throw error;
-      });
-      if (seq !== ui.simSeq) return;
-    }
-    ui.simNote?.remove();
-    const { source, revision } = ui.state;
-    const asked = (query) => {
-      ui.lastQuery = query;
-    };
-    const broken = (file) => {
-      ui.broken = file;
-      recheck(); // the file may have come from another window: then this one does not list it yet
-    };
-    await ui.sim.open($("sim"), { host: ui.simHost, scene: ui.scene, query: ui.lastQuery, source, revision, asked, broken });
-  } catch (error) {
-    if (seq !== ui.simSeq) return;
-    if (!error.offline) console.error(error);
-    closeSim();
-    // A module that loaded but does not work is fetched afresh as well.
-    if (ui.sim) ui.simTry += 1;
-    ui.sim = null;
-    $("sim").replaceChildren();
-    simStatus(error.offline ? error.message : TEXT.simFailed, () => {
-      $("sim").focus();
-      openSim();
-    });
-  }
-}
-
-function closeSim() {
-  ui.simSeq += 1;
-  try {
-    ui.sim?.close();
-  } catch (error) {
-    console.error(error);
-  }
 }
 
 /* ---------- rendering ---------- */
@@ -647,18 +504,10 @@ function render() {
     showStep(to);
     return;
   }
-  renderTabs();
   renderSteps(state);
   renderSource(state);
   renderPrepare(state);
   renderAsk(state);
-}
-
-function renderTabs() {
-  const sim = ui.scene !== null;
-  setCurrent($("tab-use"), !sim, "page");
-  setCurrent($("tab-sim"), sim, "page");
-  $("tab-use").setAttribute("href", `#/${ui.lastStep || (ui.state ? homeStep() : "source")}`);
 }
 
 function renderSteps(state) {
@@ -997,7 +846,6 @@ async function ask() {
   clearResult();
   const seq = ui.askSeq;
   const asked = signature(ui.state);
-  ui.lastQuery = query;
   ui.asking = true;
   render();
   try {
@@ -1021,18 +869,14 @@ function clearResult() {
   ui.askSeq += 1;
   ui.resultSignature = "";
   // A button about to be hidden must not keep the keyboard: hand it to the question field.
-  if ($("evidence").contains(document.activeElement) || document.activeElement === $("see-answer")) {
-    $("query").focus();
-  }
+  if ($("evidence").contains(document.activeElement)) $("query").focus();
   $("answer").hidden = true;
-  $("see-answer").hidden = true;
   $("evidence").hidden = true;
   $("evidence-list").replaceChildren();
 }
 
 function showResult({ answer, evidence }, query) {
   ui.resultSignature = signature(ui.state);
-  ui.answeredQuery = query;
   const found = evidence.length > 0;
   const answered = found && answer !== null && !answer.abstained && Boolean(answer.text);
   // Words of the question that the material never uses, as the server named them.
@@ -1045,8 +889,6 @@ function showResult({ answer, evidence }, query) {
   $("answer-partly").hidden = !(answered && words.length > 0);
   setText("answer-note", answered ? TEXT.answerNote(answer.from) : missing ? missing + TEXT.rephrase : TEXT.noMatch);
   $("answer").hidden = false;
-  $("see-answer").hidden = false;
-  $("see-answer").textContent = ui.state.method !== "keyword" ? TEXT.seeKeyword : answered ? TEXT.seeAnswer : TEXT.seeRefused;
   $("evidence").hidden = !found;
   // Without a part to show, the passages matched only weakly: do not present them as found,
   // and keep them folded until asked for.
@@ -1101,7 +943,7 @@ function fitResult() {
   const main = $("result-main");
   const drawn = (node) => node.getBoundingClientRect().height; // on a big monitor more than its own pixels
   const room = window.innerHeight - drawn(main.closest(".step").querySelector(".actions"));
-  main.classList.toggle("sticks", drawn(main) + drawn($("tabs")) + 24 < room);
+  main.classList.toggle("sticks", drawn(main) + drawn($("bar")) + 24 < room);
 }
 
 /* ---------- dialogs ---------- */
@@ -1178,7 +1020,7 @@ function setUpDrop() {
 
 function start() {
   document.title = TEXT.title;
-  // Scrolling is decided here: to the top for a new step, back to the place after the simulation.
+  // Scrolling is decided here: to the top for a new step.
   history.scrollRestoration = "manual";
   for (const node of document.querySelectorAll("[data-text]")) {
     node.textContent = TEXT[node.dataset.text];
@@ -1191,7 +1033,7 @@ function start() {
   // The address is the route, so the skip link moves the focus itself.
   $("skip").addEventListener("click", (event) => {
     event.preventDefault();
-    const target = ui.scene ? $("sim") : ui.step ? $(`h-${ui.step}`) : $("use");
+    const target = ui.step ? $(`h-${ui.step}`) : $("use");
     target.setAttribute("tabindex", "-1");
     target.focus();
   });
@@ -1207,9 +1049,6 @@ function start() {
   setUpDrop();
 
   $("evidence-toggle").addEventListener("click", () => foldEvidence(!$("evidence-list").hidden));
-  $("see-answer").addEventListener("click", () => {
-    ui.lastQuery = ui.answeredQuery; // something else may have been asked in the simulation since
-  });
   for (const radio of document.querySelectorAll('input[name="source"]')) {
     radio.addEventListener("change", () => {
       ui.confirming = null;

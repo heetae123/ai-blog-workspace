@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskRag.json",
+  "title": "AskRag",
+  "type": "object",
+  "description": "The RAG that an answer was written with, as it was when the question was asked: it stays the same when the RAG is renamed or deleted afterwards.",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null for the basic RAG, which everybody has."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30,
+      "description": "\"기본 RAG\" for the basic one."
+    },
+    "recipe": {
+      "$ref": "LabRecipe.json"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "recipe"
+  ],
+  "additionalProperties": false
+}

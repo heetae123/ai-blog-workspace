@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Run every local check of sub-project B (RAG lab). Usage: scripts/check_rag.sh [--audit]
 # Needs: rag/.venv  (cd rag && python -m venv .venv && .venv/bin/pip install -e ".[dev,api,pdf]")
-#        Node 22    (only for tests/test_screen.py, which is skipped without it)
 # Independent of scripts/check.sh: no database, nothing from backend/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

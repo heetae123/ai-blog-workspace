@@ -6,6 +6,8 @@ import { useMediaQuery } from '../../shared/ui/useMediaQuery'
 import { ASK } from './text'
 
 interface Props {
+  /** Answers come from the posts. */
+  withPosts: boolean
   /** A conversation goes on. */
   on: boolean
   /** The last question is still being sent: what is typed stays until it can be sent, too. */
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** The box for a question. It looks and works like the one a post is written with (a02/Composer). */
-export function Composer({ on, busy, onSend, place }: Props) {
+export function Composer({ withPosts, on, busy, onSend, place }: Props) {
   const client = useQueryClient()
   const area = useRef<HTMLTextAreaElement>(null)
   const noteId = useId()
@@ -62,12 +64,12 @@ export function Composer({ on, busy, onSend, place }: Props) {
         <textarea
           ref={area}
           rows={1}
-          aria-label={ASK.box}
+          aria-label={withPosts ? ASK.box : ASK.boxOff}
           aria-invalid={empty || undefined}
           aria-describedby={empty || full ? noteId : undefined}
           autoComplete="off"
           maxLength={MAX_QUESTION}
-          placeholder={!on ? ASK.placeholder : narrow ? ASK.placeholderOnShort : ASK.placeholderOn}
+          placeholder={!on ? (withPosts ? ASK.placeholder : ASK.placeholderOff) : narrow ? ASK.placeholderOnShort : ASK.placeholderOn}
           value={text}
           onChange={(e) => {
             setText(e.target.value)

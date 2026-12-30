@@ -12,7 +12,8 @@ export type MenuGroup = "create" | "main" | "personal" | "admin";
 export type IconKey =
   | "home" | "new-post" | "recent" | "posts" | "drafts" | "category" | "tag" | "graph"
   | "reference" | "asset" | "github" | "history" | "drive" | "sync"
-  | "account" | "jobs" | "logs" | "users" | "health" | "backup" | "settings" | "bell";
+  | "account" | "jobs" | "logs" | "users" | "health" | "backup" | "settings" | "bell"
+  | "ask" | "lab";
 // Badge/notification counts are fetched by A01 only, from these fixed sources:
 // jobs.* = GET /jobs/summary (active | failed | review_required), notifications.unread = GET /notifications unread_count.
 export type BadgeSource = "jobs.active" | "jobs.failed" | "jobs.review" | "notifications.unread";

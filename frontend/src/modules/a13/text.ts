@@ -16,9 +16,29 @@ export const ASK = {
   title: '내 글에 물어보기',
   empty: '질문을 먼저 적어 주세요.',
 
+  /* on or off, and by which RAG (RagBar, RagPicker) */
+  withPosts: '내 글로 답하기',
+  onlyAi: 'AI가 원래 아는 것으로만 답합니다',
+  changeRag: (name: string) => `${name}, 다른 RAG 고르기`,
+  ragsFailed: '어떤 방법으로 답하는지 불러오지 못했습니다.',
+  settingFailed: (why: string) => `바꾸지 못해서 원래대로 두었습니다. ${why}`,
+  notSent: (why: string) => `방금 누른 것을 바꾸지 못해서, 질문을 보내지 않았습니다. ${why}`,
+  pickTitle: '어떤 RAG로 답할까요?',
+  pickText: '내가 승인한 RAG만 나옵니다. RAG는 AI가 내 글을 찾는 방법입니다.',
+  pickYes: '확인',
+  pickNo: '취소',
+  marks: (all: number, right: number) => `시험 ${all}문제 중 ${right}개 맞힘`,
+  newRag: '새 RAG 만들기',
+  notApproved: (n: number) => `승인하지 않은 RAG ${n}개 보기`,
+  turnedOff: '내 글로 답하기를 껐습니다',
+  turnedOn: (name: string) => `내 글로 답하기를 켰습니다 · ${name}`,
+  changedTo: (name: string) => `RAG를 바꿨습니다 · ${name}`,
+
   /* the box for a question */
   box: '내 글에 물어볼 질문',
+  boxOff: 'AI에게 물어볼 질문',
   placeholder: '내 글에서 궁금한 것을 물어보세요',
+  placeholderOff: 'AI에게 궁금한 것을 물어보세요',
   placeholderOn: '이어서 물어보세요. “그럼 주말에는?”처럼 짧게 물어도 됩니다',
   placeholderOnShort: '이어서 물어보세요',
   send: '물어보기',
@@ -28,13 +48,14 @@ export const ASK = {
   /* before a question */
   hello: '무엇이 궁금하세요?',
   lead: (posts: number) => `지금까지 쓴 글 ${posts}개를 모두 읽어 두었습니다. 궁금한 것을 적으면 AI가 글에서 찾아 답합니다.`,
+  leadOff: '지금은 내 글을 보지 않습니다. AI가 원래 아는 것으로만 답해서, 틀릴 수 있습니다.',
   stepsTitle: 'AI는 어떻게 답하나요?',
   steps: [
-    { title: '글에서 찾기', text: '질문에 쓴 낱말이 많이 나오는 곳을 내 글에서 찾습니다.' },
+    { title: '글에서 찾기', text: '질문과 가장 잘 맞는 부분을 내 글에서 찾습니다.' },
     { title: 'AI가 읽기', text: '찾은 부분만 AI에게 보여 줍니다. AI는 이 컴퓨터 안에서 움직이고, 글을 인터넷으로 보내지 않습니다.' },
     { title: '새 문장으로 답하기', text: '어느 글을 보고 답했는지 함께 보여 줍니다. 글에 없으면 없다고 말합니다.' },
   ],
-  see: '이 과정을 입체로 보기',
+  see: '이 과정을 한 단계씩 보기',
   examplesTitle: '이렇게 물어보세요',
   examples: [(title: string) => `‘${title}’ 글에는 무슨 내용이 있어?`, (title: string) => `‘${title}’ 글을 짧게 정리해 줘`],
   scope: '휴지통에 있는 글은 찾지 않습니다. 글을 고치면 저절로 다시 읽습니다. 물어본 대화는 이 컴퓨터에 저장됩니다.',
@@ -58,6 +79,7 @@ export const ASK = {
 
   /* while it is answered */
   asking: '내 글에서 찾고 있습니다…',
+  askingOff: 'AI에게 물어보고 있습니다…',
   waits: {
     WAITING: 'AI가 답할 준비를 하고 있습니다…',
     UNDERSTANDING: '앞에서 나눈 이야기와 이어서 질문을 이해하고 있습니다…',
@@ -70,9 +92,15 @@ export const ASK = {
 
   /* the answer */
   answerTitle: 'AI의 답',
+  found: '내 글에서 찾은 답',
+  looked: '내 글에서 찾아봤습니다',
+  without: '내 글을 보지 않은 답',
+  withoutText: 'AI가 원래 아는 것으로만 답했습니다. 틀릴 수 있습니다.',
+  trailTitle: '어떻게 찾았나:',
+  trail: ({ posts, pieces }: { posts: number; pieces: number }, given: number) => [`글 ${posts}개`, `조각 ${pieces}개`, '점수 매기기', given > 0 ? `${given}개 고르기` : '맞는 조각 없음', '답'],
   care: 'AI가 쓴 답은 틀릴 수 있습니다. 중요한 내용은 원래 글에서 확인하세요.',
   numbers: (figures: readonly string[]) => `찾은 글에 없는 숫자가 답에 있습니다: ${quoted(figures)}. 꼭 원래 글에서 확인하세요.`,
-  how: '어떻게 찾았는지 입체로 보기',
+  how: '어떻게 찾았는지 보기',
   again: '다시 물어보기',
   goSource: (n: number) => `근거 ${n}번 글 보기`,
   lost: '이 질문의 답은 끝까지 쓰지 못했습니다.',
@@ -105,8 +133,17 @@ export const ASK = {
     AI_TOO_SLOW: 'AI가 너무 오래 걸려서, 가장 알맞은 문장을 글에서 그대로 옮겼습니다.',
   } satisfies Record<Trouble, string>,
   nothingToQuote: {
-    AI_OFF: 'AI가 꺼져 있거나 설치되지 않아서 글자가 같은 낱말로만 찾았습니다. 지금은 줄이지 말고 다 적어서 물어보세요. AI가 켜지면 비슷한 말로도 찾습니다.',
-    AI_NO_MODEL: 'AI를 아직 내려받지 않아서 글자가 같은 낱말로만 찾았습니다. 지금은 줄이지 말고 다 적어서 물어보세요. AI를 내려받으면 비슷한 말로도 찾습니다.',
+    AI_OFF: 'AI가 꺼져 있거나 설치되지 않아서, 비슷한 말을 떠올려 다시 찾아보지는 못했습니다. 지금은 줄이지 말고 다 적어서 물어보세요.',
+    AI_NO_MODEL: 'AI를 아직 내려받지 않아서, 비슷한 말을 떠올려 다시 찾아보지는 못했습니다. 지금은 줄이지 말고 다 적어서 물어보세요.',
+    AI_FAILED: 'AI가 답을 끝내지 못했습니다. 다시 물어보면 될 수 있습니다.',
+    AI_TOO_SLOW: 'AI가 너무 오래 걸려서 멈췄습니다. 다시 물어보면 될 수 있습니다.',
+  } satisfies Record<Trouble, string>,
+
+  /* the AI could not write an answer that needs no post */
+  withoutNothing: '답하지 못했습니다',
+  withoutTroubles: {
+    AI_OFF: 'AI가 꺼져 있거나 설치되지 않았습니다. ‘내 글로 답하기’를 켜면, AI가 없어도 글에서 알맞은 문장을 찾아 드립니다.',
+    AI_NO_MODEL: 'AI를 아직 내려받지 않았습니다. ‘내 글로 답하기’를 켜면, AI가 없어도 글에서 알맞은 문장을 찾아 드립니다.',
     AI_FAILED: 'AI가 답을 끝내지 못했습니다. 다시 물어보면 될 수 있습니다.',
     AI_TOO_SLOW: 'AI가 너무 오래 걸려서 멈췄습니다. 다시 물어보면 될 수 있습니다.',
   } satisfies Record<Trouble, string>,
@@ -117,6 +154,7 @@ export const ASK = {
   aiDownload: 'Ollama 내려받기 (새 창)',
   aiDownloadPage: 'https://ollama.com/download',
   aiOffNext: '다 되면 이 안내가 저절로 바뀝니다. 그동안에도 물어볼 수 있고, 글에 있는 문장을 그대로 보여 드립니다.',
+  aiOffNextOff: '다 되면 이 안내가 저절로 바뀝니다. 그동안에는 위의 ‘내 글로 답하기’를 켜고 물어보세요. 글에 있는 문장을 그대로 찾아 드립니다.',
   aiMissingTitle: MISSING,
   aiMissing:
     'Windows 시작 메뉴에서 ‘cmd’를 찾아 연 다음, 아래 한 줄을 붙여 넣고 Enter를 누르세요. 크기가 6GB쯤이라 오래 걸릴 수 있지만 한 번만 하면 됩니다.',
@@ -135,10 +173,4 @@ export const ASK = {
   noPosts: '글을 쓰면 여기에서 바로 물어볼 수 있습니다. 따로 준비할 것은 없습니다.',
   write: '새 글 쓰기',
   search: '글 검색으로 찾기',
-
-  /* the 3D page */
-  sceneTitle: '어떻게 찾는지 입체로 보기',
-  toAnswer: '답으로 돌아가기',
-  toAsk: '물어보기로 돌아가기',
-  openMenu: '메뉴 열기',
 } as const

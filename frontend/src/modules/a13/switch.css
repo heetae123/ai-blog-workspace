@@ -1,0 +1,66 @@
+/* On or off (Switch.tsx). The dot stands at the other end and has another colour; both are seen without colours, too. */
+.a13-switch {
+  display: grid;
+  flex: none;
+  align-items: center;
+  width: 60px;
+  height: 44px; /* the finger needs more than what is drawn */
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.a13-switch > span {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 54px;
+  height: 32px;
+  margin: 0 auto;
+  border: 2px solid var(--control-border);
+  border-radius: 16px;
+  background: var(--surface);
+  transition: background-color 0.15s;
+}
+
+.a13-switch > span::after {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--control-border);
+  transition: transform 0.15s;
+  content: '';
+}
+
+.a13-switch[aria-checked='true'] > span {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.a13-switch[aria-checked='true'] > span::after {
+  background: var(--primary-text);
+  transform: translateX(22px);
+}
+
+.a13-switch:focus-visible {
+  border-radius: 12px;
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
+}
+
+@media (forced-colors: active) {
+  .a13-switch > span::after {
+    background: ButtonText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a13-switch > span,
+  .a13-switch > span::after {
+    transition: none;
+  }
+}

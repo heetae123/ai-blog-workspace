@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabTry.json",
+  "title": "LabTry",
+  "type": "object",
+  "description": "What is found now, and what would be found with other settings.",
+  "properties": {
+    "source": {
+      "type": "string",
+      "enum": [
+        "mine",
+        "example"
+      ],
+      "description": "example: the caller has no post with text yet, so example texts are used."
+    },
+    "question": {
+      "type": "string"
+    },
+    "n_texts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Texts that were used: the latest 100 at most."
+    },
+    "left_out": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Older posts that were not used."
+    },
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "cut": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its tokens: letters and pairs of letters."
+          }
+        },
+        "required": [
+          "text",
+          "cut"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "texts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post; null for an example text."
+          },
+          "name": {
+            "type": "string"
+          },
+          "letters": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "letters"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 6,
+      "description": "The texts to draw, at most six; that of the best piece first. The same whatever the settings are."
+    },
+    "sheet": {
+      "type": "string",
+      "description": "The beginning of the first of them."
+    },
+    "best": {
+      "anyOf": [
+        {
+          "type": "object",
+          "description": "The sentence that answers best, word for word. Not written by the AI.",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "now": {
+      "$ref": "LabView.json"
+    },
+    "changed": {
+      "anyOf": [
+        {
+          "$ref": "LabView.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null: the settings find what is found now."
+    }
+  },
+  "required": [
+    "source",
+    "question",
+    "n_texts",
+    "left_out",
+    "words",
+    "texts",
+    "sheet",
+    "best",
+    "now",
+    "changed"
+  ],
+  "additionalProperties": false
+}

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from django.db import connection, transaction
 
-from apps.ask import conversations, interfaces
+from apps.ask import conversations, interfaces, rags
 from apps.ask.models import Conversation, Turn
 from tests.a03.helpers import Api, doc_of, save
 from tests.a13.fake_rag import FakeRag
@@ -258,7 +258,7 @@ def test_one_that_is_deleted_at_the_moment_something_is_added(
         try:
             with transaction.atomic():
                 answer = {**first, "id": str(uuid.uuid4()), "question": "그럼?"}
-                conversations.add(user.pk, conversation, answer, None)
+                conversations.add(user.pk, conversation, answer, None, rags.InUse(True, None))
                 adding.set()
                 time.sleep(0.5)
         finally:
