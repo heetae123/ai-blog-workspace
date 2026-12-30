@@ -8,9 +8,6 @@
     DELETE /studio/files/{name}        removes the library copy only
     POST   /studio/prepare             parse -> chunk -> embed -> index; optional body as settings
     POST   /studio/ask                 {"query": "...", "source"?: ..., "method"?: ...}
-    POST   /studio/simulate/search     {"query"?: "..."}  how the answer is found (3.7, scene 1)
-    GET    /studio/simulate/learning                      a small network learning (scene 2)
-    GET    /studio/simulate/settings   the same exam under several settings (scene 3)
 
 ``prepare`` and ``ask`` answer 409 ``CHANGED`` when the source or method sent with them is no
 longer the selected one (another tab changed it).
@@ -37,7 +34,7 @@ from collections.abc import Callable, Coroutine, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from time import monotonic, perf_counter
+from time import perf_counter
 from typing import Any, Literal
 
 from fastapi import APIRouter, FastAPI, Request
@@ -52,8 +49,8 @@ from starlette.requests import ClientDisconnect
 from .core.artifacts import ArtifactRef
 from .core.config import ExperimentConfig, load_experiment
 from .core.errors import ArtifactError, RagError
-from .core.hashing import digest, file_sha256
-from .core.models import DOCUMENTS_FILE, load_eval_items, read_jsonl
+from .core.hashing import digest
+from .core.models import DOCUMENTS_FILE, read_jsonl
 from .core.stage import Lab
 from .pipeline import (
     KnownDigests,
@@ -63,9 +60,6 @@ from .pipeline import (
     run_experiment,
     scan_sources,
 )
-from .sim.compare import SETTINGS, SIZES, settings_view
-from .sim.learn import learning_view
-from .sim.search import search_view
 from .stages.generate import shown_answer
 from .stages.parse import SUPPORTED_SUFFIXES
 
@@ -154,13 +148,7 @@ _STEP_LABELS = {
     ("index", "lsa"): "내용 찾아보기 만들기",
 }
 
-_SIMULATE_WAIT = 60.0  # seconds a simulation waits for a run, or a run for a simulation
-_LOOK_AGAIN = 0.02  # seconds between two looks whether it is over
-
 _log = logging.getLogger(__name__)
-
-
-_NO_ANSWER = {"text": "", "abstained": True, "from": None, "missing_words": []}
 
 
 class StudioError(Exception):
@@ -215,8 +203,6 @@ _FILE_MESSAGE = (
 def _invalid_message(path: str) -> str:
     if path.endswith("/ask"):
         return "질문을 1자 이상 2000자 이하로 입력해 주세요."
-    if path.endswith("/simulate/search"):
-        return "질문을 1자 이상 200자 이하로 입력해 주세요."
     return "요청을 이해하지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요."
 
 
@@ -234,12 +220,6 @@ class PrepareRequest(SettingsRequest):
 
 class StudioAskRequest(PrepareRequest):
     query: str = Field(min_length=1, max_length=2000)
-
-
-class SimulateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    # What fits on the stage. Without a question: only what happens before there is one.
-    query: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 def check_name(raw: str) -> str:
@@ -414,9 +394,6 @@ class _Studio:
         # reading never gets in the way. Taken after ``_files_lock``, never before it.
         self._digests: KnownDigests = {}
         self._digests_lock = threading.Lock()
-        self._compared: tuple[str, dict[str, Any]] | None = None  # the last settings view
-        self._simulating = False  # whether the run that holds ``run_lock`` is a simulation's
-        self._door = threading.Lock()  # held for a moment to read or change both together
 
     # -- sources -----------------------------------------------------------------------------
 
@@ -611,7 +588,7 @@ class _Studio:
         files = self.library_files()
         examples = self.example_files()
         opened: _Opened | None = None
-        if self._preparing():
+        if self.run_lock.locked():
             status = "busy"
         elif source == "mine" and not files:
             status = "empty"
@@ -643,33 +620,15 @@ class _Studio:
             }
         return state
 
-    def _preparing(self) -> bool:
-        with self._door:
-            return self.run_lock.locked() and not self._simulating
-
-    def _begin(self, simulation: bool) -> bool:
-        """Takes the one-run-at-a-time lock if it is free."""
-        with self._door:
-            begun = self.run_lock.acquire(blocking=False)
-            if begun:
-                self._simulating = simulation
-            return begun
-
     @contextmanager
-    def _alone(self, simulation: bool = False) -> Iterator[None]:
-        """Holds the one-run-at-a-time lock. While another run goes on this refuses at once. Only
-        a simulation waits and is waited for: opening its page starts it, not a button."""
-        until = monotonic() + _SIMULATE_WAIT
-        while not self._begin(simulation):
-            if monotonic() >= until or (self._preparing() and not simulation):
-                raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
-            time.sleep(_LOOK_AGAIN)
+    def _alone(self) -> Iterator[None]:
+        """Holds the one-run-at-a-time lock. While another run goes on this refuses at once."""
+        if not self.run_lock.acquire(blocking=False):
+            raise StudioError(409, "BUSY", "지금 준비하는 중입니다. 끝날 때까지 기다려 주세요.")
         try:
             yield
         finally:
-            with self._door:
-                self._simulating = False
-                self.run_lock.release()
+            self.run_lock.release()
 
     def _build(self, source: str, method: str) -> tuple[PipelineRun, _Opened]:
         """Reads, cuts and indexes the material. The caller holds the run lock."""
@@ -760,76 +719,6 @@ class _Studio:
             ],
             "seconds": round(perf_counter() - started, 3),
         }
-
-    # -- simulation (3.7) --------------------------------------------------------------------
-
-    def simulate_search(self, request: SimulateRequest) -> dict[str, Any]:
-        """How the keyword method answers a question about the selected material, step by step.
-        Prepares it when needed; without files of one's own the example texts are used."""
-        if request.query is not None and not request.query.strip():
-            raise StudioError(422, "INVALID_REQUEST", "질문을 입력해 주세요.")
-        chosen, method = self.settings()
-        nothing = chosen == "mine" and not self.library_files() and bool(self.example_files())
-        source = "example" if nothing else chosen
-        opened = self.open(source, "keyword")
-        if opened is None:
-            with self._alone(simulation=True):
-                opened = self.open(source, "keyword") or self._build(source, "keyword")[1]
-        try:
-            trace = (
-                {"query": "", "retrieved": [], "answer": None}
-                if request.query is None
-                else opened.session.ask(request.query, log=False)
-            )
-            view = search_view(opened.session, trace)
-        except (RagError, OSError) as exc:
-            _log.warning("studio: simulation failed: %s", exc)
-            raise StudioError(
-                409, "SIMULATE_FAILED", "장면을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요."
-            ) from exc
-        answer = trace["answer"]
-        shown = _NO_ANSWER if answer is None else shown_answer(answer)
-        # What is chosen, for the page to say so when the scene shows something else: it always
-        # uses the keyword method, and the example texts while there are none of one's own.
-        return {"source": source, "chosen": chosen, "method": method, "answer": shown, **view}
-
-    def simulate_settings(self) -> dict[str, Any]:
-        """The exam on the example texts under every setting of ``compare.SETTINGS``."""
-        folder = self.examples_dir
-        exam = None if folder is None else folder.parent / "eval" / f"qa-{folder.name}.jsonl"
-        if folder is None or exam is None or not exam.is_file() or not self.example_files():
-            raise StudioError(
-                409,
-                "NO_EXAM",
-                "예제 글과 시험 문제가 없어서 비교할 수 없습니다. 다시 설치해 주세요.",
-            )
-        configs = {
-            (size, method): self._write_experiment(
-                f"studio-compare-{size}-{method}",
-                "example",
-                f"{_SENTENCE_CHUNKS.format(max_chars=SIZES[size])}\n{_SEARCH[method]}",
-            )
-            for size, method in SETTINGS
-        }
-        key = digest([file_sha256(exam), [experiment_fingerprint(c) for c in configs.values()]])
-        if self._compared is not None and self._compared[0] == key:
-            return self._compared[1]
-        with self._alone(simulation=True):
-            if self._compared is not None and self._compared[0] == key:
-                return self._compared[1]  # made while this request waited
-            names = self.example_files()
-            for cfg in configs.values():
-                self._run(cfg, names)
-            try:
-                sessions = {pair: QuerySession(self.lab, cfg) for pair, cfg in configs.items()}
-                view = settings_view(sessions, load_eval_items(exam))
-            except (RagError, OSError) as exc:
-                _log.warning("studio: comparison failed: %s", exc)
-                raise StudioError(
-                    409, "SIMULATE_FAILED", "비교하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
-                ) from exc
-            self._compared = (key, view)
-        return view
 
     async def upload(self, raw_name: str, request: Request) -> None:
         """Stream the body into a temporary file of the library, stopping at the first problem,
@@ -1002,11 +891,6 @@ def _web_file(name: str, content_type: str) -> Response:
     return Response(content, media_type=content_type, headers=_PAGE_HEADERS)
 
 
-def compare_settings(data_dir: Path, examples_dir: Path) -> dict[str, Any]:
-    """What ``GET /studio/simulate/settings`` answers, without the lab around it."""
-    return _Studio(Lab(data_dir), threading.Lock(), examples_dir).simulate_settings()
-
-
 def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path | None) -> None:
     """Register the screen and its ``/studio`` routes on ``app``. ``run_lock`` is the app's
     one-pipeline-run-at-a-time lock; ``examples_dir`` is only ever read."""
@@ -1059,17 +943,5 @@ def attach(app: FastAPI, lab: Lab, run_lock: threading.Lock, examples_dir: Path 
     @router.post("/studio/ask")
     def ask(body: StudioAskRequest) -> dict[str, Any]:
         return studio.ask(body)
-
-    @router.post("/studio/simulate/search")
-    def simulate_search(body: SimulateRequest) -> dict[str, Any]:
-        return studio.simulate_search(body)
-
-    @router.get("/studio/simulate/learning")
-    def simulate_learning() -> dict[str, Any]:
-        return learning_view()
-
-    @router.get("/studio/simulate/settings")
-    def simulate_settings() -> dict[str, Any]:
-        return studio.simulate_settings()
 
     app.include_router(router)

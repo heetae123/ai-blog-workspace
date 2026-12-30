@@ -72,19 +72,6 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   font-weight: 700;
   text-decoration: none;
 }
-.tabs { display: flex; align-self: stretch; gap: 4px; }
-.tabs a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  padding: 4px 16px 0;
-  border-bottom: 4px solid transparent;
-  color: var(--muted);
-  text-decoration: none;
-}
-.tabs a:hover { background: var(--accent-soft); }
-.tabs a[aria-current="page"] { border-color: var(--accent); color: var(--text); font-weight: 700; }
 #help-open { margin-left: auto; }
 
 /* ---------- controls ---------- */
@@ -310,8 +297,6 @@ body.not-loaded .stepper { display: none; }
 
 .prepare-line { margin: 16px 0 0; text-align: center; }
 #prepare-skipped:not(:empty) { display: block; }
-.see { margin: 4px 0; text-align: center; }
-.see a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
 
 .method { margin-bottom: 16px; }
 .method summary { min-height: 44px; padding: 10px 0; color: var(--accent); cursor: pointer; }
@@ -360,7 +345,6 @@ body.not-loaded .stepper { display: none; }
 /* The box stays in the page while empty, so that what appears in it is announced. */
 .result:has(#answer:not([hidden])) { margin: 20px 0 16px; }
 .result-main { min-width: 0; }
-#see-answer { width: 100%; margin-top: 12px; }
 
 .answer {
   padding: 18px 20px;
@@ -417,28 +401,6 @@ body.not-loaded .stepper { display: none; }
 .evidence li:first-child .passage.clamped { -webkit-line-clamp: 10; }
 .more { margin-top: 8px; }
 
-/* ---------- simulation ---------- */
-
-body.sim-open { overflow: hidden; }
-#sim {
-  position: relative;
-  height: calc(100vh - var(--bar));
-  height: calc(100dvh - var(--bar));
-  overflow: auto;
-}
-#sim:focus { outline: none; }
-.app-sim-status {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 24px;
-  text-align: center;
-}
-
 /* ---------- dialogs ---------- */
 
 dialog {
@@ -494,8 +456,7 @@ dialog::backdrop { background: rgba(28, 34, 48, 0.55); }
   .lead { margin-bottom: 28px; }
 }
 /* A big monitor: words and boxes are drawn larger, so that a step fills the window and can be read
-   from where one sits. sim.css does the same for the panel and the name tags; the picture itself
-   fills its place at any size. Inside what is zoomed, --bar counts in the larger pixels. */
+   from where one sits. Inside what is zoomed, --bar counts in the larger pixels. */
 @media (min-width: 2000px) and (min-height: 1160px) {
   :root { --big: 1.3; --bar: 83.2px; }
   html { scroll-padding-bottom: 136px; }
@@ -521,7 +482,6 @@ dialog::backdrop { background: rgba(28, 34, 48, 0.55); }
 
 @media (max-width: 560px) {
   .bar { gap: 6px; padding: 0 8px; font-size: 15px; }
-  .tabs a { padding: 4px 8px 0; }
   #help-open { padding: 8px 10px; }
   #use { padding: 0 12px; }
   .stepper { gap: 6px; }
@@ -547,7 +507,6 @@ dialog::backdrop { background: rgba(28, 34, 48, 0.55); }
 @media (max-width: 370px) {
   .brand { font-size: 1em; }
   .bar { gap: 2px; }
-  .tabs a { padding: 4px 5px 0; }
 }
 
 /* Zoomed far in, or a phone on its side: fixed bars would leave no room to read. */
@@ -558,9 +517,8 @@ dialog::backdrop { background: rgba(28, 34, 48, 0.55); }
 
 /* With colours of the reader's own choice every border shows: only the chosen page keeps its line. */
 @media (forced-colors: active) {
-  .tabs a:not([aria-current]) { border-color: Canvas; }
   .stepper a:not([aria-current]) { border-color: GrayText; }
-  .tabs a[aria-current], .stepper a[aria-current] { border-color: Highlight; }
+  .stepper a[aria-current] { border-color: Highlight; }
 }
 
 @media (prefers-reduced-motion: reduce) {

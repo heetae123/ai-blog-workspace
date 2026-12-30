@@ -5,18 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RAG 실험실</title>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/sim/sim.css">
   <script src="/assets/app.js" defer></script>
 </head>
 <body class="not-loaded">
   <a class="skip" id="skip" href="#use" data-text="skip"></a>
 
-  <header class="bar">
+  <header class="bar" id="bar">
     <a class="brand" href="#/source" data-text="title"></a>
-    <nav class="tabs" id="tabs">
-      <a id="tab-use" href="#/source" data-text="tabUse"></a>
-      <a id="tab-sim" href="#/sim/search" data-text="tabSim"></a>
-    </nav>
     <button type="button" class="button secondary" id="help-open" aria-haspopup="dialog" data-text="helpButton"></button>
   </header>
 
@@ -85,7 +80,6 @@
       </ol>
 
       <p class="status prepare-line" aria-live="polite"><span class="spinner" id="prepare-spinner" aria-hidden="true" hidden></span><span id="prepare-status"></span><span id="prepare-skipped"></span></p>
-      <p class="see"><a href="#/sim/search" data-text="seePrepare"></a></p>
 
       <details class="method">
         <summary data-text="methodSummary"></summary>
@@ -138,7 +132,6 @@
               <p class="hint" id="answer-note"></p>
             </div>
           </div>
-          <a class="button secondary" id="see-answer" href="#/sim/search" hidden></a>
         </div>
         <div id="evidence" hidden>
           <button type="button" class="button secondary" id="evidence-toggle" aria-controls="evidence-list" hidden></button>
@@ -154,8 +147,6 @@
       </div>
     </section>
   </main>
-
-  <main id="sim" tabindex="-1" hidden></main>
 
   <dialog id="help" aria-labelledby="help-title">
     <h2 class="dialog-title" id="help-title" data-text="helpWhatTitle"></h2>
