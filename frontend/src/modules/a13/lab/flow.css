@@ -1,0 +1,567 @@
+/* One thing at a time (B02 8.5): the steps at the left, one picture in the middle, the button that confirms it below. */
+
+.page.lab.lab-flow {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  background: var(--surface);
+}
+
+/* ---- the steps ---- */
+
+.lab-rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc((100dvh - var(--ws-tabs-h, 0px)) / var(--lab-zoom));
+  padding: 22px 22px 22px 28px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border-soft);
+}
+
+.lab .lab-rail-head {
+  margin: 4px 0 20px;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.lab-rail-short {
+  display: none;
+}
+
+.lab-stopover {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+.lab-stopover:not(:last-child)::before {
+  position: absolute;
+  top: 40px;
+  bottom: 0;
+  left: 15px;
+  width: 2px;
+  background: var(--border-soft);
+  content: '';
+}
+
+.lab-stopover--done:not(:last-child)::before {
+  background: var(--primary);
+}
+
+.lab-rail-no {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  margin-top: 6px;
+  place-items: center;
+  border: 2px solid var(--control-border);
+  border-radius: 50%;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.lab-stopover--done > .lab-rail-no {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.lab-stopover--now > .lab-rail-no {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.lab-rail a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.lab-rail a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.lab-stopover > div > a {
+  font-size: 1.0625rem;
+}
+
+.lab-stopover--done > div > a {
+  color: var(--text);
+}
+
+.lab-stopover--now > div > a {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.lab-rail .lab-rail-value {
+  display: block;
+  margin-top: -6px;
+  color: var(--primary);
+  font-size: 0.9375rem;
+}
+
+.lab-rail a > [aria-hidden='true'] {
+  margin-right: 6px;
+}
+
+.lab-stopover ol a[aria-current] {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* ---- the one thing ---- */
+
+.lab-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: calc((100dvh - var(--ws-tabs-h, 0px)) / var(--lab-zoom));
+  padding: 36px clamp(24px, 3.4vw, 64px) 0;
+}
+
+.lab .lab-kicker {
+  margin: 0;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.lab-main h1 {
+  margin: 4px 0 0;
+  font-size: 2.125rem;
+  letter-spacing: -0.02em;
+}
+
+.lab-main > .lab-sub {
+  margin: 6px 0 0;
+  font-size: 1.125rem;
+}
+
+.lab-body {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  padding: 22px 0;
+}
+
+.lab-body--two {
+  grid-template-columns: minmax(270px, 340px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+}
+
+.lab-show {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.lab-show > * {
+  max-width: 1240px;
+  margin: 0 auto 14px;
+}
+
+.lab-show > :last-child {
+  margin-bottom: 0;
+}
+
+.lab-main > .lab-say {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.lab-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 14px 0 24px;
+  background: var(--surface);
+}
+
+.lab-foot > div {
+  display: flex;
+  gap: 12px;
+}
+
+.lab-foot .lab-button {
+  flex: none;
+  min-width: 220px;
+  min-height: 60px;
+  padding-inline: 28px;
+  font-size: 1.125rem;
+}
+
+.lab-foot .lab-button--grey {
+  min-width: 130px;
+}
+
+.lab-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lab-more:hover {
+  text-decoration: underline;
+}
+
+.lab-hands .lab-choice + .lab-choice {
+  margin-top: 14px;
+}
+
+.lab-hands .lab-hint {
+  padding-top: 8px;
+}
+
+/* There is room: tables and calculations are read from further away here. */
+.lab-show .lab-table:not(.lab-table--wires, .lab-table--turned) {
+  font-size: 1.0625rem;
+}
+
+.lab-show .lab-table:not(.lab-table--wires, .lab-table--turned) :is(th, td) {
+  padding-block: 11px;
+}
+
+.lab-show .lab-step {
+  padding: 16px 0;
+  font-size: 1.125rem;
+}
+
+.lab-show .lab-step:first-child {
+  border-top: 0;
+}
+
+.lab-show .lab-step b {
+  font-size: 1.35rem;
+}
+
+.lab-show .lab-rule--math {
+  padding-block: 20px;
+  font-size: 1.6rem;
+}
+
+.lab-show .lab-symbols div {
+  padding-block: 9px;
+}
+
+/* ---- pictures of a few big things ---- */
+
+.lab .lab-quiz {
+  margin: 0;
+  font-size: clamp(1.5rem, 4.4cqi, 2.375rem);
+  font-weight: 700;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.lab-quiz-gap {
+  display: inline-block;
+  padding: 0 1.2em;
+  border: 3px dashed var(--primary);
+  border-radius: 12px;
+  color: var(--primary);
+  line-height: 1.4;
+}
+
+.lab-show > .lab-big-bars {
+  max-width: 860px;
+}
+
+.lab-big-bars .lab-quiz {
+  margin-bottom: 26px;
+}
+
+.lab-big-bars .lab-bar-row {
+  grid-template-columns: 5.6em minmax(0, 1fr) 3.6em;
+  gap: 18px;
+  margin: 18px 0;
+  font-size: 1.25rem;
+}
+
+.lab-big-bars .lab-bar-row .lab-meter {
+  height: 32px;
+}
+
+.lab-verdict-big {
+  text-align: center;
+}
+
+.lab .lab-verdict-big p {
+  margin: 0;
+  font-size: clamp(1.75rem, 6cqi, 3.25rem);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.lab-verdict-big > span {
+  color: var(--text-muted);
+  font-size: 1.125rem;
+}
+
+.lab-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 18px;
+}
+
+.lab-ways li {
+  display: grid;
+  gap: 8px;
+  padding: 32px 20px;
+  border: 1px solid var(--border-soft);
+  border-radius: 20px;
+  text-align: center;
+}
+
+.lab-ways b {
+  font-size: 1.5rem;
+}
+
+.lab-ways span {
+  color: var(--text-muted);
+}
+
+.lab-ways strong {
+  color: var(--primary);
+  font-size: 1.25rem;
+}
+
+.lab-chain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 46px;
+  justify-content: center;
+}
+
+.lab-chain li {
+  position: relative;
+  padding: 20px 22px;
+  border: 2px solid var(--primary);
+  border-radius: 16px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.lab-chain li:last-child {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.lab-chain li + li::before {
+  position: absolute;
+  left: -37px;
+  color: var(--primary);
+  content: '→' / '';
+}
+
+/* The part of a formula that a screen is about. */
+.lab-rule .lab-math--now {
+  margin-inline: 5px;
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.lab-math--back {
+  opacity: 0.45;
+}
+
+.lab-show .lab-rule--math {
+  max-width: 1240px;
+}
+
+.lab-parts--big strong {
+  font-size: 1.9rem;
+}
+
+/* ---- wide and low screens ---- */
+
+@media (max-width: 1500px) {
+  .page.lab.lab-flow {
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+
+  .lab-rail {
+    padding: 16px 12px 16px 18px;
+  }
+
+  .lab-main {
+    padding-top: 24px;
+  }
+
+  .lab-body--two {
+    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-height: 860px) and (min-width: 1041px) {
+  .lab-main h1 {
+    font-size: 1.75rem;
+  }
+
+  .lab-main > .lab-sub {
+    font-size: 1rem;
+  }
+
+  .lab-body {
+    padding: 14px 0;
+  }
+
+  .lab-foot {
+    padding: 10px 0 16px;
+  }
+
+  .lab-foot .lab-button {
+    min-height: 52px;
+  }
+
+  .lab .lab-rail-head {
+    margin-bottom: 8px;
+  }
+
+  .lab-stopover {
+    padding-bottom: 4px;
+  }
+}
+
+/* ---- narrow screens: the steps are one line at the top, the buttons stay at the bottom ---- */
+
+@media (max-width: 1040px) {
+  .page.lab.lab-flow {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lab-rail {
+    position: static;
+    align-self: stretch;
+    height: auto;
+    padding: 8px 16px 12px;
+    border: 0;
+  }
+
+  .lab-rail .lab-rail-head,
+  .lab-rail > ol {
+    display: none;
+  }
+
+  .lab-rail-short {
+    display: block;
+  }
+
+  .lab-rail-short span {
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-muted);
+    font-size: 0.9375rem;
+  }
+
+  .lab-rail-short b {
+    color: var(--text);
+  }
+
+  .lab-rail-short::after {
+    display: block;
+    height: 4px;
+    margin-top: -4px;
+    border-radius: 2px;
+    background: var(--border-soft);
+    content: '';
+  }
+
+  .lab-rail-short i {
+    position: relative;
+    z-index: 1;
+    display: block;
+    height: 4px;
+    min-width: 8px;
+    margin-top: 8px;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+
+  .lab-main {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 16px 0;
+  }
+
+  .lab-main h1 {
+    font-size: 1.5rem;
+  }
+
+  .lab-main > .lab-sub {
+    font-size: 1rem;
+  }
+
+  .lab-body {
+    padding: 16px 0;
+  }
+
+  .lab-body--two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .lab-foot {
+    bottom: var(--ws-tabs-h, 0px);
+    margin-inline: -16px;
+    padding: 8px 16px 12px;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .lab-foot > span {
+    display: none;
+  }
+
+  .lab-foot > div {
+    width: 100%;
+  }
+
+  .lab-foot .lab-button,
+  .lab-foot .lab-button--grey {
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    padding-inline: 10px;
+    font-size: 1rem;
+  }
+
+  .lab-foot .lab-button {
+    flex: 1.8;
+  }
+
+  .lab-chain {
+    flex-direction: column;
+    gap: 30px;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .lab-chain li {
+    padding: 12px;
+  }
+
+  .lab-chain li + li::before {
+    top: -30px;
+    left: 50%;
+    content: '↓' / '';
+    transform: translateX(-50%);
+  }
+}

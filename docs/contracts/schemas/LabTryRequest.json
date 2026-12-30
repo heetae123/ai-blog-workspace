@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabTryRequest.json",
+  "title": "LabTryRequest",
+  "type": "object",
+  "description": "What to look for with which settings. Nothing is stored, and no question is answered with them.",
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Without it: the title of the latest post, or a question about the example texts."
+    },
+    "recipe": {
+      "$ref": "LabRecipe.json"
+    },
+    "meaning": {
+      "type": "boolean",
+      "default": false,
+      "description": "Compute the score of the meaning also when it has no weight. That takes longest."
+    }
+  },
+  "required": [
+    "recipe"
+  ],
+  "additionalProperties": false
+}

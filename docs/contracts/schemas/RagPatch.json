@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/RagPatch.json",
+  "title": "RagPatch",
+  "type": "object",
+  "description": "What can be changed of a RAG. At least one of them.",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30
+    },
+    "turn_on": {
+      "type": "boolean",
+      "const": true,
+      "description": "Approve it if that has not been done, choose it and answer from the posts."
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "minProperties": 1
+}

@@ -66,6 +66,8 @@ export const SECTIONS: readonly Section[] = [
 /** What else is behind a menu entry, shown under its name in the phone menu. Sections name their other tabs. */
 export function menuHint(menuPath: string): string | null {
   if (menuPath === '/graph') return '글과 글의 관계'
+  if (menuPath === '/ask') return '내 글에서 답 찾기'
+  if (menuPath === '/lab') return '답하는 방법 만들고 고르기'
   if (menuPath === '/settings/account') return '화면, 비밀번호'
   const section = SECTIONS.find((s) => s.menuPath === menuPath)
   if (!section) return null

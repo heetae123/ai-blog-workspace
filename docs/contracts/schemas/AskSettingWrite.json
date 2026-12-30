@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskSettingWrite.json",
+  "title": "AskSettingWrite",
+  "type": "object",
+  "description": "How questions are answered from now on.",
+  "properties": {
+    "with_posts": {
+      "type": "boolean"
+    },
+    "chosen": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "An approved RAG of the caller, or null for the basic one. It is kept while with_posts is false."
+    }
+  },
+  "required": [
+    "with_posts",
+    "chosen"
+  ],
+  "additionalProperties": false
+}

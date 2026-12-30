@@ -913,7 +913,7 @@ def test_the_time_begins_with_the_question(ai: FakeAI) -> None:
 def test_an_error_nobody_thought_of_ends_one_answer_only(
     ai: FakeAI, writer: Writer, monkeypatch: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
-    def broken(answer: answering.Answer) -> None:
+    def broken(answer: answering.Answer, pieces: Any) -> None:
         raise RuntimeError(answer.question)
 
     with monkeypatch.context() as patch:
@@ -1144,8 +1144,9 @@ def test_the_way_from_a_question_to_its_answer(ai: FakeAI, client: TestClient) -
     assert view["text"] == "10분 담가 둡니다.[1]"
     assert set(view) == {
         "id", "question", "state", "result", "text", "trouble", "sources", "missing_words",
-        "unsupported_numbers", "other_words", "model", "seconds", "understood_as",
+        "unsupported_numbers", "other_words", "model", "seconds", "understood_as", "looked_at",
     }  # fmt: skip
+    assert view["looked_at"] == {"posts": 3, "pieces": 3}
     source = view["sources"][0]
     assert set(source) == {"n", "cited", "post_id", "title", "section", "text", "headings"}
     assert source["headings"] == ["재료", "끓이기"]
@@ -1192,41 +1193,6 @@ def test_the_page_that_asks_again_gives_up_its_old_answer(ai: FakeAI, client: Te
     new = client.post("/v1/anna/ask", json=body).json()["answer"]["id"]
     assert client.get(f"/v1/anna/answers/{old}").status_code == 404
     until(lambda: client.get(f"/v1/anna/answers/{new}").json()["answer"]["state"] == "DONE")
-
-
-def test_the_scene_shows_the_posts_by_their_titles(client: TestClient) -> None:
-    body = {"posts": listing(*ALL), "question": "떡은 물에 몇 분 담가?"}
-    assert client.post("/v1/anna/scene", json=body).json()["missing"]
-    send(client, "anna", *ALL)
-    view = client.post("/v1/anna/scene", json=body).json()["scene"]
-    assert (view["source"], view["query"], view["n_texts"]) == ("mine", body["question"], 3)
-    assert {text["name"] for text in view["texts"]} == {
-        "떡볶이 만드는 법", "콩이 돌보기", shelf.UNTITLED,
-    }  # fmt: skip
-    best = next(piece for piece in view["pieces"] if piece["rank"] == 1)
-    assert "10분 담가 둔다" in best["body"] and best["score"] == pytest.approx(sum(best["parts"]))
-    assert view["answer"]["text"].startswith("떡은 찬물에 10분") and view["quote"] is not None
-    # Without a question: only what happens before there is one.
-    view = client.post("/v1/anna/scene", json={"posts": listing(*ALL)}).json()["scene"]
-    assert view["query"] == "" and view["words"] == [] and view["n_pieces"] >= 3
-
-
-def test_the_scene_without_posts_shows_the_examples(client: TestClient) -> None:
-    view = client.post("/v1/anna/scene", json={"posts": []}).json()["scene"]
-    assert (view["source"], view["chosen"]) == ("example", "mine")
-    assert view["n_texts"] == len(list(EASY.glob("*.txt"))) and view["query"]
-    assert "마을 도서관 안내" in {text["name"] for text in view["texts"]}
-    assert "8시" in view["answer"]["text"]
-
-
-def test_the_two_other_scenes_are_those_of_the_lab(
-    client: TestClient, tmp_path: Path, monkeypatch: Any
-) -> None:
-    assert client.get("/v1/scenes/learning").json()["words"]
-    view = client.get("/v1/scenes/settings").json()
-    assert view == studio.compare_settings(tmp_path, EASY)
-    monkeypatch.setattr(service, "compare_settings", None)  # it is made once
-    assert client.get("/v1/scenes/settings").json() == view
 
 
 @pytest.mark.parametrize(
@@ -1285,7 +1251,8 @@ def test_only_one_request_at_a_time_is_at_the_library(client: TestClient, monkey
 
     monkeypatch.setattr(Library, "look_over", slow)
     body = {"posts": listing(TTEOK), "question": "떡은?"}
-    ways = [("ready", {"posts": body["posts"]}), ("ask", body), ("scene", body), ("ask", body)]
+    trial = {**body, "recipe": {}}
+    ways = [("ready", {"posts": body["posts"]}), ("ask", body), ("lab/try", trial), ("ask", body)]
     threads = [
         threading.Thread(target=client.post, args=(f"/v1/anna/{way}",), kwargs={"json": what})
         for way, what in ways
@@ -1308,11 +1275,11 @@ def test_nothing_that_was_written_or_asked_goes_to_the_log(
     where = f"/v1/anna/answers/{view['id']}"
     until(lambda: client.get(where).json()["answer"]["state"] == "DONE")
 
-    def broken(*args: Any) -> None:
+    def broken(*args: Any, **more: Any) -> None:
         raise ValueError("떡볶이 만드는 법")
 
-    monkeypatch.setattr("aibw_rag.workspace.service.search_view", broken)
-    response = client.post("/v1/anna/scene", json=body)
+    monkeypatch.setattr(service, "tried", broken)
+    response = client.post("/v1/anna/lab/try", json={**body, "recipe": {}})
     assert (response.status_code, response.json()["error"]["code"]) == (500, "PROBLEM")
     said = [record.getMessage() + str(record.exc_info or "") for record in caplog.records]
     assert any("DataError" in line for line in said) and any("ValueError" in line for line in said)

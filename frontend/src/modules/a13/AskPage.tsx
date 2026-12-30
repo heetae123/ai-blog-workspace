@@ -7,11 +7,13 @@ import { askPath, readyQuery, tidyQuestion, useAskAnew } from '../../shared/ask'
 import { Glyph } from '../../shared/ui/Glyph'
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/StateViews'
 import { AiHelp, Changed } from './AiHelp'
-import type { AskAnswer, AskTurn } from './api'
-import { answerQuery, askedQuery, isGone, talkQuery, turnsOf, useAskOn } from './answers'
+import { isGone, type AskAnswer, type AskTurn } from './api'
+import { answerQuery, askedQuery, talkQuery, turnsOf, useAskOn } from './answers'
 import { Composer } from './Composer'
 import { withoutNumbers } from './parts'
-import { idFrom, scenePath, talkPath } from './scenes'
+import { howPath, idFrom, talkPath } from './paths'
+import { RagBar } from './RagBar'
+import { chosenOf, ragsQuery, type AskRag } from './rags'
 import { Talks } from './Talks'
 import { ASK } from './text'
 import { Said, Turn, Waiting } from './Turn'
@@ -19,6 +21,7 @@ import './a13.css'
 
 const LONGEST_EXAMPLE = 60 // letters of a title that still reads well inside of a question
 const NEAR_THE_END = 160
+const LOOK_AGAIN_MS = 5_000
 
 /**
  * Questions about the caller's own posts (A13), as a conversation. /ask begins a new one, /ask?q= begins it with this
@@ -47,18 +50,23 @@ const searchLink = (
 function Start() {
   const navigate = useNavigate()
   const askAnew = useAskAnew()
-  const ready = useQuery(readyQuery)
+  const withPosts = useWithPosts()
+  // Without the posts it does not matter how many there are: only whether the AI is there.
+  const ready = useQuery(withPosts ? readyQuery : { ...readyQuery, refetchInterval: ({ state }) => (state.data && state.data.ai !== 'READY' ? LOOK_AGAIN_MS : false) })
   const wantsList = useLocation().state === TO_THE_LIST
   useEffect(() => {
     if (wantsList) document.getElementById('talks')?.scrollIntoView?.()
   }, [wantsList])
-  const none = ready.data?.posts === 0
+  const none = withPosts && ready.data?.posts === 0
   return (
     <div className="a13-main a13-start">
+      <div className="a13-chatbar">
+        <RagBar />
+      </div>
       <div className="a13-hello">
         <p className="a13-name">{ASK.title}</p>
         <h1>{ASK.hello}</h1>
-        {ready.data && !none && <p className="text a13-lead">{ASK.lead(ready.data.posts)}</p>}
+        {!withPosts ? <p className="text a13-lead">{ASK.leadOff}</p> : ready.data && !none && <p className="text a13-lead">{ASK.lead(ready.data.posts)}</p>}
       </div>
       {none ? (
         <EmptyState
@@ -74,6 +82,7 @@ function Start() {
       ) : (
         <>
           <Composer
+            withPosts={withPosts}
             on={false}
             busy={false}
             place=""
@@ -88,9 +97,13 @@ function Start() {
           ) : ready.data ? (
             <>
               <Changed to={ASK.aiNow[ready.data.ai]} />
-              <AiHelp ready={ready.data} />
-              <Examples />
-              <HowItWorks />
+              <AiHelp ready={ready.data} withPosts={withPosts} />
+              {withPosts && (
+                <>
+                  <Examples />
+                  <HowItWorks />
+                </>
+              )}
             </>
           ) : (
             <ErrorState error={ready.error} onRetry={() => void ready.refetch()} action={searchLink} />
@@ -99,6 +112,11 @@ function Start() {
       )}
     </div>
   )
+}
+
+/** Whether answers come from the posts now. Until it is known, as for whoever has never changed it. */
+function useWithPosts(): boolean {
+  return useQuery(ragsQuery).data?.with_posts ?? true
 }
 
 function Examples() {
@@ -144,7 +162,7 @@ function HowItWorks() {
         ))}
       </ol>
       <p className="text hint">{ASK.scope}</p>
-      <Link className="btn btn-quiet" to={scenePath('search', '')} state={{ from: askPath('') }}>
+      <Link className="btn btn-quiet" to={howPath()}>
         {ASK.see}
       </Link>
     </details>
@@ -160,6 +178,9 @@ const TO_THE_LIST = 'talks'
 function Chat({ talk, first }: { talk: string | undefined; first: string }) {
   const navigate = useNavigate()
   const askAnew = useAskAnew()
+  const rags = useQuery(ragsQuery)
+  const withPosts = rags.data?.with_posts ?? true
+  const asking = withPosts ? ASK.asking : ASK.askingOff
   const begun = useQuery({ ...askedQuery(first), enabled: first !== '' })
   const kept = useInfiniteQuery({ ...talkQuery(talk ?? ''), enabled: talk !== undefined })
   const { mutate, sent } = useAskOn(talk)
@@ -195,8 +216,8 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
   }, [begunTalk, navigate])
   useTheEnd({ talk, turns, pending: place ? '' : pending, growth: `${live.data?.state} ${live.data?.text.length}` })
 
-  const waits = live.data ? ASK.waits[live.data.state] : ASK.asking
-  const said = busy ? ASK.asking : !isLive ? '' : live.isError ? (isGone(live.error) ? ASK.lost : errorMessage(live.error)) : live.data?.state === 'DONE' ? spoken(live.data) : waits
+  const waits = live.data ? ASK.waits[live.data.state] : asking
+  const said = busy ? asking : !isLive ? '' : live.isError ? (isGone(live.error) ? ASK.lost : errorMessage(live.error)) : live.data?.state === 'DONE' ? spoken(live.data) : waits
   let content: ReactNode
   // Deleted in another window: found out when it is opened, or when something is asked in it.
   if (talk && ((!kept.data && isGone(kept.error)) || (waiting && isGone(error)))) {
@@ -228,7 +249,7 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
   )
   const sending = pending && (
     <Said key="sending" question={pending} busy={busy}>
-      {problem || <Waiting text={ASK.asking} />}
+      {problem || <Waiting text={asking} />}
     </Said>
   )
   return (
@@ -243,6 +264,7 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
           <Glyph name="plus" />
           {ASK.newTalk}
         </Link>
+        <RagBar />
       </div>
       <p className="sr-only" role="status">
         {said}
@@ -256,28 +278,37 @@ function Chat({ talk, first }: { talk: string | undefined; first: string }) {
               </button>
             )}
             {talk &&
-              turns.map((turn) =>
+              turns.map((turn, i) =>
                 turn.id === place && busy ? (
                   sending
                 ) : (
                   <Fragment key={turn.id}>
-                    <Turn talk={talk} turn={turn} last={turn === last && (!pending || Boolean(place))} again={busy ? undefined : () => send(turn.question, turn.id)} />
+                    {i > 0 && <Changeover from={turns[i - 1].rag} to={turn.rag} />}
+                    <Turn turn={turn} last={turn === last && (!pending || Boolean(place))} again={busy ? undefined : () => send(turn.question, turn.id)} />
                     {/* The old answer is still there when there is no new one. */}
                     {turn.id === place && problem}
                   </Fragment>
                 ),
               )}
+            {last && rags.data && !place && <Changeover from={last.rag} to={rags.data.with_posts ? chosenOf(rags.data) : null} />}
             {!place && sending}
           </>
         )}
       </div>
-      {!content && <Composer on busy={busy} place={talk ?? ''} onSend={(question) => send(question)} />}
+      {!content && <Composer withPosts={withPosts} on busy={busy} place={talk ?? ''} onSend={(question) => send(question)} />}
     </div>
   )
 }
 
+/** Between two questions that are not answered in the same way: what was changed. A new name alone is no change. */
+function Changeover({ from, to }: { from: AskRag | null; to: Pick<AskRag, 'id' | 'name'> | null }) {
+  if (from === to || (from && to && from.id === to.id)) return null
+  return <p className="a13-changeover">{!to ? ASK.turnedOff : !from ? ASK.turnedOn(to.name) : ASK.changedTo(to.name)}</p>
+}
+
 /** What a screen reader says at the end; never while the answer still grows. */
-function spoken({ result, text, unsupported_numbers }: AskAnswer): string {
+function spoken({ result, text, trouble, unsupported_numbers }: AskAnswer): string {
+  if (result === 'WITHOUT_POSTS') return text ? `${ASK.finished(text)} ${ASK.withoutText}` : [ASK.withoutNothing, ...(trouble ? [ASK.withoutTroubles[trouble]] : [])].join('. ')
   if (result === 'NOT_IN_POSTS') return ASK.notFoundTitle
   if (result === 'QUOTED') return ASK.finishedQuoting(text)
   return [ASK.finished(withoutNumbers(text)), ...(unsupported_numbers.length > 0 ? [ASK.numbers(unsupported_numbers)] : [])].join(' ')

@@ -4,6 +4,7 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { errorBody, installFakeApi, loggedInApi, renderApp as render, SIDEBAR_RECENT_KEY, type Handler, type RenderOptions } from '../../test/harness'
 import type { AskAnswer, AskConversationDetail, AskSource, AskTurn } from './api'
+import { BASIC_RAG, ragApi } from './fakeRags'
 import { ASK } from './text'
 
 const POST = '7a1b0c2d-1111-4111-8111-000000000101'
@@ -36,6 +37,8 @@ const answer = (more: Partial<AskAnswer> = {}): AskAnswer => ({
   model: 'gemma4:e4b-it-qat',
   seconds: 3.2,
   sources: [source(1, { cited: true }), source(2, { post_id: id(9), title: '집안일 나누기', section: '용돈', text: '쓰레기는 월요일에 버립니다.', headings: [] })],
+  rag: BASIC_RAG,
+  looked_at: { posts: 8, pieces: 24 },
   ...more,
 })
 
@@ -46,13 +49,14 @@ const api = (extra: Record<string, Handler> = {}) =>
       'POST /ask/ready': { body: ready },
       'POST /ask': { status: 202, body: answer() },
       'GET /ask/conversations': { body: { items: [], next_cursor: null } },
+      ...ragApi(),
       ...extra,
     }),
   )
 
 const turn = (more: Partial<AskAnswer> = {}): AskTurn => {
   const made = answer(more)
-  return { id: made.id, question: made.question, asked_at: '2026-12-28T01:00:00Z', answer: made, forgotten: false }
+  return { id: made.id, question: made.question, asked_at: '2026-12-28T01:00:00Z', answer: made, forgotten: false, rag: made.rag }
 }
 const talk = (turns: AskTurn[], more: Partial<AskConversationDetail> = {}): AskConversationDetail => ({ id: TALK, title: turns[0]?.question ?? Q, updated_at: '2026-12-28T01:00:00Z', turns, has_earlier: false, ...more })
 const TALK_KEY = `GET /ask/conversations/${TALK}`
@@ -100,9 +104,12 @@ describe('A13 before a question', () => {
     // Only a title that reads well inside of a question becomes an example.
     const examples = within(screen.getByRole('region', { name: ASK.examplesTitle })).getAllByRole('link')
     expect(examples.map((a) => a.getAttribute('href'))).toEqual([ask('‘제주도 가족 여행’ 글에는 무슨 내용이 있어?')])
-    expect(screen.getByText(ASK.see)).toHaveAttribute('href', '/ask/how/search')
+    expect(screen.getByText(ASK.see)).toHaveAttribute('href', '/lab/how/1')
     const main = screen.getByRole('main')
-    for (const role of ['combobox', 'checkbox', 'radio', 'slider', 'switch'] as const) expect(within(main).queryByRole(role)).toBeNull()
+    for (const role of ['combobox', 'checkbox', 'radio', 'slider'] as const) expect(within(main).queryByRole(role)).toBeNull()
+    // One switch, and the name of the RAG (B-19): both are as they should be for whoever does nothing.
+    expect(within(main).getByRole('switch', { name: ASK.withPosts })).toBeChecked()
+    expect(within(main).getByRole('button', { name: ASK.changeRag('기본 RAG') })).toBeInTheDocument()
   })
 
   it('L-06 without a post there is nothing to ask: write one', async () => {
@@ -443,7 +450,7 @@ describe('A13 a conversation', () => {
     expect(screen.getByText(ASK.understood('도서관은 주말에 몇 시에 닫아?'))).toBeInTheDocument()
     // The picture is about what was meant, and knows which answer it leads back to.
     const hows = screen.getAllByRole('link', { name: ASK.how }).map((a) => decodeURIComponent(a.getAttribute('href') ?? ''))
-    expect(hows).toEqual([`/ask/how/search?q=${Q}&a=${id(1)}`, `/ask/how/search?q=도서관은 주말에 몇 시에 닫아?&a=${id(2)}`])
+    expect(hows).toEqual([`/lab/how/1?q=${Q}&a=${id(1)}`, `/lab/how/1?q=도서관은 주말에 몇 시에 닫아?&a=${id(2)}`])
     // One step back leaves the conversation, whatever has been asked in it.
     await act(() => router.navigate(-1))
     expect(await screen.findByText(ASK.lead(8))).toBeInTheDocument()

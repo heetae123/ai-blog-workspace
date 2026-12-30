@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/RagWrite.json",
+  "title": "RagWrite",
+  "type": "object",
+  "description": "A RAG to be kept.",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30,
+      "description": "Not \"기본 RAG\", and not that of another RAG of the caller. Spaces around it are cut off."
+    },
+    "recipe": {
+      "$ref": "LabRecipe.json"
+    },
+    "turn_on": {
+      "type": "boolean",
+      "description": "Also approve it, choose it and answer from the posts, all of it or nothing. false: only keep it."
+    }
+  },
+  "required": [
+    "name",
+    "recipe",
+    "turn_on"
+  ],
+  "additionalProperties": false
+}

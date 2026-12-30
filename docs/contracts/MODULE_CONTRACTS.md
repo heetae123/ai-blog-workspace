@@ -21,7 +21,7 @@
 | A01-C10 | A10 | /auth/me, /auth/logout |
 | A01-C11 | A00 | Error schema, loading/error UI |
 | A01-C12 | A02/A03/A06 | UI routes /posts/new, /posts, /references |
-| A01-C13 | A13 | UI routes /ask, /ask/how/:scene. 메뉴 항목은 없고 홈의 질문 칸과 글 검색에서 이어진다(22.6) |
+| A01-C13 | A13 | UI routes /ask, /ask/how/:scene, /lab/*. 메뉴 `물어보기`·`RAG 실험실`(11.4), 홈의 질문 칸과 글 검색에서도 이어진다(22.6) |
 
 ## 3. 서비스 내부 공개 계약(동일 Django 프로세스, HTTP 강제 없음)
 | ID | 제공 → 소비 | 입출력 및 책임 |
@@ -176,6 +176,9 @@ OpenAPI validator/DRF/TS 생성 호환성, 노드별 JSON 스키마·변환 fixt
 | `A08_LIMIT_EXCEEDED` | 422 | false | 관계 수 한도 초과(소유자 20,000개, 글당 200개). `details.limit` |
 | `A13_UNAVAILABLE` | 503 | true | 답하는 서비스(`rag`)가 꺼졌거나 제때 답하지 않음. 글쓰기·저장·발행과는 상관없다. 22.4 |
 | `A13_ANSWER_GONE` | 404 | false | 그 답이 더는 없음(서비스가 다시 시작됨, 30분이 지남, 남의 답). 다시 물어보면 된다 |
+| `A13_RAG_NOT_APPROVED` | 409 | false | 승인하지 않은 RAG를 골랐다. 먼저 승인하고 켠다. 22.12 |
+| `A13_RAG_LIMIT` | 409 | false | 한 사람이 만들 수 있는 RAG(10개)가 찼다. `details.limit`. 22.12 |
+| `A13_RAG_TOO_FINE` | 409 | false | 글이 많은데 잘게 자르는 RAG라서 조각이 25,000개를 넘는다. 길게 자르는 RAG나 기본 RAG를 고른다. 22.12 |
 
 ## 9. A04 변환 계약 (AUD-P1-09, AUD-P2-23, 작성자 제안)
 
@@ -476,8 +479,16 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | `/jobs/:jobId` | `a09.job` | A09 | S1 또는 S5 | 로그인 | 없음 | 알림의 `target` |
 | `/admin/logs` | `a11.logs` | A11 | S5 | ADMIN | system/30/logs | 그 밖의 `/admin/*`는 S5에서 추가 |
 | `/settings` | `a01.settings` | A01 | S1 | 로그인 | system/40/settings | 화면 설정(테마·글자 크기·알림). 저장은 A10 API |
-| `/ask` | `a13.ask` | A13 | 2차 | 로그인 | 없음(B-10) | `?c=`는 이어지는 대화, `?q=`는 그 질문으로 새 대화를 시작하고 `?c=`로 바뀐다. 22.6 |
-| `/ask/how/:scene` | `a13.scene` | A13 | 2차 | 로그인 | 없음 | `search`·`learn`·`settings`. `?q=`는 질문, `&a=`는 이미 받은 답. `ownBar` |
+| `/ask` | `a13.ask` | A13 | 2차 | 로그인 | main/22/ask(11.4) | `?c=`는 이어지는 대화, `?q=`는 그 질문으로 새 대화를 시작하고 `?c=`로 바뀐다. 22.6 |
+| `/ask/how/:scene` | `a13.scene` | A13 | 2차 | 로그인 | 없음 | 옛 3D 화면의 주소. `/lab/*`의 같은 내용으로 보낸다(22.11) |
+| `/lab` | `a13.lab` | A13 | 2차 | 로그인 | main/24/lab(11.4) | RAG 실험실의 첫 화면: 켜고 끄기, 내 RAG, 새로 만들기. 22.12 |
+| `/lab/make`, `/lab/make/:n` | `a13.make`, `a13.make-question` | A13 | 2차 | 로그인 | 없음 | 쉽게 만들기. `:n`은 질문 1~3. 번호가 없으면 하던 것을 이어서 할지 묻고, 하던 것이 없으면 1로 간다 |
+| `/lab/compare`, `/lab/save`, `/lab/on` | `a13.compare`, `a13.save`, `a13.on` | A13 | 2차 | 로그인 | 없음 | 견줘 보기, 이름 짓고 켜기, 켰어요 |
+| `/lab/rags/:id` | `a13.rag` | A13 | 2차 | 로그인 | 없음 | RAG 하나. `basic`은 기본 RAG |
+| `/lab/learn` | `a13.learn` | A13 | 2차 | 로그인 | 없음 | '배우기'의 첫 화면으로 보낸다(B02). 서버를 부르지 않고 브라우저가 계산한다 |
+| `/lab/learn/:step`, `/lab/learn/:step/:n` | `a13.learn-step`, `a13.learn-look` | A13 | 2차 | 로그인 | 없음 | 배우기 8단계(`network`·`wire`·`ways`·`one`·`path`…`f-likeness`). `:n`은 그 안의 몇 번째 화면. 모르는 값은 첫 화면으로 |
+| `/lab/how`, `/lab/how/:n` | `a13.how`, `a13.how-look` | A13 | 2차 | 로그인 | 없음 | 질문 하나가 답이 되기까지 다섯 화면. `?q=`는 질문, `&a=`는 이미 받은 답 |
+| `/lab/tune`, `/lab/tune/:part`, `/lab/tune/:part/:view`, `/lab/tune/:part/:view/:n` | `a13.tune`, `a13.tune-part`, `a13.tune-view`, `a13.tune-look` | A13 | 2차 | 로그인 | 없음 | 고급 설정. 주소의 뜻은 B02 8.4. 모르는 값은 가장 가까운 앞 화면으로 |
 | `*` | `a01.not-found` | A01 | S1 | 모두 | 없음 | 404 |
 
 ### 11.2 메뉴·홈·헤더가 쓰는 조회
@@ -504,7 +515,7 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 
 ### 11.4 UX 2단계: 메뉴 재구성 (2026-12-12, 사용자 요청)
 
-상시 메뉴를 23개에서 9개로 줄인다(관리자 메뉴는 접힌 '관리' 하나). 메뉴에서 빠진 화면은 경로를 그대로 두고 **구역 탭**으로 연다.
+상시 메뉴를 23개에서 9개로 줄인다(관리자 메뉴는 접힌 '관리' 하나). 2026-12-30에 A13의 둘이 더해져 11개다. 메뉴에서 빠진 화면은 경로를 그대로 두고 **구역 탭**으로 연다.
 
 **메뉴 그룹**(`MenuGroup`): `create`(제목 없음, 주 버튼 모양) → `main`(제목 없음) → `personal`(제목 없음, 구분선) → `admin`('관리', 접을 수 있고 처음에는 접힘).
 
@@ -513,6 +524,8 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | create/10 | 새 글 | `/posts/new` | `a02.new` | new-post | |
 | main/10 | 홈 | `/` | `a01.home` | home | |
 | main/20 | 글 | `/posts` | `a03.posts` | posts | |
+| main/22 | 물어보기 | `/ask` | `a13.ask` | ask | |
+| main/24 | RAG 실험실 | `/lab` | `a13.lab` | lab | |
 | main/30 | 지식 그래프 | `/graph` | `a08.graph` | graph | |
 | main/40 | 자료 | `/references` | `a06.references` | reference | |
 | main/50 | 발행 | `/publish/github` | `a07.github` | github | |
@@ -524,7 +537,7 @@ def resolve(job_id: UUID, *, actor_id: UUID, decision: Decision, review_token: s
 | admin/30 | 사용자 관리 | `/admin/users` | `a11.users` | users | |
 | admin/40 | 백업 기록 | `/admin/backups` | `a11.backups` | backup | |
 
-A13(내 글에 물어보기)은 메뉴 항목을 더하지 않는다(사용자 결정 B-10). 들어가는 길은 22.6에 있다.
+A13의 메뉴 항목 둘은 사용자 결정 B-19(2026-12-30)로 더했다. 그전에는 없었다(B-10). 다른 들어가는 길은 22.6에 있다.
 
 메뉴가 없어진 경로: `/recent`(홈의 '이어 쓰기'가 대신함), `/posts/drafts`·`/categories`·`/tags`·`/posts/trash`(글 탭), `/assets`(자료 탭), `/publish/history`(발행 탭), `/jobs`(알림·작업 탭), `/storage/drive`·`/storage/sync`(연결 탭), `/system/health`('시스템 상태'로 합침. 경로는 남겨 링크가 깨지지 않게 한다), `/settings`(설정으로 이동).
 
@@ -2144,11 +2157,11 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 ## 22. A13 내 글에 물어보기 계약 (사용자 결정 B-10~16, 세부는 작성자 제안)
 
-2026-12-26, OpenAPI 0.8.0. 2026-12-28, 0.9.0: 이어서 묻기와 대화 보관(22.10). 자기가 쓴 글에 대해 물으면, 글에서 찾아 AI가 답하고 근거가 된 글을 함께 보인다. 기획과 고른 까닭은 [`../planning/B01_WORKSPACE_LINK.md`](../planning/B01_WORKSPACE_LINK.md)에 있다. 스키마는 `AskWrite`·`AskAnswer`·`AskSource`·`AskReady`·`AskSceneRequest`·`AskScene`·`AskFixedScene`·`AskConversation`·`AskConversationPage`·`AskConversationDetail`·`AskTurn`이다. 폴더는 `backend/apps/ask/`, `frontend/src/modules/a13/`, `rag/aibw_rag/workspace/`이고, 다른 화면이 쓰는 들어가는 길은 `frontend/src/shared/ask.ts`·`shared/ui/AskBox.tsx`에 둔다.
+2026-12-26, OpenAPI 0.8.0. 2026-12-28, 0.9.0: 이어서 묻기와 대화 보관(22.10). 2026-12-30, 0.10.0: RAG 실험실(22.11). 0.11.0: 승인하고 켜기, RAG 고르기(22.12). 0.12.0: 3D 장면의 두 주소를 뺐다. 자기가 쓴 글에 대해 물으면, 글에서 찾아 AI가 답하고 근거가 된 글을 함께 보인다. 기획과 고른 까닭은 [`../planning/B01_WORKSPACE_LINK.md`](../planning/B01_WORKSPACE_LINK.md)에 있다. 스키마는 `AskWrite`·`AskAnswer`·`AskSource`·`AskReady`·`AskSceneRequest`·`AskScene`·`AskFixedScene`·`AskConversation`·`AskConversationPage`·`AskConversationDetail`·`AskTurn`, 실험실의 `LabRecipe`·`LabTryRequest`·`LabTry`·`LabView`·`LabExamRequest`·`LabExam`·`LabAnswerRequest`·`LabAnswer`, RAG의 `AskRag`·`AskRags`·`RagProfile`·`RagWrite`·`RagPatch`·`AskSettingWrite`다. 폴더는 `backend/apps/ask/`, `frontend/src/modules/a13/`, `rag/aibw_rag/workspace/`이고, 다른 화면이 쓰는 들어가는 길은 `frontend/src/shared/ask.ts`·`shared/ui/AskBox.tsx`에 둔다.
 
 ### 22.1 소유 데이터와 의존 방향
 
-- A13은 물어본 대화를 테이블 둘(`Conversation`·`Turn`, 22.10)에 남긴다. 답에는 근거가 된 글의 부분(다섯 곳까지)이 함께 들어 있다. 파일과 로그에는 질문·답·글을 남기지 않는다. 글이나 설정을 바꾸는 기능은 없다.
+- A13은 물어본 대화를 테이블 둘(`Conversation`·`Turn`, 22.10)에, 만든 RAG와 켜고 끈 설정을 테이블 둘(`RagProfile`·`AskSetting`, 22.12)에 남긴다. 답에는 근거가 된 글의 부분(다섯 곳까지)이 함께 들어 있다. 파일과 로그에는 질문·답·글을 남기지 않는다. 글을 바꾸는 기능은 없다.
 - 의존 방향은 `A13 → A03·A10`이다. 글은 `posts.interfaces`의 `post_versions`·`read_post_texts`(13.10)로만 읽고, 답을 남길 때 근거 글이 아직 있는지만 `list_post_summaries`로 본다. A13을 import하는 다른 모듈은 A09의 영구 삭제 작업 하나뿐이다(`ask.interfaces.forget_post`, 22.10). 다른 화면의 들어가는 길은 경로 `a13.ask`가 등록돼 있을 때만 보인다.
 - 답은 별도 프로세스인 `rag` 서비스가 만든다. `backend`는 HTTP로만 부르고 `rag/`의 코드를 import하지 않는다. Compose에도 `depends_on`을 두지 않는다.
 - **글을 쓰고 저장하고 발행하는 길은 A13을 부르지 않는다**(PRODUCT 7절 독립성). 영구 삭제가 부르는 `forget_post`는 DB만 보므로 `rag`가 꺼져 있어도 된다. 글은 저장할 때가 아니라 물어볼 때 보낸다.
@@ -2157,21 +2170,28 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 | operation | 응답 | 하는 일 |
 |---|---|---|
-| `POST /ask/ready` | 200 `AskReady` | 바뀐 글을 미리 보내고 AI를 깨운다. 질문 칸을 누르거나 `/ask`를 열 때 부른다. 부르지 않아도 답은 나온다 |
+| `POST /ask/ready` | 200 `AskReady` | 바뀐 글을 미리 보내고 AI를 깨운다. 꺼짐이면 AI만 깨운다(22.12). 질문 칸을 누르거나 `/ask`를 열 때 부른다. 부르지 않아도 답은 나온다 |
 | `POST /ask` (`AskWrite`) | 202 `AskAnswer` | 질문을 받는다. `conversation_id`가 없으면 새 대화가 시작된다. 첫 질문이면 찾은 부분 5곳이 바로 들어 있고, 이어서 묻는 질문이면 알아들은 뒤에 들어온다. 답은 그 뒤에 쓰인다 |
 | `GET /ask/answers/{id}` | 200 `AskAnswer` | 답이 어디까지 됐는지. `state=DONE`이면 더 바뀌지 않으며, 그때 대화에 남는다. 남은 답은 30분 뒤에도 읽을 수 있다 |
 | `GET /ask/conversations` | 200 `AskConversationPage` | 지난 대화. 마지막에 쓴 것부터 |
 | `GET /ask/conversations/{id}` | 200 `AskConversationDetail` | 한 대화의 마지막 30번. 더 앞은 `?before=<맨 앞 질문의 ID>` |
 | `DELETE /ask/conversations/{id}` | 204 | 대화를 질문·답과 함께 지운다. 되돌릴 수 없다 |
-| `POST /ask/scene` (`AskSceneRequest`) | 200 `AskScene` | 입체 장면 "답을 찾는 과정"의 숫자. 질문이 없으면 묻기 전의 세 장면만 |
-| `GET /ask/scenes/{name}` | 200 `AskFixedScene` | 실험실의 두 장면 `learning`·`settings`. 다른 이름은 404 |
+| `POST /ask/lab/try` (`LabTryRequest`) | 200 `LabTry` | 다른 값으로 찾으면 무엇이 나오는지. 22.11 |
+| `POST /ask/lab/exam` (`LabExamRequest`) | 200 `LabExam` | 값마다 90문제 가운데 몇 개를 맞히는지. 22.11 |
+| `POST /ask/lab/answer` (`LabAnswerRequest`) | 202 `LabAnswer` | 견줘 보려고 다른 값으로 답해 본다. 저장하지 않는다. 22.12 |
+| `GET /ask/lab/answers/{id}` | 200 `LabAnswer` | 그 답이 어디까지 됐는지 |
+| `GET /ask/rags` | 200 `AskRags` | 켜짐, 고른 RAG, 내 RAG 모두, 기본 RAG의 값, 한도. 22.12 |
+| `POST /ask/rags` (`RagWrite`) | 201 `AskRags` | RAG를 저장한다. `turn_on`이면 승인하고 고르고 켜는 것까지 한 번에 |
+| `PATCH /ask/rags/{id}` (`RagPatch`) | 200 `AskRags` | 이름 바꾸기, 승인하고 켜기 |
+| `DELETE /ask/rags/{id}` | 204 | 지운다. 고른 것이었으면 기본 RAG로 돌아간다 |
+| `PUT /ask/setting` (`AskSettingWrite`) | 200 `AskRags` | 켜고 끄기와 고르기 |
 
-- 모두 로그인이 필요하고 `POST`는 CSRF 헤더가 필요하다. 질문은 앞뒤 공백을 뺀 1~200자이며 요청 **본문**으로만 받는다(주소는 접근 기록에 남는다. nginx 접근 기록은 화면 주소의 `?` 뒤를 적지 않는다). 질문은 화면 주소(`/ask?q=`)에도 있으므로, 화면은 API를 부를 때 자기 주소를 알리지 않는다(`referrerPolicy: 'no-referrer'`, `shared/api/client.ts`). 알리면 nginx가 오류 기록에 적는다.
+- 모두 로그인이 필요하고 `GET`이 아닌 것은 CSRF 헤더가 필요하다. 질문은 앞뒤 공백을 뺀 1~200자이며 요청 **본문**으로만 받는다(주소는 접근 기록에 남는다. nginx 접근 기록은 화면 주소의 `?` 뒤를 적지 않는다). 질문은 화면 주소(`/ask?q=`)에도 있으므로, 화면은 API를 부를 때 자기 주소를 알리지 않는다(`referrerPolicy: 'no-referrer'`, `shared/api/client.ts`). 알리면 nginx가 오류 기록에 적는다.
 - 상태: `WAITING` → (`WAKING`) → (이어서 묻는 질문이면 `UNDERSTANDING`) → `READING` → `WRITING` → `DONE`. 첫 번째에 답을 못 찾으면 `SEARCHING`을 거쳐 한 번 더 읽는다.
-- 결과: `ANSWERED`(AI가 씀) · `NOT_IN_POSTS`(글에 없음. `text`는 비고 `missing_words`에 글에 없는 낱말) · `QUOTED`(AI를 쓸 수 없어 글의 문장을 그대로 옮김). AI를 쓰지 못한 까닭은 `trouble`이다.
+- 결과: `ANSWERED`(AI가 씀) · `NOT_IN_POSTS`(글에 없음. `text`는 비고 `missing_words`에 글에 없는 낱말) · `QUOTED`(AI를 쓸 수 없어 글의 문장을 그대로 옮김) · `WITHOUT_POSTS`(꺼짐에서 물음. 글을 보지 않았고 `sources`가 비어 있다. AI를 쓸 수 없으면 `text`도 빈다). AI를 쓰지 못한 까닭은 `trouble`이다.
 - **근거 번호**: AI가 쓴 `text`(`ANSWERED`와 쓰는 중)에서 `[n]`은 `sources`의 번호다. 글에 원래 있는 대괄호(`items[0]`)는 `\[0]`으로 보내므로 화면이 `\`를 떼고 보인다(둘은 찾은 부분에 그대로 있는지와 문장의 어디에 있는지로 가린다. 드물게 틀릴 수 있다). AI가 문장 끝에 붙인 번호가 `sources`에 없으면 빼고 보낸다(찾은 부분이 하나뿐이면 그 번호로 본다). AI가 붙인 굵게(`**`)·코드(`` ` ``) 표시도 떼고 보낸다(찾은 부분에 원래 있는 것은 둔다). `QUOTED`의 `text`는 글자 그대로이고 번호가 없다(근거는 `cited`). AI가 번호를 하나도 붙이지 않았으면 `cited`가 모두 거짓이고, 화면은 읽은 부분을 모두 펼친다.
 - `unsupported_numbers`: 답에 나온 숫자 가운데 찾은 부분에도, 사용자가 이 대화에서 적은 질문에도 없는 것(AI가 다시 쓴 질문이나 앞의 답에만 있는 숫자는 짚는다). 화면은 이것을 짚어 알린다. 있는지만 보고 바르게 쓰였는지는 보지 않으며, 1·2·3처럼 작은 수는 글에 "한 번"·"두 개" 같은 말이 흔해서 자주 놓친다(B01 6.5절). 비어 있다고 해서 숫자가 맞다는 뜻이 아니다.
-- `other_words`: 질문의 낱말로는 답이 없어서 AI가 떠올린 다른 낱말로 찾은 부분인지. 입체 화면은 질문의 낱말로 찾은 과정을 그리므로, 그림에 없는 근거가 있는 까닭을 이것으로 말한다. `AskSource.headings`: `text`의 줄 가운데 원래 글의 제목인 것(굵게 보인다).
+- `other_words`: 질문의 낱말로는 답이 없어서 AI가 떠올린 다른 낱말로 찾은 부분인지. 과정을 보는 화면은 질문의 낱말로 찾은 것을 그리므로, 그림에 없는 근거가 있는 까닭을 이것으로 말한다. `AskSource.headings`: `text`의 줄 가운데 원래 글의 제목인 것(굵게 보인다).
 - 브라우저는 `DONE`까지 0.4초마다 읽는다. 흘려보내기(streaming)를 쓰지 않는 까닭은 gunicorn sync worker 2개의 자리를 답이 끝날 때까지 차지하지 않기 위해서다.
 - `instead_of`: 같은 사람이 더 기다리지 않는 답의 ID. 그 답은 그만 쓴다. 이미 끝난 답이면 아무 일도 하지 않는다. 같은 대화의 **같은 질문**이면 새 답이 그 자리(물은 순서)를 대신한다(`다시 물어보기`). 화면은 이때만 이 값을 보낸다. 답을 쓰는 동안 다음 질문을 하면 앞의 답도 끝까지 쓰고, 다음 답은 그 뒤에 쓴다.
 - `understood_as`: 이어서 물은 짧은 질문을 AI가 앞의 대화와 이어 다시 쓴 것. 찾기와 답은 이것으로 한다. 적은 그대로면 `null`이다. 화면은 이것을 항상 보여 준다. 잘못 알아들은 것을 사용자가 알 수 있어야 하기 때문이다.
@@ -2187,9 +2207,9 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 ### 22.4 `rag` 서비스 (Compose 안에서만)
 
-`GET /health`, `POST /v1/{owner}/ready|ask|scene|posts`, `GET /v1/{owner}/answers/{id}`, `GET /v1/scenes/{learning|settings}`. `ask`의 `before`는 같은 대화의 앞 질문과 답이다(다섯까지 받으며, A13은 셋을 보낸다). 답이 `""`이면 글에서 못 찾은 것, `null`이면 답이 아직 없거나 남지 않은 것이다. `question`은 알아들은 질문, `typed`는 그것과 다를 때 사용자가 적은 질문이다(숫자는 적은 질문하고만 견준다). 180초는 물은 때부터 세되, 같은 사람의 앞의 답을 기다린 시간은 뺀다. 로그인이 없으므로 밖으로 여는 포트를 두지 않고, 모르는 `Host`는 거부한다. 오류에는 받은 글자를 하나도 담지 않는다(`{"error": {"code", "message"}}`).
+`GET /health`, `POST /v1/{owner}/ready|ask|chat|posts`, `GET /v1/{owner}/answers/{id}`, 실험실의 `POST /v1/{owner}/lab/try|answer`·`GET /v1/{owner}/lab/answers/{id}`·`POST /v1/lab/exam`, 글 없이 AI만 깨우는 `POST /v1/wake`. `ask`의 `before`는 같은 대화의 앞 질문과 답이다(다섯까지 받으며, A13은 셋을 보낸다). 답이 `""`이면 글에서 못 찾은 것, `null`이면 답이 아직 없거나 남지 않은 것이다. `question`은 알아들은 질문, `typed`는 그것과 다를 때 사용자가 적은 질문이다(숫자는 적은 질문하고만 견준다). 180초는 물은 때부터 세되, 같은 사람의 앞의 답을 기다린 시간은 뺀다. 로그인이 없으므로 밖으로 여는 포트를 두지 않고, 모르는 `Host`는 거부한다. 오류에는 받은 글자를 하나도 담지 않는다(`{"error": {"code", "message"}}`).
 
-- 메모리에만 두며 사람마다 나눈다: 8명, 한 사람에 답 30개. 30분 동안 아무 요청이 없으면 그 사람의 글과 답을 모두 잊는다(AI를 기다리는 화면의 `ready`도 요청이다). 답은 계속 묻고 있어도 하나씩 30분 뒤에 잊는다. 답을 다 쓰면 그 답이 들고 있던 글과 색인은 바로 놓는다(찾은 부분 5곳만 남는다).
+- 메모리에만 두며 사람마다 나눈다: 8명, 한 사람에 답 30개. 30분 동안 아무 요청이 없으면 그 사람의 글과 답을 모두 잊는다(AI를 기다리는 화면의 `ready`도 요청이다). 답은 계속 묻고 있어도 하나씩 30분 뒤에 잊는다. 답을 다 쓰면 그 답이 들고 있던 글과 색인은 바로 놓는다(찾은 부분만 남는다). 글이 바뀌거나 없어지면, 앞의 글로 만들어 둔 색인은 다음 요청에서 바로 버린다.
 - 한 번에 답 하나만 쓴다. 한 사람이 기다리는 답이 넷을 넘으면 자기 것 가운데 가장 오래 기다린 것을 그만둔다(남의 것은 건드리지 않는다).
 - **A13 쪽 시간 제한**(worker가 둘뿐이라, 대답 없는 `rag`를 둘이 기다리면 저장도 멈춘다): 묻기 전에 `GET /health`로 2초 안에 대답하는지 본다(이름 찾기·연결 포함). 그다음 한 요청에 쓰는 시간은 모두 합쳐 24초(gunicorn의 30초보다 짧게), 답을 읽는 요청은 4초다. 연결하지 못하거나 시간이 넘으면 503 `A13_UNAVAILABLE`이다. 그 가운데 **대답 자체가 없는 것**(연결, `/health`, 답 읽기)이면 그 프로세스는 5초 동안 다시 부르지 않고 바로 503을 준다(프로세스가 둘이라 다른 쪽은 한 번 더 기다린다). 24초를 넘긴 것은 글이 많아 오래 걸리는 것이므로 쉬지 않는다. 다 보내지 못한 글은 다음 요청이 이어서 보내고, `rag`는 하던 계산을 마저 해 둔다. 화면은 답을 읽다 실패하면 1초 간격으로 여섯 번까지 다시 읽는다.
 
@@ -2202,9 +2222,9 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 ### 22.6 화면
 
-- 들어가는 길: 홈의 질문 칸(홈의 `글 0개` 상태에서는 보이지 않는다), 왼쪽 메뉴의 글 검색 칸에 글자를 적으면 나오는 `내 글에 물어보기`(Enter는 그대로 글 검색), 글 목록의 검색 결과. 메뉴 항목은 없다(B-10).
-- `/ask`: 새 글 쓰기와 같은 모양의 채팅이다. 묻기 전에는 가운데에 질문 칸, 읽어 둔 글의 수, 예시 질문. 물으면 질문은 오른쪽, 답은 왼쪽에 이어지고 질문 칸은 아래에 머문다. `지난 대화`는 1360px부터 오른쪽 칸에, 그보다 좁으면 `/ask`의 질문 칸 아래에 있다. 답의 근거 글은 이름만 보이고, 누르면(또는 글 속의 번호를 누르면) 그 자리에서 펼쳐진다. 상태마다 할 일을 적는다(B01 3절의 표). 화면의 말은 `modules/a13/text.ts` 한 곳에 둔다. 질문은 언제나 손으로 할 때 한 번만 보낸다. 다시 열기·새로 고침·뒤로 가기는 남은 답을 보일 뿐 다시 묻지 않는다(입체 화면도 답의 ID를 주소의 `a=`에 넣어 둔다). 마지막에 보내지 못한 질문은 그 대화에 남아 다시 보낼 수 있다. 답을 쓰는 동안 화면을 떠나면, 탭이 열려 있는 한 뒤에서 끝까지 읽어 대화에 남긴다. 이 PC 안에서만 돌므로 인터넷이 끊겨도 요청을 미루지 않는다(`networkMode: 'always'`).
-- `/ask/how/:scene`: 실험실의 입체 장면과 **같은 코드**(`rag/aibw_rag/web/sim`, 별칭 `@aibw/sim`)다. 다른 것은 장면에 넘기는 `host`(`modules/a13/simHost.ts`)뿐이다. 그래서 frontend 이미지의 build에는 `rag/aibw_rag/web/sim`과 `web/vendor/three`가 필요하다. 이 코드는 이 화면을 열 때만 내려받는다.
+- 들어가는 길: 홈의 질문 칸(홈의 `글 0개` 상태에서는 보이지 않는다), 왼쪽 메뉴의 글 검색 칸에 글자를 적으면 나오는 `내 글에 물어보기`(Enter는 그대로 글 검색), 글 목록의 검색 결과, 왼쪽 메뉴의 `물어보기`(B-19).
+- `/ask`: 새 글 쓰기와 같은 모양의 채팅이다. 묻기 전에는 가운데에 질문 칸, 읽어 둔 글의 수, 예시 질문. 물으면 질문은 오른쪽, 답은 왼쪽에 이어지고 질문 칸은 아래에 머문다. `지난 대화`는 1360px부터 오른쪽 칸에, 그보다 좁으면 `/ask`의 질문 칸 아래에 있다. 답의 근거 글은 이름만 보이고, 누르면(또는 글 속의 번호를 누르면) 그 자리에서 펼쳐진다. 상태마다 할 일을 적는다(B01 3절의 표). 화면의 말은 `modules/a13/text.ts` 한 곳에 둔다. 질문은 언제나 손으로 할 때 한 번만 보낸다. 다시 열기·새로 고침·뒤로 가기는 남은 답을 보일 뿐 다시 묻지 않는다(찾은 과정을 보는 화면도 답의 ID를 주소의 `a=`에 넣어 둔다). 마지막에 보내지 못한 질문은 그 대화에 남아 다시 보낼 수 있다. 답을 쓰는 동안 화면을 떠나면, 탭이 열려 있는 한 뒤에서 끝까지 읽어 대화에 남긴다. 이 PC 안에서만 돌므로 인터넷이 끊겨도 요청을 미루지 않는다(`networkMode: 'always'`).
+- 답 아래의 `어떻게 찾았는지 보기`는 `/lab/how/1`로 간다. 거기서 `답으로 돌아가기`로 그 대화에 돌아온다. 실험실의 3D 장면은 2026-12-30에 작업 공간에서 뺐다(B-17). frontend 이미지의 build에는 `rag/`의 파일이 필요 없다.
 - 근거 글에서 답과 비슷한 문장에 색을 칠한다. 두 글자 묶음이 절반 넘게 겹치는 문장이며, 답에서 그 근거 번호가 붙은 문장하고만 견준다.
 
 ### 22.7 환경과 배포
@@ -2215,10 +2235,10 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 ### 22.8 실측과 한도 (2026-12-26, 개발 PC, 컨테이너 1.0 CPU·512M)
 
-| 글 수(한 편 평균 1,460자) | 처음 준비 | 그다음 질문의 글 찾기 | 입체 장면(글이 바뀐 뒤 처음) | `rag` 메모리 |
-|---|---|---|---|---|
-| 1,500 | 4.6초 | 0.06초 | 6.4초 | 129 MB |
-| 3,000 | 9.7초 | 0.06초 | 12.9초 | 278 MB(다른 사람의 1,500편도 들고 있는 상태. 가장 많을 때 294 MB) |
+| 글 수(한 편 평균 1,460자) | 처음 준비 | 그다음 질문의 글 찾기 | `rag` 메모리 |
+|---|---|---|---|
+| 1,500 | 4.6초 | 0.06초 | 129 MB |
+| 3,000 | 9.7초 | 0.06초 | 278 MB(다른 사람의 1,500편도 들고 있는 상태. 가장 많을 때 294 MB) |
 
 - 3,000편을 넘는 양은 재지 않았다. 메모리 한도를 넘으면 `rag`만 다시 시작되고 다음 질문에서 다시 채운다. 한 사람의 글만으로 한도를 넘으면 물어볼 때마다 되풀이되므로, 그때는 compose의 `rag`에서 `memory`와 `memswap_limit`을 함께 늘린다.
 - 서비스가 꺼져 있을 때: 첫 요청 2초, 그다음 5초 동안은 0.03초 만에 503. 홈 조회 0.04초로 평소와 같다.
@@ -2227,16 +2247,65 @@ CI(`ci.yml`)에 더할 작업: ① `e2e`(Compose TEST를 띄우고 Playwright �
 
 ### 22.9 시험 추적
 
-L-01~L-11(B01 5절). backend `tests/a13`(실제 PostgreSQL, 실제 저장 API로 쓴 글, RAG 서비스처럼 말하는 시험용 서버), RAG `tests/test_workspace.py`·`tests/test_workspace_talk.py`·`tests/test_screen_workspace.py`(실제 서비스의 응답을 이 절의 스키마로 검사), frontend `src/modules/a13`, E2E `ask.spec`(묻기 → 답 → 입체 화면 → 되돌아오기 → 이어서 묻기 → 다시 열기 → 지우기, 고침·휴지통 반영, 남의 글·답, 서비스가 꺼진 동안의 글쓰기).
+L-01~L-11(B01 5절), TS-01~10·21~31·41~53(B02). backend `tests/a13`(실제 PostgreSQL, 실제 저장 API로 쓴 글, RAG 서비스처럼 말하는 시험용 서버), RAG `tests/test_workspace.py`·`tests/test_workspace_talk.py`·`tests/test_workspace_lab.py`·`tests/test_workspace_rag.py`(실제 서비스의 응답을 이 절의 스키마로 검사), frontend `src/modules/a13`, E2E `ask.spec`(묻기 → 답 → 찾은 과정 다섯 화면 → 되돌아오기 → 이어서 묻기 → 다시 열기 → 지우기, 고침·휴지통 반영, 남의 글·답, 서비스가 꺼진 동안의 글쓰기).
 
 ### 22.10 대화
 
 2026-12-28 사용자 결정 B-15(채팅 모양, 앞의 말을 이어서 알아듣기)·B-16(계속 저장).
 
-- `Conversation`(주인, 제목 = 첫 질문, 만든 때, 마지막에 물은 때)과 `Turn`(ID = 답의 ID, 질문, 물은 때, 답, `forgotten`). 답은 `DONE`일 때의 `AskAnswer`를 그대로 둔다. 그래서 다시 열었을 때 그때 읽은 글의 부분까지 같다. 글을 고쳐도 지난 답은 바뀌지 않는다.
+- `Conversation`(주인, 제목 = 첫 질문, 만든 때, 마지막에 물은 때)과 `Turn`(ID = 답의 ID, 질문, 물은 때, 답, `forgotten`, 그리고 물을 때의 `with_posts`·`rag`(22.12)). 답은 `DONE`일 때의 `AskAnswer`를 그대로 둔다. 그래서 다시 열었을 때 그때 읽은 글의 부분까지 같다. 글을 고쳐도 지난 답은 바뀌지 않는다.
 - 답은 `DONE`인 것을 처음 읽는 요청이 남긴다(`rag`는 DB에 닿지 않는다). 답을 끝까지 읽는 화면이 하나도 없으면 남지 않으며, 그 질문은 `answer: null`이다. 화면은 답을 남기지 못했다고 말하고 `다시 물어보기`를 보인다.
 - 같은 대화의 앞 질문·답 셋(답은 1,000자까지, 근거 번호는 떼고)을 `rag`에 함께 보낸다. 답이 아직 없거나 남지 않은 질문은 질문만 보낸다. 앞의 질문을 `다시 물어보기`하면 **그 질문보다 앞의 것**만 보낸다.
 - **글의 영구 삭제**: A09가 `forget_post`를 부른다. 그 글을 근거로 쓴 답은 통째로 지우고(`answer: null, forgotten: true`), 찾기만 하고 근거로 쓰지 않은 답에서는 그 글의 부분만 뺀다. 근거 번호가 없는 답은 찾은 글 모두를 근거로 본다. 지운 답 뒤에 이어서 물은 질문의 `understood_as`에는 그 답의 낱말이 들어 있을 수 있으므로 함께 비운다. 그때 아직 쓰고 있던 뒤의 답은 남기지 않는다(`forgotten: true`). 질문은 사용자가 적은 것이라 남는다. 답을 남기는 일과 영구 삭제는 사람마다 한 번에 하나만 하므로(advisory lock 1301), 삭제하는 사이에 끝난 답이 그 글을 다시 남기는 일이 없다. 대화 지우기도 같은 잠금을 쓰고, 질문 받기와는 그 대화의 줄을 잠그고 차례로 한다.
 - **휴지통은 지난 대화를 바꾸지 않는다.** 되돌릴 수 있는 일이기 때문이다. 새 질문에서는 바로 빠진다(22.3).
 - 한계: 지우기 전에 받은 백업에는 대화와 답이 남아 있다(글과 같다). 사용자가 질문에 옮겨 적은 글의 내용은 지우지 않는다. 뒤의 답이 다른 글로 쓰였으면 그 답도 남는다.
 - 대화 수와 한 대화의 길이에는 한도가 없다. 목록은 나눠서 준다.
+
+### 22.11 RAG 실험실 (B02, 2026-12-30)
+
+사용자 결정 B-17~24. 화면과 주소는 B02 8.4·8.5절, 응답의 모양은 B02 8.2절과 `schemas/Lab*.json`.
+
+- **물어보기의 답을 바꾸지 않는다.** `lab/try`와 `lab/exam`은 계산만 하고 아무것도 저장하지 않는다. 기본 값의 결과는 기본 RAG가 찾는 조각과 순서까지 같다. 답이 바뀌는 것은 RAG를 만들어 승인하고 켰을 때뿐이다(22.12).
+- `lab/try`는 부른 사람의 글로만 계산한다. 글이 없으면 `source: "example"`과 예제 글로 계산한다. 최근 100편까지 쓰고, 넘은 수를 `left_out`으로 알린다. 글을 맞추는 순서는 22.3과 같다.
+- `lab/exam`은 예제 글 22편과 정답을 아는 90문제로 채점한다. 내 글은 쓰지 않는다. 한 번에 값 1~12개.
+- `LabRecipe`의 범위를 벗어난 값, 모르는 이름, 빠진 칸은 422다. `backend`와 `rag` 두 곳에서 본다.
+- `rag`가 꺼져 있으면 503 `A13_UNAVAILABLE`이다. 실험실의 고르기·넘어가기와 배우기는 서버 없이도 된다.
+- 질문과 글은 로그에 남기지 않는다. 고르는 중인 값은 브라우저 탭의 `sessionStorage`에만 있고, 이름을 짓고 저장하면 서버에 남는다(22.12).
+- 실험 계산(`lab/try`와 `lab/answer`)은 물어보기와 다른 잠금을 쓰므로, 계산하는 동안에도 질문을 받는다. 다만 CPU는 함께 쓴다.
+- **실험실은 켜고 끄기와 상관없이 내 글을 쓴다.** 끄는 것은 "물어보기의 답에 내 글을 쓰지 않는다"는 뜻이고, 실험실은 내 글로 해 보려고 여는 곳이기 때문이다. 글이 가는 곳은 물어보기와 같다(이 PC 안의 `rag`와 AI). 실험실을 열지 않으면 꺼져 있는 동안 글은 `backend`를 떠나지 않는다.
+- 배우기(`/lab/learn`)의 신경망은 브라우저가 직접 배운다. 서버를 부르지 않는다.
+- 시험: B02 6절(TS-01~10)과 9절(TS-21~31).
+
+### 22.12 승인하고 켜기, RAG 고르기 (B02 10절, 2026-12-30)
+
+사용자 결정 B-19. 실험실에서 고른 값에 이름을 붙여 저장한 것이 **RAG**다. 화면은 B02 10.5절.
+
+**테이블** (마이그레이션 `0002_rags`, 더하기만 한다. 옛 대화는 모두 "켜짐, 기본 RAG"가 된다)
+
+| 테이블 | 칸 |
+|---|---|
+| `RagProfile` | 주인, 이름, 값(`LabRecipe`), 만든 때, 승인한 때(`null`이면 승인 전) |
+| `AskSetting` | 주인, `with_posts`, 고른 RAG(`null`이면 기본 RAG. 고른 것을 지우면 `null`) |
+| `Turn` | `with_posts`, `rag`(그때의 ID·이름·값. 기본 RAG면 `null`)를 더했다 |
+
+**서버가 지키는 것** (화면이 무엇을 보내든)
+
+- 줄이 없는 사람은 켜짐과 기본 RAG다. 그때 `rag` 서비스에 가는 요청은 0.10.0과 같다(값을 보내지 않는다).
+- **승인하지 않은 RAG로는 답하지 않는다.** 고르면 409 `A13_RAG_NOT_APPROVED`.
+- **저장한 값은 바뀌지 않는다.** `PATCH`는 `name`과 `turn_on`만 받고, `recipe`를 적으면 422다. 값을 고치면 새 RAG다.
+- **묻는 요청(`AskWrite`)에는 RAG를 적지 못한다**(422). 물은 순간의 서버 설정으로 답한다. 답을 쓰는 사이에 바꾸거나 지워도 그 답의 `rag`는 물을 때의 것이다.
+- 남의 RAG와 없는 RAG는 고르기·이름 바꾸기·켜기·지우기 모두 404로 같다.
+- 이름은 앞뒤 공백을 뺀 1~30자이고 한 사람 안에서 하나뿐이다. 보이지 않는 글자는 빼고 저장한다. 넓은 글자(`ＲＡＧ`)처럼 눈으로 가릴 수 없는 이름은 같은 이름으로 본다. "기본 RAG"는 띄어쓰기와 대소문자를 달리해도 쓸 수 없다(422). 한 사람에 10개까지이고 넘으면 409 `A13_RAG_LIMIT`이다. 기본 RAG까지 11개를 시험 한 번(`lab/exam`, 12개까지)에 채점하기 위해서다.
+- 한 사람의 변경은 차례로 한다(advisory lock 1302). `turn_on`은 저장·승인·고르기·켜기가 모두 되거나 모두 안 된다. 같은 저장을 두 번 보내면 두 번째는 이름이 겹쳐 422다.
+
+**답에 남는 것**: `AskAnswer.rag`·`AskTurn.rag`는 `{id, name, recipe}`(기본 RAG면 `id`가 `null`)이고, 글을 보지 않았으면 `null`이다. 이름을 바꾸거나 지워도 지난 답은 그대로다. `AskAnswer.looked_at`은 그때 본 글과 조각의 수이며, 0.11.0 전의 답과 글을 보지 않은 답은 `null`이다.
+
+**꺼짐**(`with_posts: false`): `rag` 서비스의 `POST /v1/{owner}/chat`으로 묻는다. 여기에는 글이나 글의 목록이 들어갈 칸이 없다. 앞의 대화도 글로 쓴 답은 보내지 않고 질문만 보낸다. 결과는 `WITHOUT_POSTS`이고, 화면은 "내 글을 보지 않은 답"이라고 늘 적는다. 글이 하나도 없어도 물을 수 있다. 화면을 열 때의 `ready`도 글의 목록을 보내지 않고 `POST /v1/wake`로 AI만 깨운다. `AskReady.posts`는 A13이 자기 DB에서 센 수다.
+
+**다른 RAG로 찾기**: 값이 기본과 다르면 실험실과 같은 코드로 글 **전부**를 자르고 점수를 매긴다. 그래서 실험실이 보인 조각이 같은 순서로 AI에게 간다(글 100편까지. 실험실은 최근 100편으로 계산한다). 한 사람에 최근의 두 가지를 메모리에 둔다(둘의 조각을 더해 25,000개를 넘으면 하나만). **한 RAG의 조각이 25,000개를 넘으면 답하지 않고 409 `A13_RAG_TOO_FINE`이다.** 컨테이너의 메모리(512M)를 넘으면 `rag`가 물을 때마다 다시 시작되기 때문이다. 가장 잘게 자르는 값으로 보통 길이의 글 600편쯤, 기본 길이로는 6,000편쯤이다. `pieces`·`freedom`·`reads`는 답을 쓸 때 그대로 쓰인다. `reads`에 다 들어가지 않으면 뒤의 조각부터 빼고, 뺀 것은 `sources`에도 없다.
+
+**견줘 보는 답**(`lab/answer`): 대화에 남지 않고 `rag`의 메모리에 30분만 있다. 남의 것은 404 `A13_ANSWER_GONE`이다. `lab/try`와 같은 글로 답한다. 최근 100편이고, 넘은 수는 `left_out`이다(전부로 준비하면 물을 때마다 오래 기다리고, 쓰고 있는 RAG가 메모리에서 밀려난다). 글이 없으면 예제 글로 답하고 `source: "example"`이다.
+
+**화면**: 켜고 끄기·고르기는 누르면 바로 보이고, 저장에 실패하면 제자리로 돌아가며 까닭을 말한다. 저장이 끝나기 전에 보낸 질문은 저장을 기다렸다가 간다(먼저 가면 바꾸기 전의 방법으로 답하기 때문이다). 저장에 실패하면 그 질문은 보내지 않고, 다시 보낼 수 있게 둔다. 답에 적힌 RAG가 화면이 아는 것과 다르면(다른 탭에서 바꿈) 설정을 다시 읽는다. RAG나 켜짐이 바뀐 자리에는 대화에 구분선이 있다. 이름만 바꾼 것은 바뀐 것으로 보지 않는다.
+
+준비 시간과 메모리의 실측은 B02 10.4절. 시험은 B02 10.6절(TS-41~53).

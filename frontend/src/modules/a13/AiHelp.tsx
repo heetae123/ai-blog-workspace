@@ -16,8 +16,9 @@ export function Changed({ to }: { to: string }) {
   )
 }
 
-/** What to do when the AI cannot write: it is off, or there is none yet. Without a title where that has been said already. */
-export function AiHelp({ ready, titled = true }: { ready: Pick<AskReady, 'ai' | 'model'>; titled?: boolean }) {
+/** What to do when the AI cannot write: it is off, or there is none yet. Without a title where that has been said already.
+ *  `withPosts`: until then sentences of the posts are quoted. */
+export function AiHelp({ ready, titled = true, withPosts = true }: { ready: Pick<AskReady, 'ai' | 'model'>; titled?: boolean; withPosts?: boolean }) {
   if (ready.ai === 'WAKING') return <p className="text hint">{ASK.sleeping}</p>
   if (ready.ai === 'NO_MODEL') return <InstallAi model={ready.model} titled={titled} />
   if (ready.ai !== 'OFF') return null
@@ -28,7 +29,7 @@ export function AiHelp({ ready, titled = true }: { ready: Pick<AskReady, 'ai' | 
       <a className="btn btn-quiet" href={ASK.aiDownloadPage} target="_blank" rel="noreferrer noopener">
         {ASK.aiDownload}
       </a>
-      <p className="text">{ASK.aiOffNext}</p>
+      <p className="text">{withPosts ? ASK.aiOffNext : ASK.aiOffNextOff}</p>
     </div>
   )
 }
@@ -61,7 +62,7 @@ function InstallAi({ model, titled }: { model: string; titled: boolean }) {
 }
 
 /** What helps when the AI did not write the answer because it is off or not there yet, and, once that has helped, what is next. */
-export function HowToWake({ trouble }: { trouble: NonNullable<AskAnswer['trouble']> }) {
+export function HowToWake({ trouble, withPosts = true }: { trouble: NonNullable<AskAnswer['trouble']>; withPosts?: boolean }) {
   const lacking = trouble === 'AI_OFF' ? 'OFF' : trouble === 'AI_NO_MODEL' ? 'NO_MODEL' : null
   const ready = useQuery({ ...readyQuery, staleTime: 0, enabled: lacking !== null })
   const [since] = useState(Date.now)
@@ -74,7 +75,7 @@ export function HowToWake({ trouble }: { trouble: NonNullable<AskAnswer['trouble
       <Changed to={ai === 'READY' ? ASK.aiReady : ASK.aiNow[ai]} />
       {ai === 'READY' && <p className="text">{ASK.aiReady}</p>}
       {/* The answer has said what was lacking, not what is lacking now. */}
-      {(now || lacking === 'OFF') && <AiHelp ready={now ?? { ai: lacking, model: '' }} titled={ai !== lacking} />}
+      {(now || lacking === 'OFF') && <AiHelp ready={now ?? { ai: lacking, model: '' }} titled={ai !== lacking} withPosts={withPosts} />}
     </>
   )
 }

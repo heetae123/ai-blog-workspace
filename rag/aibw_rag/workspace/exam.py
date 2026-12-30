@@ -13,31 +13,19 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Iterator
 from pathlib import Path
 from time import sleep
 from typing import Any
 
 from ..adapters.ollama import DEFAULT_BASE_URL, OllamaClient
-from ..core.models import Document, EvalItem, load_eval_items
+from ..core.models import EvalItem, load_eval_items
 from ..pipeline import Session
-from ..stages import parse
 from .answers import MODELS, Answer, Writer, _plain
+from .lab import EXAMPLES, example_documents
 from .library import make_session
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 # Easy ones, hard ones (in other words than the texts, and 12 without an answer), 10 without one.
 SETS = ("easy", "second", "easy-none")
-
-
-def example_documents() -> Iterator[Document]:
-    for path in sorted([*(EXAMPLES / "easy").glob("*.txt"), *(EXAMPLES / "corpus").glob("*.md")]):
-        raw = path.read_text(encoding="utf-8")
-        if path.suffix == ".md":
-            text, sections, title = parse.parse_markdown(raw, parse.normalize_config({}))
-        else:
-            text, sections, title = parse.parse_text(raw)
-        yield Document(path.name, path.name, "text", title or path.stem, text, sections, "")
 
 
 def _pairs(text: str) -> set[str]:

@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabAnswer.json",
+  "title": "LabAnswer",
+  "type": "object",
+  "description": "An answer that is only there to compare settings. It belongs to no conversation and is not stored: the RAG service holds it for 30 minutes.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "mine",
+        "example"
+      ],
+      "description": "mine: from the posts of the caller. example: there are none, so it is from the example texts."
+    },
+    "left_out": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "As in LabTry: the lab looks at the latest 100 posts, and that many older ones are not among them."
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "WAITING",
+        "WAKING",
+        "UNDERSTANDING",
+        "READING",
+        "WRITING",
+        "SEARCHING",
+        "DONE"
+      ],
+      "description": "As in AskAnswer."
+    },
+    "result": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "ANSWERED",
+            "NOT_IN_POSTS",
+            "QUOTED"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "As in AskAnswer."
+    },
+    "text": {
+      "type": "string",
+      "description": "As in AskAnswer."
+    },
+    "trouble": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "AI_OFF",
+            "AI_NO_MODEL",
+            "AI_FAILED",
+            "AI_TOO_SLOW"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why the AI did not write the answer."
+    },
+    "seconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How long it took. null until DONE."
+    },
+    "read": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many pieces the AI is given."
+    },
+    "best": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The first piece that the answer names, or else the closest one, and the post it is from."
+    }
+  },
+  "required": [
+    "id",
+    "question",
+    "source",
+    "left_out",
+    "state",
+    "result",
+    "text",
+    "trouble",
+    "seconds",
+    "read",
+    "best"
+  ],
+  "additionalProperties": false
+}

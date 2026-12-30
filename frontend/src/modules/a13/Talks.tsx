@@ -8,7 +8,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { Glyph } from '../../shared/ui/Glyph'
 import type { AskConversation } from './api'
 import { talksQuery, useDeleteTalk } from './answers'
-import { talkPath } from './scenes'
+import { talkPath } from './paths'
 import { ASK } from './text'
 
 /** Everything that was asked, to go on with or to delete. On wide pages it stands beside the conversation, on narrow ones below the box for a new question. */

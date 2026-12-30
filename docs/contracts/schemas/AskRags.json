@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/AskRags.json",
+  "title": "AskRags",
+  "type": "object",
+  "description": "The RAGs of the caller and which one answers.",
+  "properties": {
+    "with_posts": {
+      "type": "boolean",
+      "description": "Whether questions are answered from the posts. false: the AI answers from what it knows, and is told nothing of any post."
+    },
+    "chosen": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The RAG that answers; always an approved one. null: the basic RAG."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "RagProfile.json"
+      },
+      "description": "The one made last comes first. The basic RAG is not among them."
+    },
+    "basic": {
+      "$ref": "LabRecipe.json",
+      "description": "The settings of the basic RAG."
+    },
+    "most": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many RAGs one person can have."
+    }
+  },
+  "required": [
+    "with_posts",
+    "chosen",
+    "items",
+    "basic",
+    "most"
+  ],
+  "additionalProperties": false
+}

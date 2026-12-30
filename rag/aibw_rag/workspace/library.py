@@ -71,13 +71,12 @@ def _session(pieces: list[Chunk], headings: dict[str, frozenset[str]]) -> Sessio
     )
 
 
-def read_folder(folder: Path) -> tuple[Session | None, dict[str, str]]:
-    """The example texts of the lab as a session, and what to call them."""
+def read_texts(folder: Path) -> list[Document]:
     documents = []
     for path in sorted(folder.glob("*.txt")):
         text, sections, _ = parse.parse_text(path.read_text(encoding="utf-8"))
         documents.append(Document(path.name, path.name, "text", path.stem, text, sections, ""))
-    return make_session(documents), {document.source_path: document.title for document in documents}
+    return documents
 
 
 @dataclass(frozen=True)
@@ -86,6 +85,7 @@ class _Kept:
     title: str
     pieces: tuple[Chunk, ...]
     headings: frozenset[str]
+    document: Document  # to be cut in another way in the lab
 
 
 class Library:
@@ -101,6 +101,8 @@ class Library:
         """Take the list of the posts as it is now. Returns the ids of the posts that have to be
         :meth:`put` before the library is up to date."""
         self._listed = tuple(listing)
+        if self._built != self._listed:  # there is something in it of a post that is gone
+            self._session = self._built = None
         now = dict(self._listed)
         self._kept = {id: kept for id, kept in self._kept.items() if id in now}
         return [
@@ -117,7 +119,12 @@ class Library:
             " ".join(post.title.split()) or UNTITLED,
             tuple(chunk.chunk_document(document, _CHUNK)),
             generate.heading_titles([document])[post.id],
+            document,
         )
+
+    @property
+    def listed(self) -> Listing:
+        return self._listed
 
     @property
     def titles(self) -> dict[str, str]:
@@ -128,6 +135,12 @@ class Library:
     def headings(self) -> dict[str, frozenset[str]]:
         """The lines of the posts that are headings, by id."""
         return {id: kept.headings for id, kept in self._kept.items()}
+
+    @property
+    def documents(self) -> list[Document]:
+        """The posts that have anything in them, the latest first."""
+        found = (self._kept[id] for id, _ in self._listed if id in self._kept)
+        return [kept.document for kept in found if kept.pieces]
 
     def __len__(self) -> int:
         return len(self._kept)

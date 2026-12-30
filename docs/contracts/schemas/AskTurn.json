@@ -33,6 +33,17 @@
     "forgotten": {
       "type": "boolean",
       "description": "The answer was taken away because a post it came from has been deleted for good."
+    },
+    "rag": {
+      "anyOf": [
+        {
+          "$ref": "AskRag.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the question was asked with. null: the posts were switched off."
     }
   },
   "required": [
@@ -40,7 +51,8 @@
     "question",
     "asked_at",
     "answer",
-    "forgotten"
+    "forgotten",
+    "rag"
   ],
   "additionalProperties": false
 }

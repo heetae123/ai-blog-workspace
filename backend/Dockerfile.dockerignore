@@ -5,7 +5,11 @@
 !rag/requirements-service.txt
 !rag/aibw_rag/
 !rag/examples/easy/
+!rag/examples/corpus/
 !rag/examples/eval/qa-easy.jsonl
+!rag/examples/eval/qa-second.jsonl
+!rag/examples/eval/qa-unseen.jsonl
+!rag/examples/eval/qa.jsonl
 rag/aibw_rag/web/
 backend/.venv
 backend/var

@@ -33,10 +33,10 @@ async function ask(api: Api, question: string, talk?: string): Promise<Answer> {
 
 const textsOf = (answer: Answer) => answer.sources.map((source) => source.text).join('\n')
 
-const howLink = (page: Page) => page.getByRole('link', { name: '어떻게 찾았는지 입체로 보기' })
+const howLink = (page: Page) => page.getByRole('link', { name: '어떻게 찾았는지 보기' })
 const answers = (page: Page) => page.getByRole('group', { name: 'AI의 답' })
 
-test('홈에서 물어보고, 근거와 입체 화면을 보고, 이어서 묻고, 다시 열고, 지운다', async ({ page }, info) => {
+test('홈에서 물어보고, 근거와 찾은 과정을 보고, 이어서 묻고, 다시 열고, 지운다', async ({ page }, info) => {
   const me = who(info, 'USER')
   const api = await Api.login(me)
   await apiPost(api, '부엌 정리', '유리병은 부엌 둘째 서랍에 넣습니다.', '행주는 매일 삶습니다.')
@@ -64,24 +64,20 @@ test('홈에서 물어보고, 근거와 입체 화면을 보고, 이어서 묻�
   await expect(page.getByRole('group', { name: /^\d번 부엌 정리/ })).toContainText('유리병은 부엌 둘째 서랍에 넣습니다.')
   await shot('ask-journey-answer')
 
-  // The 3D page has a text for every step, also where a browser cannot draw it.
+  // How it was found: five screens, one after the other, with the answer that there already is.
   await howLink(page).click()
-  await expect(page).toHaveURL(/\/ask\/how\/search\?q=/)
-  const back = page.getByRole('button', { name: '답으로 돌아가기' })
-  const next = page.getByRole('button', { name: '다음', exact: true })
-  await expect(next).toBeVisible({ timeout: 30_000 })
-  for (let step = 0; step < 12 && !(await back.isVisible()); step++) {
-    await next.click()
-    await page.waitForTimeout(150)
+  await expect(page).toHaveURL(/\/lab\/how\/1\?q=/)
+  const back = page.getByRole('link', { name: '답으로 돌아가기' })
+  const looks = ['글을 작은 조각으로 잘라 둬요', '질문과 같은 낱말이 있는지 견줘요', '점수가 높은 조각만 골라요', '고른 조각과 질문을 AI에게 건네요', 'AI가 읽고 새 문장으로 답해요']
+  for (const [i, name] of looks.entries()) {
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 30_000 })
+    await expect(page).toHaveURL(new RegExp(`/lab/how/${i + 1}\\?q=`))
+    if (i === 1) await expect(page.locator('.lab').getByText('유리병은 어디에 넣어?').first()).toBeVisible({ timeout: 30_000 })
+    if (i < 4) await page.locator('[data-lab-next]').click()
   }
-  await expect(back).toBeVisible()
-  await shot('ask-journey-scene')
-  await expect(async () => {
-    // The last button does not react to a press that was meant for the step before.
-    // Without a graphics card one press takes a second or more.
-    await back.click({ timeout: 15_000 })
-    await expect(page).toHaveURL(talk, { timeout: 5_000 })
-  }).toPass({ timeout: 45_000 })
+  await shot('ask-journey-how')
+  await back.click()
+  await expect(page).toHaveURL(talk)
   await expect(answers(page)).toHaveCount(1)
   expect(asked, '돌아왔을 때 다시 묻지 않는다').toBe(1)
 
@@ -148,6 +144,90 @@ test('다른 사용자의 글로 답하지 않고, 다른 사용자의 답은 40
   expect((await intruder.post('/ask', { question: '그럼?', conversation_id: mine.conversation_id })).status()).toBe(404)
   expect((await intruder.delete(`/ask/conversations/${mine.conversation_id}`)).status()).toBe(404)
   expect((await ask(owner, '창고는?', mine.conversation_id)).conversation_id).toBe(mine.conversation_id)
+  await owner.dispose()
+  await intruder.dispose()
+})
+
+test('RAG를 만들어 승인하고 켜고, 끄고, 다른 것을 고르고, 지운다', async ({ page }, info) => {
+  const me = who(info, 'OTHER')
+  const api = await Api.login(me)
+  await apiPost(api, '자전거 고치기', '바퀴에 바람이 빠지면 먼저 밸브를 확인합니다.')
+  await uiLogin(page, me)
+  const goOn = async (path: string) => {
+    await page.locator('[data-lab-next]').click()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    await expect(page.locator('.lab [role=status]:not(.sr-only), .lab [aria-busy=true]')).toHaveCount(0, { timeout: 40_000 })
+  }
+  const theSwitch = page.getByRole('switch', { name: '내 글로 답하기' })
+  const nameOf = (rag: string) => page.getByRole('button', { name: new RegExp(`${rag}.*다른 RAG 고르기`) })
+  const askHere = async (question: string, nth: number) => {
+    const box = page.locator('.a13-composer textarea')
+    await box.fill(question)
+    await box.press('Enter')
+    await expect(answers(page)).toHaveCount(nth, { timeout: 40_000 })
+    await expect(answers(page).nth(nth - 1)).toHaveAttribute('aria-busy', 'false', { timeout: ANSWER_MS })
+  }
+
+  // Three questions, the comparison, a name. Until it is turned on nothing answers in another way.
+  await page.goto('/lab')
+  await goOn('/lab/make/1')
+  await goOn('/lab/make/2')
+  await page.getByRole('slider').fill('40')
+  await goOn('/lab/make/3')
+  await goOn('/lab/compare')
+  await goOn('/lab/save')
+  expect((await (await api.get('/ask/rags')).json()).items).toEqual([])
+  await page.getByRole('textbox', { name: '이름' }).fill('시험 RAG')
+  await goOn('/lab/on')
+
+  await page.locator('[data-lab-next]').click()
+  await expect(nameOf('시험 RAG')).toBeVisible()
+  await askHere('바퀴에 바람이 빠지면 뭘 확인해?', 1)
+  await expect(answers(page).first()).toContainText('시험 RAG')
+  await expect(answers(page).first().getByRole('button', { name: /자전거 고치기/ }).first()).toBeVisible()
+
+  // Switched off, what is answered does not come from a post, and says so.
+  await theSwitch.click()
+  await askHere('자전거 바퀴는 몇 개야?', 2)
+  await expect(answers(page).last()).toContainText('내 글을 보지 않은 답')
+  await expect(answers(page).last().getByRole('button', { name: /자전거 고치기/ })).toHaveCount(0)
+
+  // On again, with the basic one. What was said before stays as it was said.
+  await theSwitch.click()
+  await nameOf('시험 RAG').click()
+  await page.getByRole('dialog').getByRole('radio', { name: /기본 RAG/ }).check({ force: true })
+  await page.getByRole('dialog').getByRole('button', { name: '확인' }).click()
+  await expect(nameOf('기본 RAG')).toBeVisible()
+  await page.reload()
+  await expect(answers(page)).toHaveCount(2)
+  await expect(answers(page).first()).toContainText('시험 RAG')
+
+  await page.goto('/lab')
+  await page.getByRole('link', { name: /^시험 RAG/ }).click()
+  await page.getByRole('button', { name: '지우기' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '지우기' }).click()
+  await expect(page).toHaveURL(/\/lab$/)
+  await expect(page.getByRole('link', { name: /^시험 RAG/ })).toHaveCount(0)
+  await api.dispose()
+})
+
+test('승인하지 않은 RAG와 다른 사용자의 RAG로는 답하지 않는다', async ({}, info) => {
+  const owner = await Api.login(who(info, 'USER'))
+  const intruder = await Api.login(who(info, 'OTHER'))
+  const { basic } = await (await owner.get('/ask/rags')).json()
+  const name = `승인 전 ${uuid().slice(0, 8)}`
+  const kept = await owner.post('/ask/rags', { name, recipe: { ...basic, pick: { ...basic.pick, pieces: 3 } }, turn_on: false })
+  expect(kept.status(), await kept.text()).toBe(201)
+  const { id } = (await kept.json()).items.find((one: { name: string }) => one.name === name)
+  const refused = await owner.put('/ask/setting', { with_posts: true, chosen: id })
+  expect([refused.status(), (await refused.json()).code]).toEqual([409, 'A13_RAG_NOT_APPROVED'])
+  expect((await owner.post('/ask', { question: '유리병은?', rag: id })).status()).toBe(422)
+  expect((await owner.patch(`/ask/rags/${id}`, { recipe: basic })).status()).toBe(422)
+
+  expect((await intruder.put('/ask/setting', { with_posts: true, chosen: id })).status()).toBe(404)
+  expect((await intruder.patch(`/ask/rags/${id}`, { turn_on: true })).status()).toBe(404)
+  expect((await intruder.delete(`/ask/rags/${id}`)).status()).toBe(404)
+  expect((await owner.delete(`/ask/rags/${id}`)).status()).toBe(204)
   await owner.dispose()
   await intruder.dispose()
 })

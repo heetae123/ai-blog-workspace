@@ -116,7 +116,7 @@ def _reranked(hit: Hit, rank: int, score: float, parts: dict[str, Any]) -> Hit:
     return Hit(hit.chunk_id, rank, score, detail)
 
 
-def _similarities(hits: Sequence[Hit], embedding: Embedding) -> np.ndarray:
+def similarities(hits: Sequence[Hit], embedding: Embedding) -> np.ndarray:
     """Cosine similarity ``a.b / (|a| |b|)`` between all candidates' vectors; a zero vector has
     similarity 0 with everything."""
     position = {chunk_id: i for i, chunk_id in enumerate(embedding.chunk_ids)}
@@ -153,7 +153,7 @@ def _mmr(hits: Sequence[Hit], config: Mapping[str, Any], embedding: Embedding | 
         raise ConfigError("rerank kind 'mmr' needs chunk vectors (an embedding), but got none")
     lam = float(config["lambda"])
     rel = _relevance(hits)
-    sim = _similarities(hits, embedding)
+    sim = similarities(hits, embedding)
     remaining = list(range(len(hits)))
     selected: list[int] = []
     out: list[Hit] = []

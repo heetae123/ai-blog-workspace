@@ -50,14 +50,15 @@
           "enum": [
             "ANSWERED",
             "NOT_IN_POSTS",
-            "QUOTED"
+            "QUOTED",
+            "WITHOUT_POSTS"
           ]
         },
         {
           "type": "null"
         }
       ],
-      "description": "null until DONE. ANSWERED: written by the AI. NOT_IN_POSTS: no post holds the answer (text is empty). QUOTED: the AI was not available (trouble says why); text is a sentence of a post, word for word."
+      "description": "null until DONE. ANSWERED: written by the AI. NOT_IN_POSTS: no post holds the answer (text is empty). QUOTED: the AI was not available (trouble says why); text is a sentence of a post, word for word. WITHOUT_POSTS: the posts were switched off; written by the AI from what it knows, or empty when it was not available."
     },
     "text": {
       "type": "string",
@@ -126,8 +127,45 @@
       "items": {
         "$ref": "AskSource.json"
       },
-      "maxItems": 5,
-      "description": "The pieces it was looked for in, the closest first. There before the AI has begun."
+      "maxItems": 8,
+      "description": "The pieces it was looked for in, the closest first; as many as the RAG gives to the AI. There before the AI has begun. Empty when the posts were switched off."
+    },
+    "rag": {
+      "anyOf": [
+        {
+          "$ref": "AskRag.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What it was looked for with. null: the posts were switched off."
+    },
+    "looked_at": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "posts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pieces": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "posts",
+            "pieces"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How many posts there were and into how many pieces they were cut. null when no post was looked at, or for an answer from before this was told."
     }
   },
   "required": [
@@ -144,7 +182,9 @@
     "other_words",
     "model",
     "seconds",
-    "sources"
+    "sources",
+    "rag",
+    "looked_at"
   ],
   "additionalProperties": false
 }

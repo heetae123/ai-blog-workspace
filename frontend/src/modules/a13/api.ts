@@ -1,16 +1,17 @@
-import { apiFetch } from '../../shared/api/client'
+import { ApiError, apiFetch } from '../../shared/api/client'
 import type { components } from '../../shared/api/schema'
 import { ASK_TIMEOUT_MS } from '../../shared/ask'
 
 export type AskAnswer = components['schemas']['AskAnswer']
 export type AskReady = components['schemas']['AskReady']
-export type AskScene = components['schemas']['AskScene']
 export type AskSource = components['schemas']['AskSource']
 export type AskTurn = components['schemas']['AskTurn']
 export type AskConversation = components['schemas']['AskConversation']
 export type AskConversationPage = components['schemas']['AskConversationPage']
 export type AskConversationDetail = components['schemas']['AskConversationDetail']
 type AskWrite = components['schemas']['AskWrite']
+
+export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404
 
 /** Goes on with a conversation. `insteadOf`: an answer of it that nobody waits for any more, or that is to be written anew. */
 export interface Within {
@@ -38,13 +39,4 @@ export async function getTalk(id: string, before: string | undefined, signal?: A
 
 export async function deleteTalk(id: string): Promise<void> {
   await apiFetch<void>(`/ask/conversations/${id}`, { method: 'DELETE' })
-}
-
-/** What the 3D scene of the search shows. Without a question: only what happens before one is asked. */
-export async function postScene(question: string | null): Promise<AskScene> {
-  return (await apiFetch<AskScene>('/ask/scene', { method: 'POST', body: question ? { question } : {}, timeoutMs: ASK_TIMEOUT_MS })).data
-}
-
-export async function getFixedScene(name: 'learning' | 'settings'): Promise<unknown> {
-  return (await apiFetch<unknown>(`/ask/scenes/${name}`, { timeoutMs: ASK_TIMEOUT_MS })).data
 }

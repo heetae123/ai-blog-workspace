@@ -16,6 +16,7 @@ class FakeRag:
     def __init__(self) -> None:
         self.shelves: dict[str, dict[str, dict[str, Any]]] = {}  # owner -> post id -> post
         self.answers: dict[tuple[str, str], dict[str, Any]] = {}
+        self.trials: dict[tuple[str, str], dict[str, Any]] = {}  # answers of the lab
         self.unfinished: dict[str, dict[str, Any]] = {}  # what they are going to be
         self.requests: list[tuple[str, str, dict[str, Any]]] = []
         self.reply: tuple[int, bytes] | None = None  # say this to everything
@@ -23,6 +24,7 @@ class FakeRag:
         self.hangs = False  # takes calls and says nothing
         self.writes = False  # answers are not finished before finish()
         self.meant: str | None = None  # what a question in a talk is understood as
+        self.too_many = False  # the RAG cuts the posts into more pieces than there is room for
         self.probes = 0  # how often /health was asked; these are not among the requests
         fake = self
 
@@ -72,15 +74,26 @@ class FakeRag:
         return [path.rsplit("/", 1)[1] for _, path, _ in self.requests]
 
     def handle(self, method: str, path: str, body: dict[str, Any]) -> tuple[int, bytes]:
+        if path == "/v1/wake":
+            return _json(200, {"ai": "WAKING", "model": "some-model"})
         _, _, owner, *rest = path.split("/")
-        if owner == "scenes":
-            return _json(200, {"scene": rest[0]})
+        if owner == "lab":
+            score = {"right": 8, "first": 6, "letters": 1800}
+            exam = {"n_questions": 10, "n_texts": 2, "base": score, "moved": []}
+            return _json(200, {"exam": {**exam, "scores": [score for _ in body["recipes"]]}})
         shelf = self.shelves.setdefault(owner, {})
+        if rest[:2] == ["lab", "answers"]:
+            trial = self.trials.get((owner, rest[2]))
+            return _json(200, {"answer": trial}) if trial else _json(404, {"error": {}})
+        if rest[0] == "chat":
+            view = self._view(body["question"], [])
+            view.update(result="WITHOUT_POSTS", text="원래 아는 답입니다.", missing_words=[])
+            return self._begin(owner, body, {**view, "looked_at": None})
         if rest[0] == "answers":
-            view = self.answers.get((owner, rest[1]))
-            if view is None:
+            kept = self.answers.get((owner, rest[1]))
+            if kept is None:
                 return _json(404, {"error": {"code": "GONE", "message": ""}})
-            return _json(200, {"answer": view})
+            return _json(200, {"answer": kept})
         if rest[0] == "posts":
             shelf.update({post["id"]: post for post in body["posts"]})
             return _json(200, {})
@@ -90,14 +103,26 @@ class FakeRag:
         missing = [id for id, v in body["posts"] if id not in shelf or shelf[id]["version"] != v]
         if missing:
             return _json(200, {"missing": missing})
+        if self.too_many:
+            return _json(200, {"missing": [], "too_many": True})
         if rest[0] == "ready":
             ai = {"posts": len(listing), "ai": "READY", "model": "some-model"}
             return _json(200, {"missing": [], "ready": ai})
-        if rest[0] == "scene":
-            return _json(200, {"missing": [], "scene": _scene(body.get("question"))})
+        if rest == ["lab", "try"]:
+            return _json(200, {"missing": [], "try": _try(body, [shelf[id] for id in listing])})
         view = self._view(body["question"], [shelf[id] for id in listing])
+        if rest == ["lab", "answer"]:
+            told = ("id", "question", "state", "result", "text", "trouble", "seconds")
+            trial = {name: view[name] for name in told}
+            trial.update(source="mine" if listing else "example", left_out=0)
+            trial.update(read=0, best=None)
+            self.trials[owner, view["id"]] = trial
+            return _json(200, {"missing": [], "answer": trial})
         if body.get("before"):
             view["understood_as"] = self.meant
+        return self._begin(owner, body, view)
+
+    def _begin(self, owner: str, body: dict[str, Any], view: dict[str, Any]) -> tuple[int, bytes]:
         self.answers.pop((owner, body.get("instead_of", "")), None)
         self.answers[owner, view["id"]] = view
         if self.writes:
@@ -131,6 +156,7 @@ class FakeRag:
             "other_words": False,
             "model": "some-model",
             "seconds": 0.1,
+            "looked_at": {"posts": len(posts), "pieces": len(posts)} if posts else None,
             "sources": [
                 {
                     "n": n,
@@ -146,12 +172,23 @@ class FakeRag:
         }
 
 
-def _scene(question: str | None) -> dict[str, Any]:
-    nothing: dict[str, Any] = {key: 0 for key in ("n_texts", "n_pieces", "n_matched", "n_entries")}
-    lists: dict[str, Any] = {key: [] for key in ("texts", "pieces", "words", "cards")}
-    answer = {"text": "", "abstained": True, "from": None, "missing_words": []}
-    about = {"source": "mine", "chosen": "mine", "method": "keyword", "query": question or ""}
-    return {**about, "answer": answer, **nothing, **lists, "quote": None}
+def _try(body: dict[str, Any], posts: list[dict[str, Any]]) -> dict[str, Any]:
+    numbers = {"n_pieces": len(posts), "n_found": 0, "letters": 0, "mean_tokens": 0.0}
+    lists: dict[str, Any] = {
+        key: [] for key in ("cuts", "ranked", "same", "pool", "question_numbers", "axes")
+    }
+    return {
+        "source": "mine" if posts else "example",
+        "question": body.get("question", "콩이?"),
+        "n_texts": len(posts),
+        "left_out": 0,
+        "words": [],
+        "texts": [{"id": p["id"], "name": p["title"], "letters": 1} for p in posts[:6]],
+        "sheet": "",
+        "best": None,
+        "now": {"recipe": body["recipe"], **numbers, **lists},
+        "changed": None,
+    }
 
 
 def _json(status: int, body: dict[str, Any]) -> tuple[int, bytes]:

@@ -334,12 +334,12 @@ def test_nobody_gets_at_the_posts_or_answers_of_others(
 
 def test_a_login_and_the_csrf_token_are_needed(api: Api) -> None:
     stranger = Api()
-    for path in (ASK, f"{ASK}/ready", f"{ASK}/scene"):
+    for path in (ASK, f"{ASK}/ready", f"{ASK}/lab/try"):
         assert_error_body(stranger.post(path, {"question": "떡은?"}), "AUTH_REQUIRED", 401)
         assert_error_body(api.post(path, {}, csrf=False), "CSRF_FAILED", 403)
     talk = f"{ASK}/conversations/{uuid.uuid4()}"
     answer = f"{ASK}/answers/{uuid.uuid4()}"
-    for path in (answer, f"{ASK}/scenes/learning", f"{ASK}/conversations", talk):
+    for path in (answer, f"{ASK}/rags", f"{ASK}/conversations", talk):
         assert_error_body(stranger.get(path), "AUTH_REQUIRED", 401)
     assert_error_body(stranger.delete(talk), "AUTH_REQUIRED", 401)
     assert_error_body(api.delete(talk, csrf=False), "CSRF_FAILED", 403)
@@ -438,7 +438,7 @@ def test_a_service_that_hangs_holds_nobody_up(
         assert 0.2 < time.monotonic() - began < 1.5
         began = time.monotonic()  # and the next ones do not even try
         assert_error_body(api.post(ASK, {"question": "떡은?"}), "A13_UNAVAILABLE", 503)
-        assert_error_body(api.get(f"{ASK}/scenes/learning"), "A13_UNAVAILABLE", 503)
+        assert_error_body(api.post(f"{ASK}/ready"), "A13_UNAVAILABLE", 503)
         assert_error_body(api.get(look), "A13_UNAVAILABLE", 503)
         assert time.monotonic() - began < 0.2
 
@@ -463,7 +463,7 @@ def test_all_of_a_request_together_has_an_end(
 
 def test_nothing_is_begun_when_the_time_is_over(rag: FakeRag) -> None:
     with pytest.raises(AppError) as caught:
-        client.call("GET", "/v1/scenes/learning", until=time.monotonic())
+        client.call("GET", "/v1/lab/exam", until=time.monotonic())
     assert caught.value.code == "A13_UNAVAILABLE"
     assert rag.requests == [] and not client.pause.is_on  # it is not the fault of the service
 
@@ -493,19 +493,6 @@ def test_an_answer_that_nobody_waits_for_is_named(api: Api, rag: FakeRag) -> Non
     ask(api, "떡은 몇 분?", instead_of=old)
     assert rag.requests[-1][2]["instead_of"] == old
     assert_error_body(api.get(f"{ASK}/answers/{old}"), "A13_ANSWER_GONE", 404)
-
-
-def test_the_scenes(api: Api, rag: FakeRag) -> None:
-    write(api, "떡볶이", "떡은 10분 담근다.")
-    scene = assert_matches(api.post(f"{ASK}/scene", {"question": " 떡은? "}), "AskScene.json")
-    assert scene["query"] == "떡은?"
-    assert assert_matches(api.post(f"{ASK}/scene"), "AskScene.json")["query"] == ""
-    for name in ("learning", "settings"):
-        body = assert_matches(api.get(f"{ASK}/scenes/{name}"), "AskFixedScene.json")
-        assert body == {"scene": name}
-    before = len(rag.requests)
-    assert_error_body(api.get(f"{ASK}/scenes/other"), "NOT_FOUND", 404)
-    assert len(rag.requests) == before
 
 
 @pytest.mark.parametrize(

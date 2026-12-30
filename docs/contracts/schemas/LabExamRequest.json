@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-blog-workspace.invalid/contracts/v1/LabExamRequest.json",
+  "title": "LabExamRequest",
+  "type": "object",
+  "description": "Settings to be marked.",
+  "properties": {
+    "recipes": {
+      "type": "array",
+      "items": {
+        "$ref": "LabRecipe.json"
+      },
+      "minItems": 1,
+      "maxItems": 12
+    }
+  },
+  "required": [
+    "recipes"
+  ],
+  "additionalProperties": false
+}

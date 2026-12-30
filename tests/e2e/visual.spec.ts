@@ -14,7 +14,19 @@ const SCREENS: Screen[] = [
   { name: 'posts', path: () => '/posts' },
   { name: 'ask', path: () => '/ask' },
   { name: 'ask-answer', path: () => `/ask?q=${encodeURIComponent('긴 제목을 가진 글의 본문은 무엇이야?')}` },
-  { name: 'ask-how', path: () => '/ask/how/search' },
+  { name: 'lab', path: () => '/lab' },
+  { name: 'lab-make-cut', path: () => '/lab/make/1' },
+  { name: 'lab-make-weigh', path: () => '/lab/make/2' },
+  { name: 'lab-make-pick', path: () => '/lab/make/3' },
+  { name: 'lab-compare', path: () => '/lab/compare' },
+  { name: 'lab-save', path: () => '/lab/save' },
+  { name: 'lab-on', path: () => '/lab/on' },
+  { name: 'lab-rag', path: () => '/lab/rags/basic' },
+  { name: 'lab-how', path: () => '/lab/how' },
+  { name: 'lab-tune', path: () => '/lab/tune' },
+  { name: 'lab-tune-choose', path: () => '/lab/tune/cut/2' },
+  { name: 'lab-tune-exam', path: () => '/lab/tune/cut/3' },
+  { name: 'lab-learn', path: () => '/lab/learn' },
   { name: 'editor', path: ({ postId }) => `/posts/${postId}/edit` },
   { name: 'assets', path: () => '/assets' },
   { name: 'references', path: () => '/references' },
@@ -63,10 +75,12 @@ for (const screen of SCREENS) {
     await page.goto(screen.path({ postId }))
     await settle(page)
     if (screen.name === 'ask-answer') {
-      await expect(page.getByRole('link', { name: '어떻게 찾았는지 입체로 보기' })).toBeVisible({ timeout: 90_000 })
+      await expect(page.getByRole('link', { name: '어떻게 찾았는지 보기' })).toBeVisible({ timeout: 90_000 })
     }
-    if (screen.name === 'ask-how') {
-      await expect(page.getByRole('button', { name: '다음', exact: true })).toBeVisible({ timeout: 30_000 })
+    if (screen.name.startsWith('lab')) {
+      // Everything on it is calculated: wait for the numbers.
+      await expect(page.locator('.lab h1')).toBeVisible({ timeout: 30_000 })
+      await expect(page.locator('.lab [role=status]:not(.sr-only), .lab [aria-busy=true]')).toHaveCount(0, { timeout: 30_000 })
     }
     if (screen.name === 'editor') {
       // The chat-style composer stays at the bottom, inside the viewport width.
